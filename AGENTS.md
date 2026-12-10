@@ -1,0 +1,221 @@
+# QUY TẮC LÀM VIỆC TRONG REPO NÀY
+
+> File này OpenCode **tự nạp mỗi phiên**. Đọc hết trước khi sửa bất kỳ file nào.
+> Nguồn chi tiết: **`docs/YEU_CAU_KY_THUAT.md`** (bản `.xlsx` chỉ để đọc, không sửa).
+
+---
+
+## 1. Bốn việc bắt buộc trước khi code
+
+1. **Tìm UC** trong `docs/use-cases/` cho đúng task (grep theo API, màn hình, entity).
+   - Người dùng đưa phiếu `docs/YEU_CAU_CHUC_NANG.xlsx` → chạy `python tools\doc_yeu_cau.py` trước, rồi mới tạo UC.
+   - Không có UC → **dừng, hỏi**: "Task này thuộc UC nào? Có cần tạo UC mới không?"
+   - UC `draft` còn câu hỏi ở §12 → chỉ code phần đã chốt, phần mở phải hỏi.
+2. **Đọc đúng chương** của `docs/YEU_CAU_KY_THUAT.md` theo bảng định tuyến §2 dưới đây.
+3. **Grep xác nhận** mọi định danh sẽ dùng (file, hàm, biến, cột, route, env) — không đoán.
+4. **Mơ hồ → hỏi** trước khi viết (mẫu câu hỏi ở §4).
+
+Không làm đủ 4 việc trên thì không được tạo/sửa file.
+
+---
+
+## 2. Bảng định tuyến: làm gì → đọc chương nào
+
+| Tác vụ | Chương bắt buộc đọc |
+|---|---|
+| Code một chức năng | **UC tương ứng** trong `docs/use-cases/` (§17) |
+| Thêm/sửa API backend | §2, §5.1, §6.2–6.6, §7 |
+| Thêm/sửa giao diện | §5.2, §8 (nhất là **§8.14 responsive**, **§8.15 phân trang/lazy-load**), §9 |
+| Thêm module/entity mới | §10.1 (bảng chuẩn B1–B7 + F1–F4), §10.2, §17.2 |
+| Đổi schema / thêm bảng, cột | §7.5, §7.6, §10.2 (EXT-05) |
+| Việc liên quan đăng nhập, quyền | §7.8, §12.2 |
+| Không biết đặt file ở đâu | §4 |
+| Không biết việc này thuộc lớp nào | §5, §11 |
+| Review / nghiệm thu | §12.9, §14, và §10 của UC |
+| Đang sửa nợ kỹ thuật | §13 (đúng thứ tự P0 → P3) |
+| Cần mẫu code chuẩn | §15 |
+| Viết/sửa use case | §17 + `docs/use-cases/_TEMPLATE.md` |
+
+Đọc bằng `read` với `offset` tìm qua `grep -n "^## 7\."` — không cần đọc cả 2.000 dòng.
+
+---
+
+## 3. Luật bất biến (không ngoại lệ)
+
+### 3.1. Không bịa — `NOFAB-01..07`
+
+- Cấm bịa endpoint, route, bảng, cột, hàm, biến, file, thư viện **không tồn tại**.
+- Cấm bịa kết quả test/lint/build. Chỉ nói "đã chạy" khi có output thật.
+- Cấm tạo file giả, mock tạm, dữ liệu hard-code để "cho đủ cấu trúc" trong code giao.
+- Không chắc → ghi **"chưa xác minh"**, không trình bày phỏng đoán như sự thật.
+- Cấm nói "đã sửa xong" khi chưa đọc lại file sau khi sửa.
+
+### 3.2. Hỏi khi mơ hồ — `CLARIFY-01..07`
+
+Dừng và hỏi khi gặp:
+
+| Tình huống | Ví dụ |
+|---|---|
+| Thiếu quy tắc nghiệp vụ | "Xóa tỉnh đang có xã: chặn hay cascade?" |
+| Hai tài liệu mâu thuẫn | Doc nói xóa mềm, code đang xóa cứng |
+| Thay đổi phá hủy | Đổi khóa chính, xóa cột, đổi kiểu tiền |
+| Cần thêm thư viện | `zod`, `helmet`, `react-query` |
+| Đổi hợp đồng API | Đổi format response của endpoint đang chạy |
+| Thiếu quyền truy cập | Không đọc được file/DB |
+| Ảnh hưởng dữ liệu thật | Chạy migration, xóa bản ghi |
+
+Cấm tự chọn ngầm rồi báo "đã hiểu theo hướng...". Nếu bị yêu cầu "cứ làm đi" → ghi rõ giả định trong báo cáo và đánh dấu chỗ cần xác nhận.
+
+### 3.3. Responsive — mọi kích thước màn hình
+
+Giao diện phải dùng được từ **320px đến 3440px**, gồm 27" (2560×1440) và 29"/34" ultrawide.
+
+- Mobile-first: `base → sm → md → lg → xl → 2xl → 3xl(1920) → 4xl(2560)`.
+- Không có cuộn ngang ở mọi bề rộng ≥ 320px.
+- Nội dung bọc `max-w-content mx-auto` (1600px); đoạn văn `max-w-reading` (72ch).
+- Ultrawide: **tăng số cột**, không tăng cỡ chữ; ≥ 2560px dùng master–detail 2 panel.
+- Bảng: `overflow-x-auto` + sticky cột đầu.
+- Dùng `min-h-dvh`, không `h-screen`/`100vh` cho layout chính.
+- Modal/Drawer: `max-w-[90vw] max-h-[90dvh]`.
+- Test ở **100% / 125% / 150% OS scaling**, không chỉ zoom trình duyệt.
+
+Chi tiết đầy đủ: §8.14 (`FE-RSP-01..18`).
+
+### 3.4. Danh sách luôn phân trang, route luôn lazy-load
+
+Không phải tối ưu tuỳ chọn — thiếu là lỗi.
+
+- Mọi danh sách MUST phân trang **phía server**: `?page=1&pageSize=20`; mặc định 20, tối đa 100.
+- **Cấm** tải hết dữ liệu rồi `slice()` để chia trang.
+- Hook danh sách trả `meta` + `setPage`; đổi filter/tìm kiếm → về trang 1; xoá dòng cuối của trang cuối → lùi 1 trang.
+- Mọi route (trừ login) MUST `React.lazy` + `<Suspense>` + skeleton giữ chỗ.
+- Ảnh `loading="lazy"`; thư viện nặng (chart/editor/map) `import()` khi mở.
+- Đổi trang nhanh: huỷ hoặc bỏ qua response cũ (AbortController hoặc cờ `ignore`).
+
+Chi tiết: §8.15 (`FE-PAG-01..14`, `FE-LZY-01..08`) · backend `PERF-07`.
+
+### 3.5. Không tự Git — `GIT-07..12`
+
+**Mặc định: không đụng vào Git.** Commit/push là việc của con người.
+
+- **Cấm** tự chạy `git add`, `git commit`, `git push`, `git tag`, `git stash`, `git merge`, `git rebase`.
+- **Cấm** tạo/xoá branch, `gh pr create`, `gh pr merge`, `git config`, `gh auth`, `git remote add`.
+- **Cấm** lệnh phá huỷ: `push --force`, `reset --hard`, `clean -fd`, `checkout -- .`, `commit --amend`.
+- **Được** đọc: `git status`, `git diff`, `git log`.
+- Muốn commit thì **đề xuất** trong báo cáo: danh sách file + message + lệnh, để người dùng tự chạy.
+- Nếu người dùng yêu cầu rõ: liệt kê file → đề xuất message → **chờ xác nhận** → chạy đúng lệnh đó. Push phải được yêu cầu riêng.
+- **Cấm** tự commit rồi báo "đã commit xong".
+
+Chi tiết: §12.6.1 (`GIT-07..12`).
+
+---
+
+## 4. Mẫu câu hỏi
+
+```text
+Mình cần chốt: <câu hỏi ngắn>
+A. <phương án 1>  ← mặc định mình đề xuất
+B. <phương án 2>
+C. <phương án 3>
+Nếu bạn không có ý kiến, mình làm A.
+```
+
+Được hỏi nhiều lần. Hỏi rẻ hơn sửa sai. Nhưng **không hỏi điều đã có trong code/tài liệu** — phải tự tra trước.
+
+---
+
+## 5. Bất biến về kiến trúc
+
+### Backend — CommonJS, 4 lớp, `pg` + SQL thô
+
+```
+routes → controllers → services → models
+            ↑ middlewares (auth, validate, upload, errorHandler)
+            ↑ validators   ↑ shared (AppError, respond, codeGenerator)
+```
+
+- Route **chỉ** khai báo + nối middleware. Controller **chỉ** đọc input → gọi service → trả response. Service **chỉ** nghiệp vụ, không `req/res`. Model **chỉ** SQL + map row.
+- Cấm: controller gọi `db.query`; model gọi `res.json`; service dùng `req.body`; nối chuỗi SQL.
+- Mọi input phải qua `validators/` trước khi vào service.
+- Route ghi dữ liệu phải có `verifyToken` + `requireRole`.
+- Cấm log mật khẩu, hash, token.
+
+### Frontend — ESM, 5 tầng
+
+```
+pages → hooks → services → axiosClient
+components: chỉ nhận props, không gọi API
+contexts: chỉ state toàn cục (auth, theme, toast)
+```
+
+- Service trả **payload đã bóc vỏ** (`unwrap`), không trả `AxiosResponse`.
+- Hook trả `{ data, loading, error, reload }`.
+- Component **cấm** gọi axios / đọc localStorage / chứa business rule.
+- Page có đủ 3 trạng thái: loading / rỗng / lỗi.
+
+### Hợp đồng dữ liệu
+
+```json
+{ "data": {...}, "message": "..." }
+```
+
+Lỗi: `{ "code": "VALIDATION_ERROR", "message": "...", "errors": [...] }` — kèm HTTP status đúng. Không trả `error.message` thô của PostgreSQL.
+
+PostgreSQL trả key **lowercase** (`th_ma`). Một module chỉ dùng **một kiểu tên**; map tường minh ở biên, không đọc cả `TH_Ma` lẫn `th_ma` trong cùng file.
+
+---
+
+## 6. Sự thật cố định của repo (không tự đổi)
+
+| Hạng mục | Giá trị |
+|---|---|
+| Backend | Node + Express 5, **CommonJS** (`"type": "commonjs"`) |
+| DB | PostgreSQL, `pg` Pool, **SQL thô, không ORM** |
+| Frontend | React 19 + Vite, **ESM** (`"type": "module"`), Tailwind, axios |
+| Cổng backend | **3000** → `http://localhost:3000/api` |
+| Auth | JWT + `bcryptjs` |
+| Upload | `multer` |
+| Test | `node:test` (không cài thêm runner) |
+| Khóa chính | Mã nghiệp vụ dạng chuỗi (`TH_Ma`, `PHONG_Ma`, `KS_Ma`) — **không** đổi sang UUID |
+| Actor | `san` (quản trị sàn) và `khachsan` (khách sạn) — actor mới tạo folder song song ở cả 4 lớp |
+| Cấm sửa | `TaiLieu/NienLuanNghanh.cdm` |
+
+**Không thêm thư viện** khi chưa được duyệt (§12.8).
+
+---
+
+## 7. Khi sửa tài liệu
+
+1. Sửa `docs/YEU_CAU_KY_THUAT.md` (luật chung) hoặc `docs/use-cases/UC-*.md` (hợp đồng task) trước.
+2. Xuất lại Excel — workbook gộp **cả 3 nguồn** (`AGENTS.md` + tài liệu chi tiết + mọi UC):
+
+```powershell
+python tools\md_to_xlsx.py docs\YEU_CAU_KY_THUAT.md AGENTS.md -o docs\BO_QUY_TAC_AI.xlsx
+```
+
+3. Không sửa trực tiếp `.xlsx` — lần xuất sau sẽ ghi đè.
+
+Script tự đọc `docs/use-cases/*.md` (bỏ `README.md` và `_TEMPLATE.md`) và sinh 4 sheet: `Danh mục UC`, `Luồng`, `Hợp đồng dữ liệu`, `Truy vết`.
+
+---
+
+## 8. Kết thúc task — phải báo cáo
+
+```md
+## Đã làm
+- ... (ghi rõ UC nào: UC-ADM-TINH-01)
+
+## Quy tắc đã áp dụng
+- BE-SV-04, FE-RSP-02, UC-05, ...   (mã trong tài liệu)
+
+## File thay đổi
+- `path` (mới/sửa)
+
+## Cách kiểm
+- Lệnh đã chạy + kết quả thật
+
+## Chưa làm / cần xác nhận
+- ... (kèm câu hỏi Q# trong §12 của UC nếu còn)
+```
+
+Thiếu mục "Cách kiểm" có output thật = task chưa xong.
