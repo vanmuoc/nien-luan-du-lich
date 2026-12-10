@@ -1,97 +1,150 @@
-// backend/src/services/authService.js
+// src/services/khachsan/authService.js
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
+
 const KhachSanModel = require('../../models/khachsan/khachSanModel');
-require('dotenv').config();
+const DiaChiModel = require('../../models/san/DiaChiModel');
+const { AppError } = require('../../shared/errors/AppError');
+const { ROLE_BY_ACCOUNT } = require('../../shared/constants/roles');
+
+/** Role suy ra từ bảng đăng nhập, không hard-code theo từng tài khoản. */
+const ACCOUNT_ROLE = ROLE_BY_ACCOUNT.khachsan;
+const TOKEN_TTL = '1d';
+
+/**
+ * Map payload của client sang key lowercase dùng trong model (§6.4).
+ * @param {{KS_Ten?:string, KS_Email:string, KS_SDT?:string}} input
+ */
+function toHotelData(input) {
+  return {
+    ten: input.KS_Ten,
+    email: input.KS_Email,
+    sdt: input.KS_SDT,
+  };
+}
 
 const AuthService = {
-    // ĐÃ ĐỔI TÊN TỪ loginSan -> loginKhachSan
-    loginKhachSan: async (email, password) => {
-        console.log("--- BẮT ĐẦU ĐĂNG NHẬP KHÁCH SẠN ---");
-        console.log("1. Email nhận được từ Frontend:", email);
+  /**
+   * Đăng nhập tài khoản khách sạn.
+   * @param {string} email
+   * @param {string} password
+   */
+  loginKhachSan: async (email, password) => {
+    const khachsan = await KhachSanModel.findByEmail(email);
 
-        // 1. Tìm user trong Database bằng email
-        const khachsan = await KhachSanModel.findByEmail(email);
-        if (!khachsan) {
-            console.log("=> LỖI: Không tìm thấy email này trong Database!");
-            throw new Error('Email hoặc mật khẩu không đúng!');
-        }
-        
-        // SỬ DỤNG CHỮ THƯỜNG VÌ POSTGRESQL TRẢ VỀ KEY CHỮ THƯỜNG
-        console.log("2. Đã tìm thấy user trong DB với Mã:", khachsan.ks_ma || khachsan.KS_ma);
-
-        // 2. So sánh mật khẩu (password người dùng nhập với hash trong DB)
-        const isMatch = await bcrypt.compare(password, khachsan.ks_hashpass || khachsan.KS_hashpass);
-        console.log("3. Kết quả so sánh mật khẩu (bcrypt):", isMatch);
-        
-        if (!isMatch) {
-            console.log("=> LỖI: Mật khẩu không khớp!");
-            throw new Error('Email hoặc mật khẩu không đúng!');
-        }
-
-        // 3. Tạo JWT Token
-        console.log("4. Đăng nhập thành công, đang tạo Token...");
-        const payload = { 
-            id: khachsan.ks_ma || khachsan.KS_ma, 
-            role: 'hotel' // SỬA Ở ĐÂY: Đổi ADMIN thành HOTEL
-        };
-        const token = jwt.sign(payload, process.env.JWT_SECRET, { expiresIn: '1d' });
-
-        // 4. Trả về cho Frontend
-        return {
-            token: token,
-            user: { 
-                KS_Ma: khachsan.ks_ma || khachsan.KS_ma, 
-                KS_Ten: khachsan.ks_ten || khachsan.KS_ten, 
-                KS_Email: khachsan.ks_email || khachsan.KS_email,
-                role: 'hotel' // SỬA Ở ĐÂY: Đổi ADMIN thành HOTEL
-            }
-        };
-    },
-
-    // ĐÃ ĐỔI TÊN TỪ registerSan -> registerKhachSan
-    registerKhachSan: async (data) => {
-        // 1. Kiểm tra xem email đã tồn tại chưa
-        const existing = await KhachSanModel.findByEmail(data.KS_Email);
-        if (existing) {
-            throw new Error('Email này đã được đăng ký!');
-        }
-
-        // 2. Mã hóa mật khẩu
-        const salt = await bcrypt.genSalt(10);
-        const hashedPassword = await bcrypt.hash(data.password, salt);
-
-        // 3. Tự động sinh mã
-        let newMa = 'KS000001'; 
-        const latestMa = await KhachSanModel.getLatestMa();
-        if (latestMa) {
-            const currentNumber = parseInt(latestMa.substring(2), 10);
-            const nextNumber = currentNumber + 1;
-            newMa = 'KS' + nextNumber.toString().padStart(8, '0');
-        }
-
-        // 4. Chuẩn bị dữ liệu lưu
-        const newKhachSanData = {
-            KS_Ma: newMa,
-            KS_Ten: data.KS_Ten,
-            KS_Email: data.KS_Email,
-            KS_SDT: data.KS_SDT,
-            KS_HashPass: hashedPassword
-        };
-
-        // 5. Lưu vào Database
-        return await KhachSanModel.createKhachSan(newKhachSanData);
-    },
-    updateProfile: async (id, data) => {
-        // Nếu người dùng nhập mật khẩu mới, tiến hành hash
-        if (data.password) {
-            const salt = await bcrypt.genSalt(10);
-            data.KS_HashPass = await bcrypt.hash(data.password, salt);
-        }
-        
-        // Gọi Model để lưu
-        return await KhachSanModel.updateProfile(id, data);
+    // Cùng một message cho sai email và sai mật khẩu (BE-AUTH-08)
+    if (!khachsan) {
+      throw new AppError('UNAUTHORIZED', 401, 'Email hoặc mật khẩu không đúng!');
     }
+
+    const isMatch = await bcrypt.compare(password, khachsan.ks_hashpass);
+    if (!isMatch) {
+      throw new AppError('UNAUTHORIZED', 401, 'Email hoặc mật khẩu không đúng!');
+    }
+
+    const token = jwt.sign({ id: khachsan.ks_ma, role: ACCOUNT_ROLE }, process.env.JWT_SECRET, {
+      expiresIn: TOKEN_TTL,
+    });
+
+    return {
+      token,
+      user: {
+        KS_Ma: khachsan.ks_ma,
+        KS_Ten: khachsan.ks_ten,
+        KS_Email: khachsan.ks_email,
+        role: ACCOUNT_ROLE,
+      },
+    };
+  },
+
+  /**
+   * Đăng ký tài khoản khách sạn.
+   * @param {{KS_Ten:string, KS_Email:string, KS_SDT?:string, password:string}} input
+   */
+  registerKhachSan: async (input) => {
+    const data = toHotelData(input);
+
+    const existing = await KhachSanModel.findByEmail(data.email);
+    if (existing) {
+      throw AppError.duplicate('Email này đã được đăng ký!');
+    }
+
+    const hashedPassword = await bcrypt.hash(input.password, 10);
+
+    let newMa = 'KS00000001';
+    const latestMa = await KhachSanModel.getLatestMa();
+    if (latestMa) {
+      const currentNumber = parseInt(latestMa.substring(2), 10);
+      newMa = `KS${String(currentNumber + 1).padStart(8, '0')}`;
+    }
+
+    // Model hiện có hàm createSan (xem models/khachsan/khachSanModel.js)
+    return KhachSanModel.createSan({
+      KS_Ma: newMa,
+      KS_Ten: data.ten,
+      KS_Email: data.email,
+      KS_SDT: data.sdt,
+      KS_HashPass: hashedPassword,
+    });
+  },
+
+  /**
+   * Cập nhật hồ sơ khách sạn.
+   * @param {string} id
+   * @param {object} data
+   */
+  updateProfile: async (id, data) => {
+    if (data.password) {
+      data.KS_HashPass = await bcrypt.hash(data.password, 10);
+    }
+    return KhachSanModel.updateProfile(id, data);
+  },
+
+  /**
+   * Hồ sơ khách sạn kèm địa chỉ. Không trả hash mật khẩu (BE-AUTH-09).
+   * @param {string} ksMa
+   */
+  getProfile: async (ksMa) => {
+    const data = await KhachSanModel.getProfileWithAddress(ksMa);
+    if (!data) {
+      throw AppError.notFound('Không tìm thấy khách sạn');
+    }
+    delete data.ks_hashpass;
+    return data;
+  },
+
+  /**
+   * Địa chỉ của khách sạn; `null` nếu chưa khai báo.
+   * @param {string} ksMa
+   */
+  getAddress: async (ksMa) => {
+    const khachsan = await KhachSanModel.getById(ksMa);
+    if (!khachsan) {
+      throw AppError.notFound('Không tìm thấy khách sạn');
+    }
+    if (!khachsan.dc_ma) return null;
+    return (await DiaChiModel.getById(khachsan.dc_ma)) || null;
+  },
+
+  /**
+   * Tạo mới hoặc cập nhật địa chỉ của khách sạn.
+   * @param {string} ksMa
+   * @param {object} body
+   */
+  updateAddress: async (ksMa, body) => {
+    const khachsan = await KhachSanModel.getById(ksMa);
+    if (!khachsan) {
+      throw AppError.notFound('Không tìm thấy khách sạn');
+    }
+
+    if (khachsan.dc_ma) {
+      return DiaChiModel.update(khachsan.dc_ma, body);
+    }
+
+    const diaChi = await DiaChiModel.create(body);
+    await KhachSanModel.updateAddressId(ksMa, diaChi.dc_ma);
+    return diaChi;
+  },
 };
 
 module.exports = AuthService;

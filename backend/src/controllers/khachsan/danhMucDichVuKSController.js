@@ -1,14 +1,15 @@
 // backend/src/controllers/khachsan/danhMucDichVuKSController.js
 const DanhMucDichVuKSService = require('../../services/khachsan/danhMucDichVuKSService');
+const { getHotelId } = require('../../middlewares/auth');
 
 const DanhMucDichVuKSController = {
-  getAllDanhMucDichVuKS: async (req, res) => {
+  getAllDanhMucDichVuKS: async (req, res, next) => {
     try {
-      const { ksMa } = req.query;
-      const data = await DanhMucDichVuKSService.getAll(ksMa);
+      // ks_ma lấy từ token, không tin query (BE-AUTH-10, SEC-10)
+      const data = await DanhMucDichVuKSService.getAll(getHotelId(req));
       res.json(data);
     } catch (error) {
-      res.status(500).json({ message: error.message });
+      next(error);
     }
   },
 
@@ -21,7 +22,7 @@ const DanhMucDichVuKSController = {
         dmdvks_ten: req.body.dmdvks_ten,
         dmdvks_mota: req.body.dmdvks_mota,
         dmdvks_icon: iconUrl,
-        ks_ma: req.body.ks_ma,
+        ks_ma: getHotelId(req),
       };
 
       const result = await DanhMucDichVuKSService.create(data);

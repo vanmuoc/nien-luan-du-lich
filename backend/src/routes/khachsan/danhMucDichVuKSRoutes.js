@@ -31,10 +31,11 @@ const upload = multer({
 });
 
 const Controller = require('../../controllers/khachsan/danhMucDichVuKSController');
+const { verifyToken, requireRole } = require('../../middlewares/auth');
 
-router.get('/', Controller.getAllDanhMucDichVuKS);
-router.post('/', upload.single('iconFile'), Controller.createDanhMucDichVuKS);
-router.put('/:id', upload.single('iconFile'), Controller.updateDanhMucDichVuKS);
-router.delete('/:id', Controller.deleteDanhMucDichVuKS);
+router.get('/', verifyToken, requireRole('hotel'), Controller.getAllDanhMucDichVuKS);
+router.post('/', verifyToken, requireRole('hotel'), upload.single('iconFile'), Controller.createDanhMucDichVuKS);
+router.put('/:id', verifyToken, requireRole('hotel'), upload.single('iconFile'), Controller.updateDanhMucDichVuKS);
+router.delete('/:id', verifyToken, requireRole('hotel'), Controller.deleteDanhMucDichVuKS);
 
 module.exports = router;

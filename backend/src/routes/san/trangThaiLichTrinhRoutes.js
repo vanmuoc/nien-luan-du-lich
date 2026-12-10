@@ -4,6 +4,7 @@ const multer = require('multer');
 const path = require('path');
 const fs = require('fs'); // Thêm fs để kiểm tra thư mục
 const TrangThaiLichTrinhController = require('../../controllers/san/trangLichTrinhController');
+const { verifyToken, requireRole } = require('../../middlewares/auth');
 
 // 1. TỰ ĐỘNG TẠO THƯ MỤC NẾU CHƯA TỒN TẠI
 // __dirname là thư mục hiện tại (src/routes). Lùi 2 cấp để về backend/
@@ -46,8 +47,8 @@ const upload = multer({
 // 4. ĐỊNH NGHĨA ROUTES
 // Middleware upload.single('icon') phải nằm trước Controller
 router.get('/', TrangThaiLichTrinhController.getAll);
-router.post('/', upload.single('icon'), TrangThaiLichTrinhController.create);
-router.put('/:id', upload.single('icon'), TrangThaiLichTrinhController.update);
-router.delete('/:id', TrangThaiLichTrinhController.delete);
+router.post('/', verifyToken, requireRole('admin'), upload.single('icon'), TrangThaiLichTrinhController.create);
+router.put('/:id', verifyToken, requireRole('admin'), upload.single('icon'), TrangThaiLichTrinhController.update);
+router.delete('/:id', verifyToken, requireRole('admin'), TrangThaiLichTrinhController.delete);
 
 module.exports = router;

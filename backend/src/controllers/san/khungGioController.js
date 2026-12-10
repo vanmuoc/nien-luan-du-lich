@@ -1,12 +1,14 @@
 const KhungGioService = require('../../services/san/khungGioService');
+const { getHotelId } = require('../../middlewares/auth');
 
 const KhungGioController = {
-  getAll: async (req, res) => {
+  getAll: async (req, res, next) => {
     try {
-      const data = await KhungGioService.getAll(req.query.ksMa);
+      // ks_ma lấy từ token, không tin query (BE-AUTH-10, SEC-10)
+      const data = await KhungGioService.getAll(getHotelId(req));
       res.json(data);
     } catch (error) {
-      res.status(400).json({ message: error.message });
+      next(error);
     }
   },
   create: async (req, res) => {

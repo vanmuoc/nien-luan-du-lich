@@ -1,16 +1,37 @@
-//Định tuyến API
 const express = require('express');
 const router = express.Router();
 const AuthController = require('../../controllers/khachsan/authController');
+const { verifyToken, requireRole } = require('../../middlewares/auth');
+const { validate } = require('../../middlewares/validate');
+const { loginRateLimit } = require('../../middlewares/loginRateLimit');
+const {
+  validateHotelLogin,
+  validateHotelRegister,
+  validateHotelProfileUpdate,
+  validateHotelAddress,
+} = require('../../validators/khachsan/authValidator');
 
-// Route: POST /api/auth/admin/register
-router.post('/hotel/register', AuthController.register);
+// Công khai: đăng ký / đăng nhập
+router.post('/hotel/register', validate(validateHotelRegister), AuthController.register);
+router.post('/hotel/login', loginRateLimit, validate(validateHotelLogin), AuthController.login);
 
-// Route: POST /api/auth/admin/login
-router.post('/hotel/login', AuthController.login);
-router.get('/address/:id', AuthController.getAddress);
-router.put('/address/:id', AuthController.updateAddress);
-router.get('/profile/:id', AuthController.getProfile);
-router.put('/profile/:id', AuthController.updateProfile);
+// Hồ sơ & địa chỉ: chỉ khách sạn đang đăng nhập (BE-AUTH-10).
+// :id trên URL được giữ để không đổi hợp đồng, nhưng controller bỏ qua và dùng token.
+router.get('/address/:id', verifyToken, requireRole('admin', 'hotel'), AuthController.getAddress);
+router.put(
+  '/address/:id',
+  verifyToken,
+  requireRole('hotel'),
+  validate(validateHotelAddress),
+  AuthController.updateAddress
+);
+router.get('/profile/:id', verifyToken, requireRole('admin', 'hotel'), AuthController.getProfile);
+router.put(
+  '/profile/:id',
+  verifyToken,
+  requireRole('hotel'),
+  validate(validateHotelProfileUpdate),
+  AuthController.updateProfile
+);
 
 module.exports = router;

@@ -1,21 +1,22 @@
 const PhongService = require('../../services/khachsan/phongService');
+const { getHotelId } = require('../../middlewares/auth');
 
 const PhongController = {
-  getAll: async (req, res) => {
+  getAll: async (req, res, next) => {
     try {
-      const data = await PhongService.getAll(req.query.tangStt);
+      const data = await PhongService.getAll(req.query.tangStt, getHotelId(req));
       res.json(data);
     } catch (error) {
-      res.status(500).json({ message: error.message });
+      next(error);
     }
   },
 
-  getAllRooms: async (req, res) => {
+  getAllRooms: async (req, res, next) => {
     try {
-      const data = await PhongService.getAllRooms();
+      const data = await PhongService.getAllRooms(getHotelId(req));
       res.json(data);
     } catch (error) {
-      res.status(500).json({ message: error.message });
+      next(error);
     }
   },
 
@@ -93,12 +94,14 @@ const PhongController = {
       res.status(400).json({ message: error.message });
     }
   },
-  getByKhachSan: async (req, res) => {
+  getByKhachSan: async (req, res, next) => {
     try {
-      const data = await PhongService.getByKhachSan(req.params.ksMa);
+      // Admin xem phòng của khách sạn bất kỳ; khách sạn chỉ xem của mình (BE-AUTH-10)
+      const ksMa = req.auth?.role === 'admin' ? req.params.ksMa : getHotelId(req);
+      const data = await PhongService.getByKhachSan(ksMa);
       res.json(data);
     } catch (error) {
-      res.status(500).json({ message: error.message });
+      next(error);
     }
   },
 };

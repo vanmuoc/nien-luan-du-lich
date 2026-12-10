@@ -1,13 +1,14 @@
 const express = require('express');
 const router = express.Router();
 const Controller = require('../../controllers/khachsan/tangController');
+const { verifyToken, requireRole } = require('../../middlewares/auth');
 
-router.get('/', Controller.getAll);
-router.post('/', Controller.create);
-router.post('/bulk', Controller.createBulk); // THÊM ROUTE NÀY (Đặt trước /:id để không bị nhầm)
-router.put('/:id/order', Controller.updateOrder); // ✅ Thêm route này
-
-router.put('/:id', Controller.update);
-router.delete('/:id', Controller.delete);
+// Tầng thuộc khách sạn đang đăng nhập (BE-AUTH-10)
+router.get('/', verifyToken, requireRole('hotel'), Controller.getAll);
+router.post('/', verifyToken, requireRole('hotel'), Controller.create);
+router.post('/bulk', verifyToken, requireRole('hotel'), Controller.createBulk);
+router.put('/:id/order', verifyToken, requireRole('hotel'), Controller.updateOrder);
+router.put('/:id', verifyToken, requireRole('hotel'), Controller.update);
+router.delete('/:id', verifyToken, requireRole('hotel'), Controller.delete);
 
 module.exports = router;

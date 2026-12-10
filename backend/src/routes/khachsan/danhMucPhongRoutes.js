@@ -34,11 +34,12 @@ const upload = multer({
 });
 
 const Controller = require('../../controllers/khachsan/danhMucPhongController');
+const { verifyToken, requireRole } = require('../../middlewares/auth');
 
 // Danh mục phòng
-router.get('/', Controller.getAllDanhMucPhong);
-router.post('/', upload.single('iconFile'), Controller.createDanhMucPhong);
-router.put('/:id', upload.single('iconFile'), Controller.updateDanhMucPhong);
-router.delete('/:id', Controller.deleteDanhMucPhong);
+router.get('/', verifyToken, requireRole('hotel'), Controller.getAllDanhMucPhong);
+router.post('/', verifyToken, requireRole('hotel'), upload.single('iconFile'), Controller.createDanhMucPhong);
+router.put('/:id', verifyToken, requireRole('hotel'), upload.single('iconFile'), Controller.updateDanhMucPhong);
+router.delete('/:id', verifyToken, requireRole('hotel'), Controller.deleteDanhMucPhong);
 
 module.exports = router;

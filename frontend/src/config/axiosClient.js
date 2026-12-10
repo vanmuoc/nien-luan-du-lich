@@ -1,7 +1,7 @@
 import axios from 'axios';
 
 const axiosClient = axios.create({
-    // ✅ FIX #14: Đổi default 8080 → 3000 (khớp server.js)
+    // Cổng backend thật là 8080 (backend/.env: PORT=8080), không phải 3000
     baseURL: import.meta.env.VITE_API_URL || 'http://localhost:8080/api',
     timeout: 15000,
 });

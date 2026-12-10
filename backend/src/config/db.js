@@ -1,31 +1,26 @@
 // src/config/db.js
 const { Pool } = require('pg');
-const path = require('path');
-// Đảm bảo load đúng file .env ở thư mục gốc backend
-require('dotenv').config({ path: path.resolve(__dirname, '../../.env') });
-
-// Thêm log để kiểm tra biến môi trường đã được nạp chưa
-console.log("DB_USER:", process.env.DB_USER);
-console.log("DB_PASS có tồn tại không?:", !!process.env.DB_PASS);
+const { env } = require('./env');
 
 const pool = new Pool({
-    user: process.env.DB_USER,
-    host: process.env.DB_HOST,
-    database: process.env.DB_NAME, // Lưu ý: trong .env của bạn là DB_NAME
-    password: process.env.DB_PASS, // Lưu ý: trong .env của bạn là DB_PASS
-    port: process.env.DB_PORT,
+  host: env.db.host,
+  port: env.db.port,
+  database: env.db.database,
+  user: env.db.user,
+  password: env.db.password,
 });
 
 pool.on('connect', () => {
-    console.log('Kết nối PostgreSQL thành công!');
+  // Chỉ báo trạng thái, KHÔNG log tên user/mật khẩu (P0-#2, CFG-06)
+  console.log('PostgreSQL: kết nối thành công');
 });
 
-pool.on('error', (err) => {
-    console.error('Lỗi kết nối Database:', err.message);
+pool.on('error', (error) => {
+  console.error('PostgreSQL: lỗi kết nối:', error.message);
 });
 
 module.exports = {
-    query: (text, params) => pool.query(text, params),
-        connect: () => pool.connect(), 
-
+  query: (text, params) => pool.query(text, params),
+  connect: () => pool.connect(),
+  pool,
 };

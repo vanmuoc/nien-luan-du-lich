@@ -3,15 +3,28 @@ const pool = require('../../config/db');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const { AppError } = require('../../shared/errors/AppError');
 
 const PhongService = {
-  getAll: async (tangStt) => {
+  getAll: async (tangStt, ksMa) => {
     if (!tangStt) throw new Error('Thiếu mã Tầng.');
+    // Chỉ cho xem tầng thuộc khách sạn đang đăng nhập (SEC-10)
+    const owner = await pool.query(
+      `SELECT k.ks_ma
+         FROM tang t
+         JOIN khu k ON t.khu_ma = k.khu_ma
+        WHERE t.tang_stt = $1`,
+      [tangStt]
+    );
+    if (!owner.rows.length || owner.rows[0].ks_ma !== ksMa) {
+      throw new AppError('FORBIDDEN', 403, 'Bạn không có quyền xem dữ liệu này');
+    }
     return await PhongModel.getByTang(tangStt);
   },
 
-  getAllRooms: async () => {
-    return await PhongModel.getAllRooms();
+  getAllRooms: async (ksMa) => {
+    if (!ksMa) throw new AppError('FORBIDDEN', 403, 'Bạn không có quyền xem dữ liệu này');
+    return await PhongModel.getAllRooms(ksMa);
   },
 
   // ✅ HÀM HỖ TRỢ: Kiểm tra danh sách tên phòng có bị trùng trong KS không

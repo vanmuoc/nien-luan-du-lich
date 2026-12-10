@@ -20,7 +20,7 @@ const PhongModel = {
     return result.rows;
   },
 
-  getAllRooms: async () => {
+  getAllRooms: async (ksMa) => {
     // ĐÃ XÓA JOIN VỚI BẢNG danh_muc_phong ĐỂ TRÁNH LỖI
     const query = `
       SELECT p.*, 
@@ -30,8 +30,8 @@ const PhongModel = {
              tt.ttdp_ma, 
              ts.ttdp_ten
       FROM phong p
-      LEFT JOIN tang t ON p.tang_stt = t.tang_stt
-      LEFT JOIN khu k ON t.khu_ma = k.khu_ma
+      JOIN tang t ON p.tang_stt = t.tang_stt
+      JOIN khu k ON t.khu_ma = k.khu_ma
       LEFT JOIN LATERAL (
           SELECT c.ttdp_ma
           FROM chi_tiet_tt_duyet_phong c
@@ -40,10 +40,11 @@ const PhongModel = {
           LIMIT 1
       ) tt ON true
       LEFT JOIN trang_thai_duyet_phong ts ON tt.ttdp_ma = ts.ttdp_ma
+      WHERE k.ks_ma = $1
       ORDER BY p.phong_ten ASC
     `;
     try {
-      const result = await pool.query(query);
+      const result = await pool.query(query, [ksMa]);
       return result.rows;
     } catch (error) {
       console.error("=== LỖI SQL getAllRooms ===");

@@ -1,12 +1,14 @@
 const KhuService = require('../../services/khachsan/khuService');
+const { getHotelId } = require('../../middlewares/auth');
 
 const KhuController = {
-  getAll: async (req, res) => {
+  getAll: async (req, res, next) => {
     try {
-      const data = await KhuService.getAll(req.query.ksMa);
+      // ks_ma lấy từ token, không tin query (BE-AUTH-10, SEC-10)
+      const data = await KhuService.getAll(getHotelId(req));
       res.json(data);
     } catch (error) {
-      res.status(500).json({ message: error.message });
+      next(error);
     }
   },
   create: async (req, res) => {

@@ -3,7 +3,8 @@ const router = express.Router();
 const multer = require('multer');
 const path = require('path');
 const fs = require('fs'); 
-const NganHangController = require('../../controllers/san/nganHangController'); // <-- Đổi thành Controller Ngân Hàng
+const NganHangController = require('../../controllers/san/nganHangController');
+const { verifyToken, requireRole } = require('../../middlewares/auth'); // <-- Đổi thành Controller Ngân Hàng
 
 // 1. TỰ ĐỘNG TẠO THƯ MỤC LƯU LOGO NẾU CHƯA TỒN TẠI
 // Lùi 2 cấp từ src/routes về backend/ để vào thư mục public
@@ -45,8 +46,8 @@ const upload = multer({
 // 4. ĐỊNH NGHĨA ROUTES
 // LƯU Ý: upload.single('logo') phải khớp với tên key Frontend gửi lên
 router.get('/', NganHangController.getAll);
-router.post('/', upload.single('logo'), NganHangController.create);
-router.put('/:id', upload.single('logo'), NganHangController.update);
-router.delete('/:id', NganHangController.delete);
+router.post('/', verifyToken, requireRole('admin'), upload.single('logo'), NganHangController.create);
+router.put('/:id', verifyToken, requireRole('admin'), upload.single('logo'), NganHangController.update);
+router.delete('/:id', verifyToken, requireRole('admin'), NganHangController.delete);
 
 module.exports = router;

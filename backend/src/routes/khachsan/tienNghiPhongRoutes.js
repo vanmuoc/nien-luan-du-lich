@@ -4,6 +4,7 @@ const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
 const Controller = require('../../controllers/khachsan/tienNghiPhongController');
+const { verifyToken, requireRole } = require('../../middlewares/auth');
 
 const UPLOAD_DIR = path.join(__dirname, '../../../public/uploads/tiennghi_phong');
 if (!fs.existsSync(UPLOAD_DIR)) {
@@ -24,10 +25,10 @@ const upload = multer({
   // BỎ HOÀN TOÀN fileFilter ĐỂ TRÁNH LỖI 400 (Body bị rỗng)
 });
 // ✅ Thêm 2 route này
-router.put('/order-amenity', Controller.updateAmenityOrder);
-router.put('/order-image', Controller.updateImageOrder);
-router.get('/', Controller.getByPhong);
-router.post('/', upload.array('images', 10), Controller.addImages);
-router.delete('/', Controller.removeTienNghi);
+router.put('/order-amenity', verifyToken, requireRole('hotel'), Controller.updateAmenityOrder);
+router.put('/order-image', verifyToken, requireRole('hotel'), Controller.updateImageOrder);
+router.get('/', verifyToken, requireRole('hotel'), Controller.getByPhong);
+router.post('/', verifyToken, requireRole('hotel'), upload.array('images', 10), Controller.addImages);
+router.delete('/', verifyToken, requireRole('hotel'), Controller.removeTienNghi);
 
 module.exports = router;

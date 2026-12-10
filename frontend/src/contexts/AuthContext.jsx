@@ -58,6 +58,8 @@ export const AuthProvider = ({ children }) => {
       });
 
       const { token, user: userData } = response.data;
+      // Lưu token TRƯỚC khi gọi API hồ sơ (route hồ sơ yêu cầu đăng nhập)
+      if (token) localStorage.setItem("token", token);
 
       const tempKsMa = userData.KS_Ma || userData.ks_ma;
 
@@ -80,7 +82,6 @@ export const AuthProvider = ({ children }) => {
 
       const finalUser = { ...finalUserData, role: "hotel" };
 
-      if (token) localStorage.setItem("token", token);
       localStorage.setItem("user", JSON.stringify(finalUser));
       setUser(finalUser);
 

@@ -5,6 +5,7 @@ const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
 const MaGiamGiaSanController = require('../../controllers/san/maGiamGiaSanController');
+const { verifyToken, requireRole } = require('../../middlewares/auth');
 
 // 1. Tự động tạo thư mục lưu ảnh voucher nếu chưa có
 const uploadDir = path.join(__dirname, '../../../public/uploads/vouchers');
@@ -46,8 +47,8 @@ const upload = multer({
 router.get('/', MaGiamGiaSanController.getAll);
 router.get('/:id', MaGiamGiaSanController.getById);
 // Lưu ý: Trường 'image' này phải khớp với tên trường ở FormData bên Frontend
-router.post('/', upload.single('image'), MaGiamGiaSanController.create);
-router.put('/:id', upload.single('image'), MaGiamGiaSanController.update);
-router.delete('/:id', MaGiamGiaSanController.delete);
+router.post('/', verifyToken, requireRole('admin'), upload.single('image'), MaGiamGiaSanController.create);
+router.put('/:id', verifyToken, requireRole('admin'), upload.single('image'), MaGiamGiaSanController.update);
+router.delete('/:id', verifyToken, requireRole('admin'), MaGiamGiaSanController.delete);
 
 module.exports = router;
