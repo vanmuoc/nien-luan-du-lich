@@ -1,19 +1,12 @@
 // frontend/src/services/khachsan/maGiamGiaKhachSanService.js
-import axiosClient from "../../config/axiosClient";
+import axiosClient from '../../config/axiosClient';
+import { unwrap, unwrapPage } from '../../config/http';
 
-const maGiamGiaKhachSanService = {
-  getAllByKs: (ksMa) => {
-    return axiosClient.get("/ma-giam-gia-khachsan", { params: { ksMa } });
-  },
-  create: (data) => {
-    return axiosClient.post("/ma-giam-gia-khachsan", data);
-  },
-  update: (id, data) => {
-    return axiosClient.put(`/ma-giam-gia-khachsan/${id}`, data);
-  },
-  delete: (id) => {
-    return axiosClient.delete(`/ma-giam-gia-khachsan/${id}`);
-  },
+export const maGiamGiaKhachSanService = {
+  /** Danh sách phân trang phía server (FE-PAG-01); `ks_ma` lấy từ token. */
+  getPage: (params) => axiosClient.get('/ma-giam-gia-khachsan', { params }).then(unwrapPage),
+
+  create: (data) => axiosClient.post('/ma-giam-gia-khachsan', data).then(unwrap),
+  update: (id, data) => axiosClient.put(`/ma-giam-gia-khachsan/${id}`, data).then(unwrap),
+  remove: (id) => axiosClient.delete(`/ma-giam-gia-khachsan/${id}`).then(unwrap),
 };
-
-export default maGiamGiaKhachSanService;

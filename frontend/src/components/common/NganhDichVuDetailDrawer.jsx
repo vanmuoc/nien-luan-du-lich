@@ -1,9 +1,8 @@
-import React from "react";
+import { assetUrl } from "../../config/assets";
 
 const NganhDichVuDetailDrawer = ({ isOpen, onClose, category }) => {
   if (!category) return null;
 
-  // Format hiển thị phí
   const formatFee = (fee) => {
     if (fee === null || fee === undefined) return "Chưa thiết lập";
     return `${Number(fee).toFixed(2)}%`;
@@ -23,7 +22,7 @@ const NganhDichVuDetailDrawer = ({ isOpen, onClose, category }) => {
 
       {/* Panel */}
       <aside
-        className={`fixed top-0 right-0 h-full w-full max-w-[400px] bg-surface-container-lowest border-l border-outline-variant shadow-2xl z-50 flex flex-col transition-transform duration-300 transform ${
+        className={`fixed top-0 right-0 h-dvh w-full max-w-[90vw] sm:max-w-[400px] bg-surface-container-lowest border-l border-outline-variant shadow-2xl z-50 flex flex-col transition-transform duration-300 transform ${
           isOpen ? "translate-x-0" : "translate-x-full"
         }`}
       >
@@ -39,7 +38,8 @@ const NganhDichVuDetailDrawer = ({ isOpen, onClose, category }) => {
           </div>
           <button
             onClick={onClose}
-            className="w-8 h-8 rounded-lg hover:bg-surface-container text-outline hover:text-on-surface flex items-center justify-center transition-colors"
+            className="w-11 h-11 sm:w-8 sm:h-8 rounded-lg hover:bg-surface-container text-outline hover:text-on-surface flex items-center justify-center transition-colors"
+            aria-label="Đóng"
           >
             <span className="material-symbols-outlined text-[20px]">close</span>
           </button>
@@ -47,14 +47,14 @@ const NganhDichVuDetailDrawer = ({ isOpen, onClose, category }) => {
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-6 space-y-6">
-          {/* Box hiển thị Tên & Icon */}
           <div className="flex flex-col items-center justify-center p-6 bg-surface-container-low rounded-xl border border-outline-variant/50 text-center">
             <div className="w-16 h-16 bg-primary/10 text-primary rounded-2xl flex items-center justify-center mb-4">
-              {category.NDV_Icon ? (
+              {category.ndv_icon ? (
                 <img
-                  src={category.NDV_Icon}
+                  src={assetUrl(category.ndv_icon)}
                   alt="icon"
                   className="w-8 h-8 object-contain"
+                  loading="lazy"
                 />
               ) : (
                 <span className="material-symbols-outlined text-3xl">
@@ -63,14 +63,13 @@ const NganhDichVuDetailDrawer = ({ isOpen, onClose, category }) => {
               )}
             </div>
             <h3 className="text-headline-sm font-bold text-primary">
-              {category.NDV_Ten}
+              {category.ndv_ten}
             </h3>
             <span className="mt-2 inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-surface-container-high text-on-surface-variant font-mono">
-              {category.NDV_Ma}
+              {category.ndv_ma}
             </span>
           </div>
 
-          {/* Chi tiết thông tin */}
           <div className="space-y-4">
             <div className="grid grid-cols-2 gap-4">
               <div>
@@ -86,7 +85,7 @@ const NganhDichVuDetailDrawer = ({ isOpen, onClose, category }) => {
                   Thuộc ngành hàng cha
                 </label>
                 <p className="text-body-md font-mono text-on-surface">
-                  {category.NDV_Cha || "Không có (Cấp gốc)"}
+                  {category.ndv_cha || "Không có (Cấp gốc)"}
                 </p>
               </div>
             </div>
@@ -96,11 +95,8 @@ const NganhDichVuDetailDrawer = ({ isOpen, onClose, category }) => {
                 Mức phí chiết khấu hiện tại
               </label>
               <div className="p-3 bg-green-50/50 border border-green-200 rounded-lg text-green-700 font-bold text-lg">
-                {/* Kiểm tra nếu là node lá (không có con) thì hiển thị phí */}
-                {category.isLeaf !== false &&
-                category.PCKS_PhanTram !== null &&
-                category.PCKS_PhanTram !== undefined ? (
-                  formatFee(category.PCKS_PhanTram)
+                {category.is_leaf && category.pcks_phantram !== null && category.pcks_phantram !== undefined ? (
+                  formatFee(category.pcks_phantram)
                 ) : (
                   <span className="text-outline text-sm font-normal italic">
                     Không áp dụng cho cấp cha
@@ -113,7 +109,7 @@ const NganhDichVuDetailDrawer = ({ isOpen, onClose, category }) => {
                 Mô tả chi tiết
               </label>
               <div className="p-3 bg-surface-container-lowest border border-outline-variant/50 rounded-lg text-body-sm text-on-surface-variant whitespace-pre-line min-h-[100px]">
-                {category.NDV_MoTa || "Không có mô tả chi tiết."}
+                {category.ndv_mota || "Không có mô tả chi tiết."}
               </div>
             </div>
           </div>
@@ -123,7 +119,7 @@ const NganhDichVuDetailDrawer = ({ isOpen, onClose, category }) => {
         <div className="p-4 border-t border-outline-variant/60 bg-surface-container-lowest">
           <button
             onClick={onClose}
-            className="w-full py-2 rounded-lg bg-surface-container-high hover:bg-surface-container-highest text-on-surface font-semibold transition-colors"
+            className="w-full min-h-11 py-2 rounded-lg bg-surface-container-high hover:bg-surface-container-highest text-on-surface font-semibold transition-colors"
           >
             Đóng
           </button>

@@ -1,4 +1,4 @@
-import CatalogCrud from "../../components/san/CatalogCrud";
+import CatalogCrud from "../../components/common/Crud/CatalogCrud";
 import { nganHangService } from "../../services/san/nganHangService";
 import { assetUrl } from "../../config/assets";
 

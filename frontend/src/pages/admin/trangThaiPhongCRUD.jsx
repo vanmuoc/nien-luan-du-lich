@@ -1,4 +1,4 @@
-import CatalogCrud from "../../components/san/CatalogCrud";
+import CatalogCrud from "../../components/common/Crud/CatalogCrud";
 import { trangThaiPhongService } from "../../services/san/trangThaiPhongService";
 
 const columns = [

@@ -1,4 +1,4 @@
-import CatalogCrud from "../../components/san/CatalogCrud";
+import CatalogCrud from "../../components/common/Crud/CatalogCrud";
 import { trangThaiLichTrinhService } from "../../services/san/trangThaiLichTrinhService";
 import { assetUrl } from "../../config/assets";
 

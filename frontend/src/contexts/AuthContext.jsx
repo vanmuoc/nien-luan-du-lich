@@ -2,7 +2,8 @@ import { createContext, useState, useEffect } from "react";
 // Import cả 2 service
 import { authService as sanAuthService } from "../services/san/authService";
 import { authService as hotelAuthService } from "../services/khachsan/authService";
-import profileService from "../services/khachsan/profileService"; // <-- THÊM DÒNG NÀY
+import { profileService } from "../services/khachsan/profileService"; // <-- THÊM DÒNG NÀY
+import { unwrap } from "../config/http";
 
 export const AuthContext = createContext(null);
 
@@ -33,7 +34,7 @@ export const AuthProvider = ({ children }) => {
         password: password,
       });
 
-      const { token, user: userData } = response.data;
+      const { token, user: userData } = unwrap(response);
       const finalUser = { ...userData, role: "admin" };
 
       if (token) localStorage.setItem("token", token);
@@ -57,7 +58,7 @@ export const AuthProvider = ({ children }) => {
         password: password,
       });
 
-      const { token, user: userData } = response.data;
+      const { token, user: userData } = unwrap(response);
       // Lưu token TRƯỚC khi gọi API hồ sơ (route hồ sơ yêu cầu đăng nhập)
       if (token) localStorage.setItem("token", token);
 
@@ -65,12 +66,12 @@ export const AuthProvider = ({ children }) => {
 
       let finalUserData = { ...userData };
       try {
-        const profileRes = await profileService.getProfile(tempKsMa);
-        if (profileRes.data) {
+        const profile = await profileService.getProfile(tempKsMa);
+        if (profile) {
           finalUserData = {
             ...userData,
-            KS_Ma: profileRes.data.ks_ma,
-            KS_Ten: profileRes.data.ks_ten,
+            KS_Ma: profile.ks_ma,
+            KS_Ten: profile.ks_ten,
           };
         }
       } catch (profileErr) {

@@ -1,23 +1,17 @@
 import { useState, useEffect } from "react";
-import tienNghiPhongService from "../../services/khachsan/tienNghiPhongService";
-import tienNghiService from "../../services/san/tienNghiService";
+import { tienNghiPhongService } from "../../services/khachsan/tienNghiPhongService";
+import { tienNghiService } from "../../services/san/tienNghiService";
 import ToastNotification from "../common/Crud/ToastNotification";
+import { useConfirm } from "../../contexts/ConfirmContext";
+import { getImageUrl } from "./phong/phongShared";
 
 const EMPTY_FORM = { tn_ma: "" };
-
-const getImageUrl = (path) => {
-  if (!path) return null;
-  if (path.startsWith("http") || path.startsWith("blob:")) return path;
-  const baseUrl = import.meta.env.VITE_API_URL
-    ? import.meta.env.VITE_API_URL.replace("/api", "")
-    : "http://localhost:8080";
-  return `${baseUrl}${path.startsWith("/") ? "" : "/"}${path}`;
-};
 
 const inputCls =
   "w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/10";
 
 const TienNghiPhongPanel = ({ phong, onClose }) => {
+  const confirm = useConfirm();
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(false);
   const [options, setOptions] = useState([]);
@@ -45,8 +39,8 @@ const TienNghiPhongPanel = ({ phong, onClose }) => {
     if (!phong || !phong.phong_ma) return;
     try {
       setLoading(true);
-      const res = await tienNghiPhongService.getByPhong(phong.phong_ma);
-      setData(res.data || []);
+      const rows = await tienNghiPhongService.getByPhong(phong.phong_ma);
+      setData(rows || []);
     } catch (e) {
       showToast("Lỗi tải dữ liệu", "error");
     } finally {
@@ -142,9 +136,7 @@ const TienNghiPhongPanel = ({ phong, onClose }) => {
   };
 
   const handleRemoveTienNghi = async (tn_ma) => {
-    if (
-      !window.confirm("Bạn có chắc chắn muốn gỡ bỏ tiện nghi này khỏi phòng?")
-    )
+    if (!(await confirm("Bạn có chắc chắn muốn gỡ bỏ tiện nghi này khỏi phòng?", { title: "Xác nhận xoá", confirmText: "Xoá", danger: true })))
       return;
     try {
       await tienNghiPhongService.removeTienNghi(phong.phong_ma, tn_ma);
@@ -164,7 +156,7 @@ const TienNghiPhongPanel = ({ phong, onClose }) => {
   );
 
   return (
-    <section className="flex max-h-[calc(100vh-7rem)] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+    <section className="flex max-h-[calc(100dvh-7rem)] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
       <header className="flex items-start justify-between gap-3 border-b border-slate-100 p-5">
         <div className="min-w-0">
           <p className="text-xs font-semibold uppercase tracking-wide text-primary">

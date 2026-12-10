@@ -1,45 +1,56 @@
-import { useState, useEffect } from "react";
-import duyetPhongService from "../../services/san/duyetPhongService";
+import { useState } from "react";
+import { duyetPhongService } from "../../services/san/duyetPhongService";
 import CrudDataTable from "../../components/common/Crud/CrudDataTable";
 import ToastNotification from "../../components/common/Crud/ToastNotification";
+import Pagination from "../../components/common/Pagination";
 import DuyetPhongDetailDrawer from "../../components/san/DuyetPhongDetailDrawer";
+import { usePagedList } from "../../hooks/usePagedList";
+import { useDebouncedValue } from "../../hooks/useDebouncedValue";
+import { toApiError } from "../../config/http";
+
+const EMPTY_TOAST = { show: false, message: "", type: "success" };
+
+const STATUS_FILTERS = [
+  { value: "", label: "Tất cả" },
+  { value: "TTDP02", label: "Chờ duyệt" },
+  { value: "TTDP03", label: "Đã duyệt" },
+  { value: "TTDP04", label: "Đã đình chỉ" },
+];
 
 const DuyetPhongCRUD = () => {
-  const [data, setData] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [toast, setToast] = useState({
-    show: false,
-    message: "",
-    type: "success",
+  const [search, setSearch] = useState("");
+  const q = useDebouncedValue(search);
+  const [statusFilter, setStatusFilter] = useState("");
+
+  const list = usePagedList(duyetPhongService.getPage, {
+    q,
+    params: { status: statusFilter },
   });
 
+  const [toast, setToast] = useState(EMPTY_TOAST);
   const [selectedPhong, setSelectedPhong] = useState(null);
   const [actionType, setActionType] = useState("");
   const [phanHoi, setPhanHoi] = useState("");
   const [isDetailOpen, setIsDetailOpen] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
   const showToast = (message, type = "success") => {
     setToast({ show: true, message, type });
-    setTimeout(() => setToast((prev) => ({ ...prev, show: false })), 3000);
+    setTimeout(() => setToast(EMPTY_TOAST), 3000);
   };
 
-  const fetchData = async () => {
-    try {
-      setLoading(true);
-      const res = await duyetPhongService.getAll();
-      setData(res.data || []);
-    } catch (error) {
-      showToast("Lỗi tải dữ liệu", "error");
-    } finally {
-      setLoading(false);
-    }
+  const handleSearch = (value) => {
+    setSearch(value);
+    if (list.page !== 1) list.setPage(1);
   };
 
-  useEffect(() => {
-    fetchData();
-  }, []);
+  const handleStatusFilter = (value) => {
+    setStatusFilter(value);
+    if (list.page !== 1) list.setPage(1);
+  };
 
   const handleAction = async () => {
+    setSubmitting(true);
     try {
       await duyetPhongService.updateStatus(selectedPhong.phong_ma, {
         ttdp_ma: actionType,
@@ -48,21 +59,21 @@ const DuyetPhongCRUD = () => {
       showToast("Cập nhật trạng thái thành công!");
       setSelectedPhong(null);
       setPhanHoi("");
-      fetchData();
+      list.reload();
     } catch (error) {
-      showToast(error.response?.data?.message || "Lỗi", "error");
+      showToast(toApiError(error).message, "error");
+    } finally {
+      setSubmitting(false);
     }
   };
 
-  // ✅ Hàm mở Modal phản hồi
   const openActionModal = (phong, type) => {
     setSelectedPhong(phong);
     setActionType(type);
     setPhanHoi("");
-    setIsDetailOpen(false); // Tắt Drawer nếu đang mở
+    setIsDetailOpen(false);
   };
 
-  // ✅ Hàm Đóng Drawer an toàn (Xóa sạch state)
   const handleCloseDetail = () => {
     setIsDetailOpen(false);
     setSelectedPhong(null);
@@ -70,14 +81,14 @@ const DuyetPhongCRUD = () => {
     setPhanHoi("");
   };
 
-  const getStatusBadge = (ttdp_ma, ttdp_ten) => {
+  const getStatusBadge = (ttdpMa, ttdpTen) => {
     let color = "bg-gray-100 text-gray-600";
-    if (ttdp_ma === "TTDP02") color = "bg-amber-100 text-amber-700";
-    if (ttdp_ma === "TTDP03") color = "bg-green-100 text-green-700";
-    if (ttdp_ma === "TTDP04") color = "bg-red-100 text-red-700";
+    if (ttdpMa === "TTDP02") color = "bg-amber-100 text-amber-700";
+    if (ttdpMa === "TTDP03") color = "bg-green-100 text-green-700";
+    if (ttdpMa === "TTDP04") color = "bg-red-100 text-red-700";
     return (
       <span className={`px-2 py-1 rounded text-xs font-semibold ${color}`}>
-        {ttdp_ten}
+        {ttdpTen}
       </span>
     );
   };
@@ -168,7 +179,7 @@ const DuyetPhongCRUD = () => {
   ];
 
   return (
-    <div className="p-6 h-full flex flex-col space-y-6">
+    <div className="p-4 sm:p-6 h-full flex flex-col space-y-6">
       <div>
         <h1 className="text-2xl font-bold">Quản lý Duyệt Phòng</h1>
         <p className="text-sm text-outline">
@@ -176,15 +187,54 @@ const DuyetPhongCRUD = () => {
         </p>
       </div>
 
+      <div className="flex flex-col md:flex-row md:items-center gap-3">
+        <input
+          type="text"
+          value={search}
+          onChange={(e) => handleSearch(e.target.value)}
+          placeholder="Tìm mã phòng, tên phòng hoặc khách sạn..."
+          className="w-full md:max-w-md min-h-11 px-3.5 py-2 bg-surface-container-lowest border border-outline-variant rounded-lg text-body-md focus:outline-none focus:ring-2 focus:ring-primary-container"
+        />
+        <div className="flex flex-wrap gap-2">
+          {STATUS_FILTERS.map((status) => (
+            <button
+              key={status.value || "all"}
+              type="button"
+              onClick={() => handleStatusFilter(status.value)}
+              className={`min-h-11 sm:min-h-9 px-3 rounded-lg border text-label-sm font-semibold transition-colors ${
+                statusFilter === status.value
+                  ? "bg-primary text-on-primary border-primary"
+                  : "bg-surface-container-lowest text-on-surface border-outline-variant hover:bg-surface-container-low"
+              }`}
+            >
+              {status.label}
+            </button>
+          ))}
+        </div>
+        <span className="text-body-sm text-on-surface-variant md:ml-auto">
+          Tổng: {list.total} phòng
+        </span>
+      </div>
+
       <CrudDataTable
         columns={columns}
-        data={data}
-        loading={loading}
+        data={list.items}
+        loading={list.loading}
+        error={list.error}
+        onRetry={list.reload}
         keyField="phong_ma"
         nameField="phong_ten"
       />
 
-      {/* ✅ Truyền handleCloseDetail vào onClose */}
+      <Pagination
+        page={list.page}
+        pageSize={list.pageSize}
+        total={list.total}
+        totalPages={list.totalPages}
+        onPageChange={list.setPage}
+        onPageSizeChange={list.setPageSize}
+      />
+
       <DuyetPhongDetailDrawer
         isOpen={isDetailOpen}
         onClose={handleCloseDetail}
@@ -193,10 +243,9 @@ const DuyetPhongCRUD = () => {
         onReject={() => openActionModal(selectedPhong, "TTDP04")}
       />
 
-      {/* MODAL PHẢN HỒI */}
       {selectedPhong && !isDetailOpen && (
-        <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/40 backdrop-blur-sm">
-          <div className="bg-surface-container-lowest rounded-xl p-6 w-full max-w-md shadow-2xl animate-fade-in">
+        <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
+          <div className="bg-surface-container-lowest rounded-xl p-6 w-full max-w-md max-h-[90dvh] overflow-y-auto shadow-2xl animate-fade-in">
             <h3 className="font-bold text-lg mb-2">
               {actionType === "TTDP03" ? "Phê duyệt" : "Đình chỉ"}:{" "}
               <span className="text-blue-600">{selectedPhong.phong_ten}</span>
@@ -207,6 +256,7 @@ const DuyetPhongCRUD = () => {
             <textarea
               className="w-full border rounded-lg p-3 text-sm mb-4 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
               rows="3"
+              maxLength={2000}
               placeholder="VD: Đã duyệt / Hình ảnh chưa đạt yêu cầu..."
               value={phanHoi}
               onChange={(e) => setPhanHoi(e.target.value)}
@@ -214,19 +264,21 @@ const DuyetPhongCRUD = () => {
             <div className="flex justify-end gap-2">
               <button
                 onClick={() => setSelectedPhong(null)}
-                className="px-4 py-2 border rounded-lg hover:bg-surface-container font-medium"
+                disabled={submitting}
+                className="min-h-11 px-4 py-2 border rounded-lg hover:bg-surface-container font-medium"
               >
                 Hủy
               </button>
               <button
                 onClick={handleAction}
-                className={`px-4 py-2 text-white rounded-lg font-medium shadow-sm transition-colors ${
+                disabled={submitting}
+                className={`min-h-11 px-4 py-2 text-white rounded-lg font-medium shadow-sm transition-colors disabled:opacity-60 ${
                   actionType === "TTDP03"
                     ? "bg-green-500 hover:bg-green-600"
                     : "bg-red-500 hover:bg-red-600"
                 }`}
               >
-                Xác nhận
+                {submitting ? "Đang xử lý..." : "Xác nhận"}
               </button>
             </div>
           </div>

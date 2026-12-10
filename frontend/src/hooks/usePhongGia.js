@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
-import khungGioService from "../services/san/khungGioService";
-import giaPhongService from "../services/khachsan/giaPhongService";
+import { khungGioService } from "../services/san/khungGioService";
+import { giaPhongService } from "../services/khachsan/giaPhongService";
 
 const usePhongGia = (phongMa, ksMa) => {
   const [khungGios, setKhungGios] = useState([]);
@@ -16,8 +16,8 @@ const usePhongGia = (phongMa, ksMa) => {
   const fetchKhungGios = useCallback(() => {
     if (!ksMa) return;
     setLoadingKg(true);
-    khungGioService.getAll(ksMa)
-      .then((res) => setKhungGios(res.data || []))
+    khungGioService.getAll()
+      .then((rows) => setKhungGios(rows || []))
       .catch(() => setError("Lỗi tải khung giờ"))
       .finally(() => setLoadingKg(false));
   }, [ksMa]);
@@ -30,22 +30,22 @@ const usePhongGia = (phongMa, ksMa) => {
     if (!phongMa) return;
     setLoadingGia(true);
     try {
-      const res = await giaPhongService.getCauHinhGia(phongMa);
+      const cauHinh = await giaPhongService.getCauHinhGia(phongMa);
       
       const obj = {};
-      (res.data?.giaMacDinh || []).forEach((item) => {
+      (cauHinh?.giaMacDinh || []).forEach((item) => {
         obj[item.kg_ma] = { gp_giathue: item.gp_giathue, so_luong: item.so_luong || 1 };
       });
       setGiaMacDinh(obj);
       
-      const history = res.data?.lichSuGia || [];
+      const history = cauHinh?.lichSuGia || [];
       setLichSuGia(history);
       
       const dots = history.filter(h => h.gp_ten_dot !== 'MẶC ĐỊNH');
       setCacDotGia(dots);
 
       // ✅ Lưu % chiết khấu
-      setChiecKhauPhanTram(Number(res.data?.chiecKhauPhanTram) || 0);
+      setChiecKhauPhanTram(Number(cauHinh?.chiecKhauPhanTram) || 0);
 
     } catch (err) {
       setError("Lỗi tải cấu hình giá");

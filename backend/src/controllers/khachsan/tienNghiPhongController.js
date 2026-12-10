@@ -1,97 +1,99 @@
+// src/controllers/khachsan/tienNghiPhongController.js
 const TienNghiPhongService = require('../../services/khachsan/tienNghiPhongService');
+const { getHotelId } = require('../../middlewares/auth');
+const { ok, created, noContent } = require('../../shared/http/respond');
+const { publicUrl } = require('../../middlewares/upload');
+
+/** Đọc metadata JSON do FE gửi kèm từng file; lỗi cú pháp coi như rỗng. */
+function readMetadata(raw) {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
 
 const TienNghiPhongController = {
-  getByPhong: async (req, res) => {
+  getByPhong: async (req, res, next) => {
     try {
-      const data = await TienNghiPhongService.getAllByPhong(req.query.phongMa);
-      res.json(data);
+      const data = await TienNghiPhongService.getAllByPhong(
+        getHotelId(req),
+        req.validatedQuery.phongMa
+      );
+      return ok(res, data);
     } catch (error) {
-      res.status(400).json({ message: error.message });
+      return next(error);
     }
   },
 
-  addImages: async (req, res) => {
+  addImages: async (req, res, next) => {
     try {
+      const ksMa = getHotelId(req);
       const { tn_ma, phong_ma, pha_mota, pha_anhchinh, metadata } = req.body;
-      
-      if (!tn_ma || !phong_ma) {
-        throw new Error('Thiếu thông tin bắt buộc (mã tiện nghi, mã phòng).');
-      }
-
       const files = req.files || [];
-      let parsedMetadata = [];
-      
-      // Parse metadata JSON từ Frontend gửi lên (chứa mô tả và ảnh chính cho từng file)
-      if (metadata) {
-        try {
-           parsedMetadata = JSON.parse(metadata);
-        } catch(e) { 
-           console.error("Lỗi parse metadata:", e); 
-        }
+      const metas = readMetadata(metadata);
+
+      // Không có ảnh: chỉ lưu dòng mô tả text
+      if (files.length === 0) {
+        const data = await TienNghiPhongService.addImage(ksMa, {
+          tn_ma,
+          phong_ma,
+          pha_mota,
+          pha_anhchinh,
+        });
+        return created(res, [data], 'Lưu tiện nghi thành công');
       }
 
       const results = [];
-
-      // Trường hợp không có ảnh nào được chọn (chỉ lưu mô tả text)
-      if (files.length === 0) {
-         const data = { 
-           tn_ma, phong_ma, 
-           pha_mota: pha_mota || "", 
-           pha_anhchinh: pha_anhchinh === 'true' || pha_anhchinh === true 
-         };
-         const result = await TienNghiPhongService.addImage(data);
-         results.push(result);
-      } else {
-         // Trường hợp có ảnh: Lặp qua từng file và lưu với mô tả/ảnh chính tương ứng
-         for (let i = 0; i < files.length; i++) {
-            const file = files[i];
-            const meta = parsedMetadata[i] || {};
-            const data = {
-               tn_ma,
-               phong_ma,
-               pha_mota: meta.mota || "",
-               pha_anhchinh: meta.anhchinh === true || meta.anhchinh === 'true',
-               pha_link: `/uploads/tiennghi_phong/${file.filename}`
-            };
-            const result = await TienNghiPhongService.addImage(data);
-            results.push(result);
-         }
+      for (const [index, file] of files.entries()) {
+        const meta = metas[index] || {};
+        const data = await TienNghiPhongService.addImage(ksMa, {
+          tn_ma,
+          phong_ma,
+          pha_mota: meta.mota || '',
+          pha_anhchinh: meta.anhchinh === true || meta.anhchinh === 'true',
+          pha_link: publicUrl('tiennghi_phong', file),
+        });
+        results.push(data);
       }
-      
-      res.status(201).json({ message: 'Lưu tiện nghi thành công!', data: results });
+
+      return created(res, results, 'Lưu tiện nghi thành công');
     } catch (error) {
-      console.error("Lỗi thêm ảnh tiện nghi:", error);
-      res.status(400).json({ message: error.message });
+      return next(error);
     }
   },
 
-  removeTienNghi: async (req, res) => {
+  removeTienNghi: async (req, res, next) => {
     try {
-      await TienNghiPhongService.removeTienNghi(req.query.phongMa, req.query.tnMa);
-      res.json({ message: 'Đã gỡ tiện nghi khỏi phòng.' });
+      const { phongMa, tnMa } = req.validatedQuery;
+      await TienNghiPhongService.removeTienNghi(getHotelId(req), phongMa, tnMa);
+      return noContent(res);
     } catch (error) {
-      res.status(400).json({ message: error.message });
+      return next(error);
     }
   },
-  updateAmenityOrder: async (req, res) => {
+
+  updateAmenityOrder: async (req, res, next) => {
     try {
       const { phongMa, items } = req.body;
-      await TienNghiPhongService.updateAmenityOrder(phongMa, items);
-      res.json({ message: 'Cập nhật thứ tự tiện nghi thành công!' });
+      await TienNghiPhongService.updateAmenityOrder(getHotelId(req), phongMa, items);
+      return ok(res, null, 'Cập nhật thứ tự tiện nghi thành công');
     } catch (error) {
-      res.status(400).json({ message: error.message });
+      return next(error);
     }
   },
 
-  updateImageOrder: async (req, res) => {
+  updateImageOrder: async (req, res, next) => {
     try {
       const { phongMa, tnMa, items } = req.body;
-      await TienNghiPhongService.updateImageOrder(phongMa, tnMa, items);
-      res.json({ message: 'Cập nhật thứ tự ảnh thành công!' });
+      await TienNghiPhongService.updateImageOrder(getHotelId(req), phongMa, tnMa, items);
+      return ok(res, null, 'Cập nhật thứ tự ảnh thành công');
     } catch (error) {
-      res.status(400).json({ message: error.message });
+      return next(error);
     }
-  }
+  },
 };
 
 module.exports = TienNghiPhongController;

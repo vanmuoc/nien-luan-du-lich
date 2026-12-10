@@ -1,8 +1,8 @@
 import { useState, useEffect } from "react";
-import danhMucPhongService from "../../../services/khachsan/danhMucPhongService";
-import loaiPhongService from "../../../services/san/loaiPhongService";
-import nganhDichVuService from "../../../services/san/nganhDichVuService";
-import phongService from "../../../services/khachsan/phongService";
+import { danhMucPhongService } from "../../../services/khachsan/danhMucPhongService";
+import { loaiPhongService } from "../../../services/san/loaiPhongService";
+import { nganhDichVuService } from "../../../services/san/nganhDichVuService";
+import { phongService } from "../../../services/khachsan/phongService";
 import {
   inputCls,
   labelCls,
@@ -39,15 +39,15 @@ const SuaPhongPanel = ({ phong, ksMa, onSuccess, onCancel }) => {
   // Tải danh mục
   useEffect(() => {
     Promise.all([
-      danhMucPhongService.getAllByKs(ksMa),
+      danhMucPhongService.getAllByKs(),
       loaiPhongService.lookup(),
       nganhDichVuService.getLeafNodes(),
     ])
       .then(([dmpRes, lpRes, ndvRes]) => {
         setOptions({
-          dmp: dmpRes.data || [],
+          dmp: dmpRes || [],
           lp: lpRes || [],
-          ndv: ndvRes.data || [],
+          ndv: ndvRes || [],
         });
       })
       .catch((err) => console.error("Lỗi tải danh mục:", err));

@@ -15,10 +15,10 @@ const AdminBookingLayout = () => {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col font-sans">
+    <div className="min-h-dvh bg-gray-50 flex flex-col font-sans">
       {/* HEADER MÀU TRẮNG (Giống Localhome) */}
       <header className="bg-white border-b border-gray-200 sticky top-0 z-40 shadow-sm">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+        <div className="max-w-content mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <span className="material-symbols-outlined text-localhome-pink text-3xl">
               home
@@ -72,13 +72,13 @@ const AdminBookingLayout = () => {
       </header>
 
       {/* NỘI DUNG CHÍNH (CHIA 2 CỘT) */}
-      <main className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-8">
+      <main className="flex-1 max-w-content mx-auto w-full px-4 sm:px-6 lg:px-8 py-8">
         <Outlet />
       </main>
 
       {/* FOOTER MÀU HỒNG ĐẬM (Giống Localhome) */}
       <footer className="bg-localhome-pink text-white mt-auto py-12">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 md:grid-cols-3 gap-8 text-sm">
+        <div className="max-w-content mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 md:grid-cols-3 gap-8 text-sm">
           <div>
             <h3 className="text-xl font-bold mb-4 flex items-center gap-2">
               <span className="material-symbols-outlined">home</span>{" "}
@@ -118,7 +118,7 @@ const AdminBookingLayout = () => {
             <p className="text-white/80">Email: admin@localhome.vn</p>
           </div>
         </div>
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-8 pt-8 border-t border-white/20 text-center text-white/60 text-xs">
+        <div className="max-w-content mx-auto px-4 sm:px-6 lg:px-8 mt-8 pt-8 border-t border-white/20 text-center text-white/60 text-xs">
           © Copyright Localhome 2025 - Hệ thống quản trị.
         </div>
       </footer>

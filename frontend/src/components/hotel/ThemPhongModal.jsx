@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
-import danhMucPhongService from "../../services/khachsan/danhMucPhongService";
-import loaiPhongService from "../../services/san/loaiPhongService";
-import nganhDichVuService from "../../services/san/nganhDichVuService";
+import { danhMucPhongService } from "../../services/khachsan/danhMucPhongService";
+import { loaiPhongService } from "../../services/san/loaiPhongService";
+import { nganhDichVuService } from "../../services/san/nganhDichVuService";
 
 const EMPTY_FORM = {
   tu_phong: "",
@@ -33,14 +33,14 @@ const ThemPhongModal = ({ isOpen, onClose, onSubmit, tangStt, ksMa }) => {
     const fetchOptions = async () => {
       try {
         const [dmpRes, lpRes, ndvRes] = await Promise.all([
-          danhMucPhongService.getAllByKs(ksMa),
+          danhMucPhongService.getAllByKs(),
           loaiPhongService.lookup(),
           nganhDichVuService.getLeafNodes(),
         ]);
         setOptions({
-          dmp: dmpRes.data || [],
+          dmp: dmpRes || [],
           lp: lpRes || [],
-          ndv: ndvRes.data || [],
+          ndv: ndvRes || [],
         });
       } catch (err) {
         console.error("Lỗi tải danh mục:", err);
@@ -240,8 +240,8 @@ const ThemPhongModal = ({ isOpen, onClose, onSubmit, tangStt, ksMa }) => {
               >
                 <option value="">-- Chọn ngành --</option>
                 {options.ndv.map((o) => (
-                  <option key={o.NDV_Ma} value={o.NDV_Ma}>
-                    {o.NDV_Ten}
+                  <option key={o.ndv_ma} value={o.ndv_ma}>
+                    {o.ndv_ten}
                   </option>
                 ))}
               </select>

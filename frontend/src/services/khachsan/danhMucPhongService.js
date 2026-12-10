@@ -1,20 +1,20 @@
-// frontend/src/services/khachsan/danhMucPhongService.js
+// src/services/khachsan/danhMucPhongService.js
 import axiosClient from '../../config/axiosClient';
+import { unwrap, unwrapPage } from '../../config/http';
 
-const danhMucPhongService = {
-  // Lấy danh sách danh mục phòng của 1 khách sạn
-  getAllByKs: (ksMa) =>
-    axiosClient.get('/danh-muc-phong', { params: { ksMa } }),
+/**
+ * Danh mục phòng của khách sạn đang đăng nhập (BE-AUTH-10).
+ * `data` có thể là FormData khi kèm icon.
+ */
+export const danhMucPhongService = {
+  /** Bảng tra cứu cho dropdown (không phân trang, trần 1000 dòng ở backend). */
+  getAllByKs: () => axiosClient.get('/danh-muc-phong').then(unwrap),
 
-  // Tạo mới — nhận FormData (có thể chứa iconFile)
-  create: (formData) => axiosClient.post('/danh-muc-phong', formData),
+  /** Danh sách phân trang phía server (FE-PAG-01). */
+  getPage: (params) =>
+    axiosClient.get('/danh-muc-phong/page', { params }).then(unwrapPage),
 
-  // Cập nhật — nhận FormData
-  update: (id, formData) =>
-    axiosClient.put(`/danh-muc-phong/${id}`, formData),
-
-  // Xóa
-  delete: (id) => axiosClient.delete(`/danh-muc-phong/${id}`),
+  create: (formData) => axiosClient.post('/danh-muc-phong', formData).then(unwrap),
+  update: (id, formData) => axiosClient.put(`/danh-muc-phong/${id}`, formData).then(unwrap),
+  remove: (id) => axiosClient.delete(`/danh-muc-phong/${id}`),
 };
-
-export default danhMucPhongService;

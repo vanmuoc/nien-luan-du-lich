@@ -1,5 +1,9 @@
 import React from "react";
 import ImageUpload from "../ImageUpload";
+import { SAN_VOUCHER_FIELDS } from "./voucherFields";
+
+const inputCls =
+  "w-full bg-surface-container-low border border-outline-variant rounded-lg px-3 py-2 text-on-surface focus:ring-2 focus:ring-primary";
 
 const VoucherForm = ({
   formData,
@@ -7,6 +11,7 @@ const VoucherForm = ({
   imageFile,
   setImageFile,
   setFormData,
+  fields = SAN_VOUCHER_FIELDS,
 }) => {
   return (
     <div className="space-y-4">
@@ -18,8 +23,8 @@ const VoucherForm = ({
         </label>
         <input
           readOnly
-          name="MGG_San_Ma"
-          value={formData.MGG_San_Ma}
+          name={fields.ma}
+          value={formData[fields.ma] || ""}
           className="w-full font-mono uppercase font-bold bg-surface-container-high border border-outline-variant rounded-lg px-3 py-2 text-on-surface cursor-not-allowed"
         />
       </div>
@@ -31,17 +36,17 @@ const VoucherForm = ({
         </label>
         <input
           required
-          name="MGG_San_Ten"
-          value={formData.MGG_San_Ten}
+          name={fields.ten}
+          value={formData[fields.ten] || ""}
           onChange={handleInputChange}
           maxLength={50}
-          className="w-full bg-surface-container-low border border-outline-variant rounded-lg px-3 py-2 text-on-surface focus:ring-2 focus:ring-primary"
+          className={inputCls}
           placeholder="VD: Siêu Sale Công Nghệ"
         />
       </div>
 
       {/* Các trường số - Hàng 1 */}
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div>
           <label className="text-label-md font-label-md text-on-surface block mb-1.5">
             Giảm (%) <span className="text-error">*</span>
@@ -52,10 +57,10 @@ const VoucherForm = ({
             min="0"
             max="100"
             step="0.01"
-            name="MGG_San_PhanTramGiam"
-            value={formData.MGG_San_PhanTramGiam}
+            name={fields.phanTram}
+            value={formData[fields.phanTram] ?? ""}
             onChange={handleInputChange}
-            className="w-full bg-surface-container-low border border-outline-variant rounded-lg px-3 py-2 text-on-surface focus:ring-2 focus:ring-primary"
+            className={inputCls}
           />
         </div>
         <div>
@@ -66,10 +71,10 @@ const VoucherForm = ({
             type="number"
             min="0"
             step="1000"
-            name="MGG_San_SoTienToiDaMoiLan"
-            value={formData.MGG_San_SoTienToiDaMoiLan}
+            name={fields.giamToiDa}
+            value={formData[fields.giamToiDa] ?? ""}
             onChange={handleInputChange}
-            className="w-full bg-surface-container-low border border-outline-variant rounded-lg px-3 py-2 text-on-surface focus:ring-2 focus:ring-primary"
+            className={inputCls}
           />
         </div>
         <div>
@@ -81,16 +86,16 @@ const VoucherForm = ({
             type="number"
             min="0"
             step="1000"
-            name="MGG_San_GiaTriDonToiThieu"
-            value={formData.MGG_San_GiaTriDonToiThieu}
+            name={fields.donToiThieu}
+            value={formData[fields.donToiThieu] ?? ""}
             onChange={handleInputChange}
-            className="w-full bg-surface-container-low border border-outline-variant rounded-lg px-3 py-2 text-on-surface focus:ring-2 focus:ring-primary"
+            className={inputCls}
           />
         </div>
       </div>
 
       {/* Các trường số - Hàng 2 */}
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div>
           <label className="text-label-md font-label-md text-on-surface block mb-1.5">
             Tổng SL ban đầu <span className="text-error">*</span>
@@ -99,10 +104,10 @@ const VoucherForm = ({
             required
             type="number"
             min="1"
-            name="MGG_San_SoLuongBanDau"
-            value={formData.MGG_San_SoLuongBanDau}
+            name={fields.soLuongBanDau}
+            value={formData[fields.soLuongBanDau] ?? ""}
             onChange={handleInputChange}
-            className="w-full bg-surface-container-low border border-outline-variant rounded-lg px-3 py-2 text-on-surface focus:ring-2 focus:ring-primary"
+            className={inputCls}
           />
         </div>
         <div>
@@ -113,26 +118,26 @@ const VoucherForm = ({
             required
             type="number"
             min="0"
-            name="MGG_San_SoLuongConLai"
-            value={formData.MGG_San_SoLuongConLai}
+            name={fields.soLuongConLai}
+            value={formData[fields.soLuongConLai] ?? ""}
             onChange={handleInputChange}
-            className="w-full bg-surface-container-low border border-outline-variant rounded-lg px-3 py-2 text-on-surface focus:ring-2 focus:ring-primary"
+            className={inputCls}
           />
         </div>
       </div>
 
       {/* Thời gian */}
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div>
           <label className="text-label-md font-label-md text-on-surface block mb-1.5">
             Bắt đầu
           </label>
           <input
             type="datetime-local"
-            name="MGG_San_ThoiDiemBatDau"
-            value={formData.MGG_San_ThoiDiemBatDau}
+            name={fields.batdau}
+            value={formData[fields.batdau] || ""}
             onChange={handleInputChange}
-            className="w-full bg-surface-container-low border border-outline-variant rounded-lg px-3 py-2 text-on-surface focus:ring-2 focus:ring-primary"
+            className={inputCls}
           />
         </div>
         <div>
@@ -141,10 +146,10 @@ const VoucherForm = ({
           </label>
           <input
             type="datetime-local"
-            name="MGG_San_ThoiDiemKetThuc"
-            value={formData.MGG_San_ThoiDiemKetThuc}
+            name={fields.ketthuc}
+            value={formData[fields.ketthuc] || ""}
             onChange={handleInputChange}
-            className="w-full bg-surface-container-low border border-outline-variant rounded-lg px-3 py-2 text-on-surface focus:ring-2 focus:ring-primary"
+            className={inputCls}
           />
         </div>
       </div>
@@ -184,11 +189,11 @@ const VoucherForm = ({
       {/* Upload Ảnh */}
       <ImageUpload
         label="Ảnh Đại Diện Banner"
-        currentImage={formData.MGG_San_HinhAnh}
+        currentImage={formData[fields.hinhanh]}
         onFileSelect={(file) => {
           setImageFile(file);
           const objectUrl = URL.createObjectURL(file);
-          setFormData((prev) => ({ ...prev, MGG_San_HinhAnh: objectUrl }));
+          setFormData((prev) => ({ ...prev, [fields.hinhanh]: objectUrl }));
         }}
       />
 
@@ -198,8 +203,8 @@ const VoucherForm = ({
           Mô Tả & Điều Kiện
         </label>
         <textarea
-          name="MGG_San_Mota"
-          value={formData.MGG_San_Mota || ""}
+          name={fields.mota}
+          value={formData[fields.mota] || ""}
           onChange={handleInputChange}
           rows="3"
           className="w-full bg-surface-container-low border border-outline-variant rounded-lg p-3 text-on-surface focus:ring-2 focus:ring-primary"

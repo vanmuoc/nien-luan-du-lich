@@ -1,10 +1,12 @@
-import { useState, useEffect } from "react";
-import phiChiecKhauService from "../../services/san/phiChiecKhauService";
+import { useState, useEffect, useCallback } from "react";
+import { phiChiecKhauService } from "../../services/san/phiChiecKhauService";
+import { nganhDichVuService } from "../../services/san/nganhDichVuService";
 import ToastNotification from "../../components/common/Crud/ToastNotification";
 import CrudDrawer from "../../components/common/Crud/CrudDrawer";
 import EditableCell from "../../components/common/EditableCell";
-// 1. Import Component Drawer xem chi tiết
 import NganhDichVuDetailDrawer from "../../components/common/NganhDichVuDetailDrawer";
+import { useConfirm } from "../../contexts/ConfirmContext";
+import { toApiError } from "../../config/http";
 
 // ==========================================
 // HÀM DỰNG BẢNG (chuyển cây thành các hàng lá)
@@ -45,99 +47,71 @@ const buildTableRows = (data) => {
     for (let L = 1; L < row.level; L++) {
       const a = ancestors[L];
       if (a !== undefined && nextLeaf[a] === i) {
-        cells.push({
-          index: a,
-          rowSpan: leafCount[a],
-          colSpan: 1,
-        });
+        cells.push({ index: a, rowSpan: leafCount[a], colSpan: 1 });
       }
     }
 
-    cells.push({
-      index: i,
-      rowSpan: 1,
-      colSpan: 5 - row.level,
-    });
+    cells.push({ index: i, rowSpan: 1, colSpan: 5 - row.level });
 
-    rows.push({
-      key: row.NDV_Ma,
-      leafIndex: i,
-      cells,
-    });
+    rows.push({ key: row.ndv_ma, leafIndex: i, cells });
   }
 
   return rows;
 };
 
+const EMPTY_TOAST = { show: false, message: "", type: "success" };
+const EMPTY_FORM = { ndv_ma: "", ndv_ten: "", ndv_mota: "", ndv_icon: "", ndv_cha: "" };
+
 const PhiChiecKhauCRUD = () => {
+  const confirm = useConfirm();
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [currentMerchantId, setCurrentMerchantId] = useState("");
-  const [toast, setToast] = useState({
-    show: false,
-    message: "",
-    type: "success",
-  });
+  const [error, setError] = useState("");
+  const [toast, setToast] = useState(EMPTY_TOAST);
 
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [editingCategory, setEditingCategory] = useState(null);
-  const [formData, setFormData] = useState({
-    NDV_Ma: "",
-    NDV_Ten: "",
-    NDV_MoTa: "",
-    NDV_Cha: "",
-  });
+  const [formData, setFormData] = useState(EMPTY_FORM);
   const [formError, setFormError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
-  // 2. Thêm State cho Drawer Xem Chi Tiết
   const [isDetailOpen, setIsDetailOpen] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState(null);
 
-  useEffect(() => {
-    const userStr = localStorage.getItem("user");
-    if (userStr) {
-      const user = JSON.parse(userStr);
-      setCurrentMerchantId(user.STMDTL_Ma || user.maSan || "SAN_MAC_DINH");
-    }
-  }, []);
-
   const showToast = (message, type = "success") => {
     setToast({ show: true, message, type });
-    setTimeout(() => setToast((prev) => ({ ...prev, show: false })), 3000);
+    setTimeout(() => setToast(EMPTY_TOAST), 3000);
   };
 
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
     try {
       setLoading(true);
-      const res = await phiChiecKhauService.getTableData(currentMerchantId);
-      setData(res.data || []);
-    } catch (error) {
-      showToast("Không thể tải dữ liệu từ máy chủ", "error");
+      setError("");
+      const rows = await phiChiecKhauService.getTable();
+      setData(Array.isArray(rows) ? rows : []);
+    } catch (err) {
+      setError(toApiError(err).message);
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    if (currentMerchantId) fetchData();
-  }, [currentMerchantId]);
+    fetchData();
+  }, [fetchData]);
 
   // === CẬP NHẬT PHÍ ===
   const handleUpdateFee = async (rowId, phiMoi) => {
     try {
-      await phiChiecKhauService.updateFee({
-        NDV_Ma: rowId,
-        STMDTL_Ma: currentMerchantId,
-        PCKS_PhanTram: phiMoi,
-      });
+      await phiChiecKhauService.setFee(rowId, phiMoi);
       setData((prev) =>
         prev.map((item) =>
-          item.NDV_Ma === rowId ? { ...item, PCKS_PhanTram: phiMoi } : item,
+          item.ndv_ma === rowId ? { ...item, pcks_phantram: phiMoi } : item,
         ),
       );
       showToast("Cập nhật phí thành công!");
-    } catch (error) {
-      showToast("Lỗi khi cập nhật phí", "error");
+    } catch (err) {
+      showToast(toApiError(err).message, "error");
       fetchData();
     }
   };
@@ -145,12 +119,7 @@ const PhiChiecKhauCRUD = () => {
   // === CRUD DANH MỤC ===
   const handleOpenAdd = (parentId = null) => {
     setEditingCategory(null);
-    setFormData({
-      NDV_Ma: "", // Để trống, Backend sẽ tự sinh
-      NDV_Ten: "",
-      NDV_MoTa: "",
-      NDV_Cha: parentId || "",
-    });
+    setFormData({ ...EMPTY_FORM, ndv_cha: parentId || "" });
     setFormError("");
     setIsDrawerOpen(true);
   };
@@ -158,52 +127,67 @@ const PhiChiecKhauCRUD = () => {
   const handleOpenEdit = (category) => {
     setEditingCategory(category);
     setFormData({
-      NDV_Ma: category.NDV_Ma,
-      NDV_Ten: category.NDV_Ten,
-      NDV_MoTa: category.NDV_MoTa || "",
-      NDV_Cha: category.NDV_Cha || "",
+      ndv_ma: category.ndv_ma,
+      ndv_ten: category.ndv_ten,
+      ndv_mota: category.ndv_mota || "",
+      ndv_icon: category.ndv_icon || "",
+      ndv_cha: category.ndv_cha || "",
     });
     setFormError("");
     setIsDrawerOpen(true);
   };
 
-  // 3. Hàm xử lý Mở xem chi tiết
   const handleOpenDetail = (category) => {
     setSelectedCategory(category);
     setIsDetailOpen(true);
   };
 
   const handleDeleteCategory = async (id, name) => {
-    if (window.confirm(`Bạn có chắc chắn muốn xóa danh mục "${name}"?`)) {
-      try {
-        await phiChiecKhauService.deleteCategory(id);
-        showToast("Xóa danh mục thành công!");
-        fetchData();
-      } catch (error) {
-        showToast("Lỗi khi xóa danh mục", "error");
-      }
+    const accepted = await confirm(
+      `Bạn có chắc chắn muốn xóa danh mục "${name}"?`,
+      { title: "Xóa danh mục ngành", confirmText: "Xóa" }
+    );
+    if (!accepted) return;
+    try {
+      await nganhDichVuService.remove(id);
+      showToast("Xóa danh mục thành công!");
+      fetchData();
+    } catch (err) {
+      showToast(toApiError(err).message, "error");
     }
   };
 
   const handleSaveCategory = async (e) => {
-    if (e) e.preventDefault();
-    if (!formData.NDV_Ten) return setFormError("Vui lòng nhập tên danh mục.");
+    e?.preventDefault?.();
+    if (!formData.ndv_ten) {
+      setFormError("Vui lòng nhập tên danh mục.");
+      return;
+    }
 
+    setSubmitting(true);
+    setFormError("");
     try {
+      const payload = {
+        ndv_ten: formData.ndv_ten,
+        ndv_mota: formData.ndv_mota,
+        ndv_icon: formData.ndv_icon,
+        ndv_cha: formData.ndv_cha || "",
+      };
       if (editingCategory) {
-        await phiChiecKhauService.updateCategory(
-          editingCategory.NDV_Ma,
-          formData,
-        );
+        await nganhDichVuService.update(editingCategory.ndv_ma, payload);
         showToast("Cập nhật danh mục thành công!");
       } else {
-        await phiChiecKhauService.createCategory(formData);
+        await nganhDichVuService.create(payload);
         showToast("Thêm danh mục thành công!");
       }
       setIsDrawerOpen(false);
       fetchData();
-    } catch (error) {
-      setFormError(error.response?.data?.message || "Có lỗi xảy ra.");
+    } catch (err) {
+      const apiError = toApiError(err);
+      const details = (apiError.errors || []).map((item) => item.message).filter(Boolean).join("; ");
+      setFormError(details ? `${apiError.message}: ${details}` : apiError.message);
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -212,9 +196,6 @@ const PhiChiecKhauCRUD = () => {
     setFormData((prev) => ({ ...prev, [name]: value }));
   };
 
-  // ==========================================
-  // RENDER Ô TÊN NGÀNH HÀNG (dùng chung cho cha và lá)
-  // ==========================================
   const renderNameCell = (item, { rowSpan, colSpan, key }) => {
     const canAddChild = item.level < 4;
 
@@ -233,10 +214,9 @@ const PhiChiecKhauCRUD = () => {
                 : "font-medium pt-1"
             }
           >
-            {item.NDV_Ten}
+            {item.ndv_ten}
           </span>
           <div className="flex items-center gap-1 opacity-0 group-hover/cell:opacity-100 transition-opacity shrink-0">
-            {/* 4. THÊM NÚT XEM CHI TIẾT (Icon con mắt) */}
             <button
               onClick={() => handleOpenDetail(item)}
               title="Xem chi tiết"
@@ -249,7 +229,7 @@ const PhiChiecKhauCRUD = () => {
 
             {canAddChild && (
               <button
-                onClick={() => handleOpenAdd(item.NDV_Ma)}
+                onClick={() => handleOpenAdd(item.ndv_ma)}
                 title="Thêm cấp con"
                 className="p-1 text-primary hover:bg-primary/10 rounded"
               >
@@ -264,19 +244,15 @@ const PhiChiecKhauCRUD = () => {
               title="Sửa tên"
               className="p-1 text-outline hover:text-tertiary-container rounded transition-colors"
             >
-              <span className="material-symbols-outlined text-[16px]">
-                edit
-              </span>
+              <span className="material-symbols-outlined text-[16px]">edit</span>
             </button>
 
             <button
-              onClick={() => handleDeleteCategory(item.NDV_Ma, item.NDV_Ten)}
+              onClick={() => handleDeleteCategory(item.ndv_ma, item.ndv_ten)}
               title="Xóa"
               className="p-1 text-outline hover:text-error rounded transition-colors"
             >
-              <span className="material-symbols-outlined text-[16px]">
-                delete
-              </span>
+              <span className="material-symbols-outlined text-[16px]">delete</span>
             </button>
           </div>
         </div>
@@ -288,25 +264,36 @@ const PhiChiecKhauCRUD = () => {
 
   return (
     <div className="h-full flex flex-col p-6 space-y-6 overflow-y-auto bg-background">
-      <div className="flex justify-between items-center">
+      <div className="flex flex-col gap-3 sm:flex-row sm:justify-between sm:items-center">
         <div>
           <h2 className="text-headline-lg font-headline-lg font-bold text-on-surface">
             Cấu hình Phí Chiết Khấu
           </h2>
           <p className="text-body-sm text-on-surface-variant">
             Quản lý ngành hàng đa cấp.{" "}
-            <strong>Rê chuột vào tên ngành hàng</strong> để xem các nút thao
-            tác.
+            <strong>Rê chuột vào tên ngành hàng</strong> để xem các nút thao tác.
           </p>
         </div>
         <button
           onClick={() => handleOpenAdd(null)}
-          className="flex items-center gap-2 bg-primary text-on-primary px-4 py-2 rounded-lg font-semibold shadow-sm hover:bg-primary-container transition-colors"
+          className="flex items-center gap-2 min-h-11 bg-primary text-on-primary px-4 py-2 rounded-lg font-semibold shadow-sm hover:bg-primary-container transition-colors"
         >
-          <span className="material-symbols-outlined">add</span> Thêm Ngành Hàng
-          Gốc
+          <span className="material-symbols-outlined">add</span> Thêm Ngành Hàng Gốc
         </button>
       </div>
+
+      {error && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-error/30 bg-error-container px-4 py-2 text-body-sm text-on-error-container">
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={fetchData}
+            className="min-h-11 rounded-lg border border-on-error-container/40 px-3 font-semibold sm:min-h-9"
+          >
+            Thử lại
+          </button>
+        </div>
+      )}
 
       <section className="bg-surface-container-lowest border border-outline-variant rounded-xl shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
@@ -352,7 +339,6 @@ const PhiChiecKhauCRUD = () => {
                       key={tableRow.key}
                       className="hover:bg-surface-container-low/30 text-body-sm border-b border-outline-variant/60 transition-colors group"
                     >
-                      {/* CÁC Ô TÊN NGÀNH HÀNG (cha có rowSpan, lá có colSpan) */}
                       {tableRow.cells.map((cell) =>
                         renderNameCell(data[cell.index], {
                           rowSpan: cell.rowSpan,
@@ -361,11 +347,10 @@ const PhiChiecKhauCRUD = () => {
                         }),
                       )}
 
-                      {/* CỘT PHÍ CỐ ĐỊNH - CHỈ HIỂN THỊ Ở NODE LÁ */}
                       <td className="px-2 py-2 border border-outline-variant/60 align-top text-center bg-green-50/20">
                         <EditableCell
-                          value={leaf.PCKS_PhanTram}
-                          onSave={(val) => handleUpdateFee(leaf.NDV_Ma, val)}
+                          value={leaf.pcks_phantram}
+                          onSave={(val) => handleUpdateFee(leaf.ndv_ma, val)}
                         />
                       </td>
                     </tr>
@@ -377,25 +362,25 @@ const PhiChiecKhauCRUD = () => {
         </div>
       </section>
 
-      {/* FORM THÊM/SỬA */}
       <CrudDrawer
         isOpen={isDrawerOpen}
         onClose={() => setIsDrawerOpen(false)}
         title={
           editingCategory
             ? "Sửa Danh Mục"
-            : formData.NDV_Cha
+            : formData.ndv_cha
               ? "Thêm Ngành Hàng Cấp Con"
               : "Thêm Ngành Hàng Gốc/Cùng Cấp"
         }
         description={
-          formData.NDV_Cha
-            ? `Thêm cấp con cho mã: ${formData.NDV_Cha}`
+          formData.ndv_cha
+            ? `Thêm cấp con cho mã: ${formData.ndv_cha}`
             : "Tạo ngành hàng cấp cao nhất"
         }
         isEditing={!!editingCategory}
         onSubmit={handleSaveCategory}
         error={formError}
+        submitting={submitting}
       >
         <div className="space-y-4">
           <div>
@@ -404,8 +389,8 @@ const PhiChiecKhauCRUD = () => {
             </label>
             <input
               readOnly
-              name="NDV_Ma"
-              value={formData.NDV_Ma || "(Hệ thống tự động sinh)"} // ✅ Hiển thị thông báo
+              name="ndv_ma"
+              value={formData.ndv_ma || "(Hệ thống tự động sinh)"}
               className="w-full bg-surface-container-high border border-outline-variant rounded-lg px-3 py-2 cursor-not-allowed"
             />
           </div>
@@ -415,9 +400,10 @@ const PhiChiecKhauCRUD = () => {
             </label>
             <input
               required
-              name="NDV_Ten"
-              value={formData.NDV_Ten}
+              name="ndv_ten"
+              value={formData.ndv_ten}
               onChange={handleInputChange}
+              maxLength={50}
               className="w-full bg-surface-container-low border border-outline-variant rounded-lg px-3 py-2 focus:ring-2 focus:ring-primary"
               placeholder="Nhập tên ngành hàng..."
             />
@@ -428,7 +414,7 @@ const PhiChiecKhauCRUD = () => {
             </label>
             <input
               readOnly
-              value={formData.NDV_Cha || "Không có (Cấp gốc)"}
+              value={formData.ndv_cha || "Không có (Cấp gốc)"}
               className="w-full bg-surface-container-high border border-outline-variant rounded-lg px-3 py-2 cursor-not-allowed text-outline italic"
             />
           </div>
@@ -437,8 +423,8 @@ const PhiChiecKhauCRUD = () => {
               Mô tả
             </label>
             <textarea
-              name="NDV_MoTa"
-              value={formData.NDV_MoTa}
+              name="ndv_mota"
+              value={formData.ndv_mota}
               onChange={handleInputChange}
               rows="3"
               className="w-full bg-surface-container-low border border-outline-variant rounded-lg p-3 focus:ring-2 focus:ring-primary"
@@ -448,7 +434,6 @@ const PhiChiecKhauCRUD = () => {
         </div>
       </CrudDrawer>
 
-      {/* 5. THÊM DRAWER XEM CHI TIẾT */}
       <NganhDichVuDetailDrawer
         isOpen={isDetailOpen}
         onClose={() => setIsDetailOpen(false)}

@@ -1,21 +1,17 @@
-import axiosClient from "../../config/axiosClient";
+// frontend/src/services/khachsan/giaPhongService.js
+import axiosClient from '../../config/axiosClient';
+import { unwrap } from '../../config/http';
 
-const giaPhongService = {
+export const giaPhongService = {
   getCauHinhGia: (phongMa) =>
-    axiosClient.get('/gia-phong/cau-hinh', { params: { phongMa } }),
+    axiosClient.get('/gia-phong/cau-hinh', { params: { phongMa } }).then(unwrap),
 
-  // ✅ FIX #1: Đổi sang POST body (khớp controller mới)
   saveGiaMacDinh: (phongMa, dataArray, ngayBatDau) =>
-    axiosClient.post('/gia-phong/mac-dinh', { phongMa, dataArray, ngayBatDau }),
+    axiosClient.post('/gia-phong/mac-dinh', { phongMa, dataArray, ngayBatDau }).then(unwrap),
 
   saveDotGia: (phongMa, data) =>
-    axiosClient.post('/gia-phong/dot-gia', { phongMa, data }),
+    axiosClient.post('/gia-phong/dot-gia', { phongMa, data }).then(unwrap),
 
   deleteDotGia: (phongMa, tenDot) =>
-    axiosClient.delete('/gia-phong/dot-gia', { params: { phongMa, tenDot } }),
-
-  getGiaPhongTheoNgay: (phongMa, startDate, endDate) =>
-    axiosClient.get('/gia-phong', { params: { phongMa, startDate, endDate } }),
+    axiosClient.delete('/gia-phong/dot-gia', { params: { phongMa, tenDot } }).then(unwrap),
 };
-
-export default giaPhongService;

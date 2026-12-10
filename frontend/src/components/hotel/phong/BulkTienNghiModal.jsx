@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import tienNghiService from "../../../services/san/tienNghiService";
+import { tienNghiService } from "../../../services/san/tienNghiService";
 import { inputCls, labelCls, primaryBtnCls, ghostBtnCls } from "./phongShared";
 
 const BulkTienNghiModal = ({ isOpen, onClose, selectedMas, onSuccess }) => {
@@ -10,6 +10,7 @@ const BulkTienNghiModal = ({ isOpen, onClose, selectedMas, onSuccess }) => {
   const [file, setFile] = useState(null);
   const [preview, setPreview] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState("");
 
   useEffect(() => {
     if (isOpen) {
@@ -19,6 +20,7 @@ const BulkTienNghiModal = ({ isOpen, onClose, selectedMas, onSuccess }) => {
       setAnhchinh(false);
       setFile(null);
       setPreview(null);
+      setFormError("");
     }
   }, [isOpen]);
 
@@ -33,7 +35,11 @@ const BulkTienNghiModal = ({ isOpen, onClose, selectedMas, onSuccess }) => {
   if (!isOpen) return null;
 
   const handleSave = async () => {
-    if (!tnMa) return alert("Vui lòng chọn tiện nghi.");
+    setFormError("");
+    if (!tnMa) {
+      setFormError("Vui lòng chọn tiện nghi.");
+      return;
+    }
 
     setSaving(true);
     try {
@@ -47,7 +53,7 @@ const BulkTienNghiModal = ({ isOpen, onClose, selectedMas, onSuccess }) => {
       await onSuccess(fd);
       onClose();
     } catch (error) {
-      alert(error.response?.data?.message || "Lỗi khi lưu");
+      setFormError(error.response?.data?.message || "Lỗi khi lưu");
     } finally {
       setSaving(false);
     }
@@ -78,6 +84,12 @@ const BulkTienNghiModal = ({ isOpen, onClose, selectedMas, onSuccess }) => {
         </div>
 
         <div className="p-6 overflow-y-auto space-y-5">
+          {formError && (
+            <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600" role="alert">
+              {formError}
+            </p>
+          )}
+
           <div>
             <label className={labelCls}>
               Chọn Tiện nghi <span className="text-red-500">*</span>

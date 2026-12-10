@@ -28,7 +28,7 @@ const Sidebar = ({ title, menuConfig }) => {
   };
 
   return (
-    <aside className="w-64 bg-[#2c3e50] text-[#ecf0f1] flex flex-col min-h-screen shadow-lg border-r border-[#34495e]">
+    <aside className="flex min-h-dvh w-64 flex-col border-r border-[#34495e] bg-[#2c3e50] text-[#ecf0f1] shadow-lg">
       <div className="h-16 flex items-center justify-center border-b border-[#34495e] px-4">
         <h2 className="text-xl font-bold tracking-wide text-white">{title}</h2>
       </div>

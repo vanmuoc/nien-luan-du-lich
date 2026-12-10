@@ -1,107 +1,129 @@
+// src/controllers/khachsan/phongController.js
 const PhongService = require('../../services/khachsan/phongService');
 const { getHotelId } = require('../../middlewares/auth');
+const { ok, created, paginated } = require('../../shared/http/respond');
+const { publicUrl } = require('../../middlewares/upload');
+const { AppError } = require('../../shared/errors/AppError');
 
 const PhongController = {
   getAll: async (req, res, next) => {
     try {
-      const data = await PhongService.getAll(req.query.tangStt, getHotelId(req));
-      res.json(data);
+      // ks_ma lấy từ token, không tin query (BE-AUTH-10)
+      const data = await PhongService.getAll(getHotelId(req), req.validatedQuery.tangStt);
+      return ok(res, data);
     } catch (error) {
-      next(error);
+      return next(error);
     }
   },
 
-  getAllRooms: async (req, res, next) => {
+  getPage: async (req, res, next) => {
     try {
-      const data = await PhongService.getAllRooms(getHotelId(req));
-      res.json(data);
+      const { items, meta } = await PhongService.getPage(getHotelId(req), req.validatedQuery);
+      return paginated(res, items, meta);
     } catch (error) {
-      next(error);
+      return next(error);
     }
   },
 
-  create: async (req, res) => {
+  create: async (req, res, next) => {
     try {
-      console.log("Dữ liệu nhận được từ Frontend:", JSON.stringify(req.body, null, 2)); 
-
-      // Gọi thẳng hàm create tổng hợp ở Service
-      const result = await PhongService.create(req.body);
-      
-      const message = req.body.mode === 'bulk' 
-        ? `Đã thêm ${result.length} phòng thành công!` 
-        : 'Thêm phòng thành công!';
-        
-      res.status(201).json({ message, data: result });
+      const data = await PhongService.create(getHotelId(req), req.body);
+      const message =
+        req.body.mode === 'bulk'
+          ? `Đã thêm ${data.length} phòng thành công`
+          : 'Thêm phòng thành công';
+      return created(res, data, message);
     } catch (error) {
-      res.status(400).json({ message: error.message });
+      return next(error);
     }
   },
 
-  update: async (req, res) => {
+  update: async (req, res, next) => {
     try {
-      const result = await PhongService.update(req.params.id, req.body);
-      res.json({ message: 'Cập nhật thành công', data: result });
+      const data = await PhongService.update(getHotelId(req), req.params.id, req.body);
+      return ok(res, data, 'Cập nhật phòng thành công');
     } catch (error) {
-      res.status(400).json({ message: error.message });
+      return next(error);
     }
   },
 
-  delete: async (req, res) => {
+  delete: async (req, res, next) => {
     try {
-      await PhongService.delete(req.params.id);
-      res.json({ message: 'Đã xóa phòng.' });
+      const result = await PhongService.delete(getHotelId(req), req.params.id);
+      return ok(res, null, result.message);
     } catch (error) {
-      res.status(400).json({ message: error.message });
+      return next(error);
     }
   },
 
-  submitForApproval: async (req, res) => {
+  submitForApproval: async (req, res, next) => {
     try {
-      const result = await PhongService.submitForApproval(req.params.id, req.body.yeu_cau_ks);
-      res.json(result);
+      const result = await PhongService.submitForApproval(
+        getHotelId(req),
+        req.params.id,
+        req.body.yeu_cau_ks
+      );
+      return ok(res, null, result.message);
     } catch (error) {
-      res.status(400).json({ message: error.message });
+      return next(error);
     }
   },
-  bulkUpdateGia: async (req, res) => {
+
+  bulkUpdateGia: async (req, res, next) => {
     try {
       const { phongMas, dataArray, ngayApDung } = req.body;
-      if (!phongMas || !phongMas.length) throw new Error('Chưa chọn phòng.');
-      
-      const count = await PhongService.bulkUpdateGia(phongMas, dataArray, ngayApDung);
-      res.json({ message: `Đã cập nhật bảng giá cho ${count} phòng.` });
+      const count = await PhongService.bulkUpdateGia(
+        getHotelId(req),
+        phongMas,
+        dataArray,
+        ngayApDung
+      );
+      return ok(res, null, `Đã cập nhật bảng giá cho ${count} phòng`);
     } catch (error) {
-      res.status(400).json({ message: error.message });
+      return next(error);
     }
   },
 
-  bulkUpdateTienNghi: async (req, res) => {
+  bulkUpdateTienNghi: async (req, res, next) => {
     try {
       const { phongMas, tn_ma, mota, anhchinh } = req.body;
-      const parsedPhongMas = JSON.parse(phongMas); // Gửi qua FormData nên phải parse
-      
-      if (!parsedPhongMas || !parsedPhongMas.length) throw new Error('Chưa chọn phòng.');
-      
       const count = await PhongService.bulkUpdateTienNghi(
-        parsedPhongMas, 
-        tn_ma, 
-        mota, 
-        anhchinh === 'true', 
-        req.file
+        getHotelId(req),
+        phongMas,
+        tn_ma,
+        mota,
+        anhchinh === true || anhchinh === 'true',
+        publicUrl('tiennghi_phong', req.file)
       );
-      res.json({ message: `Đã thêm tiện nghi cho ${count} phòng.` });
+      return ok(res, null, `Đã thêm tiện nghi cho ${count} phòng`);
     } catch (error) {
-      res.status(400).json({ message: error.message });
+      return next(error);
     }
   },
+
+  /** Upload một ảnh tiện nghi, trả URL tĩnh để form dùng lại. */
+  uploadImage: async (req, res, next) => {
+    try {
+      const url = publicUrl('tiennghi_phong', req.file);
+      if (!url) {
+        return next(
+          AppError.validation([{ field: 'image', message: 'Không có file nào được tải lên' }])
+        );
+      }
+      return created(res, { url });
+    } catch (error) {
+      return next(error);
+    }
+  },
+
+  /** Admin xem phòng của khách sạn bất kỳ; khách sạn chỉ xem của mình (BE-AUTH-10, FE-PAG-01). */
   getByKhachSan: async (req, res, next) => {
     try {
-      // Admin xem phòng của khách sạn bất kỳ; khách sạn chỉ xem của mình (BE-AUTH-10)
       const ksMa = req.auth?.role === 'admin' ? req.params.ksMa : getHotelId(req);
-      const data = await PhongService.getByKhachSan(ksMa);
-      res.json(data);
+      const { items, meta } = await PhongService.getByKhachSan(ksMa, req.validatedQuery);
+      return paginated(res, items, meta);
     } catch (error) {
-      next(error);
+      return next(error);
     }
   },
 };

@@ -1,36 +1,50 @@
+// src/controllers/khachsan/khuController.js
 const KhuService = require('../../services/khachsan/khuService');
 const { getHotelId } = require('../../middlewares/auth');
+const { ok, created, noContent, paginated } = require('../../shared/http/respond');
 
 const KhuController = {
   getAll: async (req, res, next) => {
     try {
-      // ks_ma lấy từ token, không tin query (BE-AUTH-10, SEC-10)
-      const data = await KhuService.getAll(getHotelId(req));
-      res.json(data);
+      return ok(res, await KhuService.getAll(getHotelId(req)));
     } catch (error) {
-      next(error);
+      return next(error);
     }
   },
-  create: async (req, res) => {
+
+  getPage: async (req, res, next) => {
     try {
-      res.status(201).json(await KhuService.create(req.body));
+      const { items, meta } = await KhuService.getPage(getHotelId(req), req.validatedQuery);
+      return paginated(res, items, meta);
     } catch (error) {
-      res.status(400).json({ message: error.message });
+      return next(error);
     }
   },
-  update: async (req, res) => {
+
+  create: async (req, res, next) => {
     try {
-      res.json(await KhuService.update(req.params.id, req.body));
+      const data = await KhuService.create(getHotelId(req), req.body);
+      return created(res, data, 'Thêm khu thành công');
     } catch (error) {
-      res.status(400).json({ message: error.message });
+      return next(error);
     }
   },
-  delete: async (req, res) => {
+
+  update: async (req, res, next) => {
     try {
-      await KhuService.delete(req.params.id);
-      res.json({ message: 'Đã xóa Khu và toàn bộ Tầng trực thuộc.' });
+      const data = await KhuService.update(getHotelId(req), req.params.id, req.body);
+      return ok(res, data, 'Cập nhật khu thành công');
     } catch (error) {
-      res.status(400).json({ message: error.message });
+      return next(error);
+    }
+  },
+
+  delete: async (req, res, next) => {
+    try {
+      await KhuService.delete(getHotelId(req), req.params.id);
+      return noContent(res);
+    } catch (error) {
+      return next(error);
     }
   },
 };

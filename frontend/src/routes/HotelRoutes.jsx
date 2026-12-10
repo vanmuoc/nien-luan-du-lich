@@ -1,19 +1,21 @@
 // src/routes/HotelRoutes.jsx
+import { lazy } from "react";
 import { Route } from "react-router-dom";
 import ProtectedRoute from "./ProtectedRoute";
+import { lazyPage } from "./lazyPage";
 import HotelDashboard from "../pages/hotel/Dashboard";
-import HotelProfile from "../pages/hotel/HotelProfile";
-import DanhMucPhongCRUD from "../pages/hotel/DanhMucPhongCRUD";
-import DanhMucDichVuKSCRUD from "../pages/hotel/DanhMucDichVuKSCRUD";
-import MaGiamGiaKhachSanCRUD from "../pages/hotel/MaGiamGiaKhachSanCRUD";
-import KhuTangCRUD from "../pages/hotel/KhuTangCRUD";
-import PhongTangPage from "../pages/hotel/PhongTangPage";
-import QuanLyTienNghiPhong from "../pages/hotel/QuanLyTienNghiPhong";
-import KhungGioCRUD from "../pages/hotel/KhungGioCRUD";
-import QuanLyTatCaPhong from "../pages/hotel/QuanLyTatCaPhong";
 
-// Bên trong return của Routes:
-// ... trong khối <Route path="/hotel" element={<HotelDashboard />}>
+// Trang khách sạn: tách chunk riêng, chỉ tải khi mở (FE-LZY-01/08)
+const HotelProfile = lazy(() => import("../pages/hotel/HotelProfile"));
+const DanhMucPhongCRUD = lazy(() => import("../pages/hotel/DanhMucPhongCRUD"));
+const DanhMucDichVuKSCRUD = lazy(() => import("../pages/hotel/DanhMucDichVuKSCRUD"));
+const MaGiamGiaKhachSanCRUD = lazy(() => import("../pages/hotel/MaGiamGiaKhachSanCRUD"));
+const KhuTangCRUD = lazy(() => import("../pages/hotel/KhuTangCRUD"));
+const PhongTangPage = lazy(() => import("../pages/hotel/PhongTangPage"));
+const QuanLyTienNghiPhong = lazy(() => import("../pages/hotel/QuanLyTienNghiPhong"));
+const KhungGioCRUD = lazy(() => import("../pages/hotel/KhungGioCRUD"));
+const QuanLyTatCaPhong = lazy(() => import("../pages/hotel/QuanLyTatCaPhong"));
+
 const HotelRoutes = () => {
   return (
     // Bọc bảo vệ: Chỉ user có role 'hotel' mới được vào
@@ -24,35 +26,28 @@ const HotelRoutes = () => {
         <Route
           index
           element={
-            <div className="p-8 text-center text-gray-500 mt-10">
-              <span className="material-symbols-outlined text-5xl mb-4 text-gray-300">
+            <div className="p-4 text-center text-sm text-outline sm:p-8">
+              <span className="material-symbols-outlined text-5xl text-outline-variant">
                 hotel
               </span>
-              <h2 className="text-xl font-semibold">
+              <h2 className="mt-4 text-lg font-semibold text-on-surface">
                 Chào mừng đến với hệ thống quản trị!
               </h2>
-              <p className="text-sm mt-2">
-                Vui lòng chọn một mục từ menu bên trái để bắt đầu.
-              </p>
+              <p className="mt-2">Vui lòng chọn một mục từ menu bên trái để bắt đầu.</p>
             </div>
           }
         />
 
-        {/* Các trang con (sẽ được render vào vị trí thẻ <Outlet /> trong DashboardLayout) */}
-        <Route path="thong-tin-khach-san" element={<HotelProfile />} />
-        <Route path="danh-muc-phong" element={<DanhMucPhongCRUD />} />
-        <Route path="danh-muc-dich-vu-ks" element={<DanhMucDichVuKSCRUD />} />
-        <Route path="ma-giam-gia" element={<MaGiamGiaKhachSanCRUD />} />
-        <Route path="khu-tang" element={<KhuTangCRUD />} />
-        <Route path="khu-tang/tang/:tangStt" element={<PhongTangPage />} />
-        <Route
-          path="quan-ly-tien-nghi-phong"
-          element={<QuanLyTienNghiPhong />}
-        />
-        <Route path="khung-gio" element={<KhungGioCRUD />} />
-        <Route path="quan-ly-tat-ca-phong" element={<QuanLyTatCaPhong />} />
-
-        {/* Sau này bạn có thể thêm các route khác ở đây (ví dụ: quản lý mã giảm giá, quản lý phòng...) */}
+        {/* Các trang con (render vào <Outlet /> của DashboardLayout) */}
+        <Route path="thong-tin-khach-san" element={lazyPage(HotelProfile)} />
+        <Route path="danh-muc-phong" element={lazyPage(DanhMucPhongCRUD)} />
+        <Route path="danh-muc-dich-vu-ks" element={lazyPage(DanhMucDichVuKSCRUD)} />
+        <Route path="ma-giam-gia" element={lazyPage(MaGiamGiaKhachSanCRUD)} />
+        <Route path="khu-tang" element={lazyPage(KhuTangCRUD)} />
+        <Route path="khu-tang/tang/:tangStt" element={lazyPage(PhongTangPage)} />
+        <Route path="quan-ly-tien-nghi-phong" element={lazyPage(QuanLyTienNghiPhong)} />
+        <Route path="khung-gio" element={lazyPage(KhungGioCRUD)} />
+        <Route path="quan-ly-tat-ca-phong" element={lazyPage(QuanLyTatCaPhong)} />
       </Route>
     </Route>
   );

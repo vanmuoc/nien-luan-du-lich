@@ -1,45 +1,133 @@
-const pool = require('../../config/db');
+// src/models/san/duyetPhongModel.js
+const db = require('../../config/db');
+const { likePattern } = require('../../shared/utils/search');
+
+const STATUS_APPROVED = 'TTDP03';
+const STATUS_REJECTED = 'TTDP04';
+
+/** Điều kiện lọc dùng chung cho câu đếm và câu lấy dữ liệu. */
+function buildFilter({ q, status }) {
+  const params = [];
+  const clauses = ["tt.ttdp_ma <> 'TTDP01'", '(p.is_dai_dien = TRUE OR p.nhom_phong_ma IS NULL)'];
+
+  const keyword = likePattern(q);
+  if (keyword) {
+    params.push(keyword);
+    clauses.push(
+      `(p.phong_ma ILIKE $${params.length} OR p.phong_ten ILIKE $${params.length} OR ks.ks_ten ILIKE $${params.length})`
+    );
+  }
+
+  if (status) {
+    params.push(status);
+    clauses.push(`tt.ttdp_ma = $${params.length}`);
+  }
+
+  return { params, where: `WHERE ${clauses.join(' AND ')}` };
+}
 
 const DuyetPhongModel = {
-  getAllForAdmin: async () => {
-    const query = `
-      SELECT 
-        p.phong_ma, p.phong_ten, p.phong_succhua, p.tang_stt, k.khu_ma, p.nhom_phong_ma, p.is_dai_dien,
-        ks.ks_ten AS ten_khach_san, ks.ks_ma,
-        ndv.ndv_ten, dmp.dmp_ten, lp.lp_ten, -- ✅ Lấy thêm tên ngành, danh mục, loại phòng
-        tt.ttdp_ma, tt.ttdp_ten, tt.thoigian, tt.yeu_cau_ks, tt.phan_hoi_san
+  /** Danh sách phòng cần duyệt, phân trang phía server (PERF-07). */
+  getPage: async ({ limit, offset, q, status }) => {
+    const { params, where } = buildFilter({ q, status });
+    const baseFrom = `
       FROM phong p
       JOIN tang t ON p.tang_stt = t.tang_stt
       JOIN khu k ON t.khu_ma = k.khu_ma
       JOIN khachsan ks ON k.ks_ma = ks.ks_ma
-      LEFT JOIN NganhDichVu ndv ON p.ndv_ma = ndv.ndv_ma
-      LEFT JOIN DanhMucPhong dmp ON p.dmp_ma = dmp.dmp_ma
-      LEFT JOIN LoaiPhong lp ON p.lp_ma = lp.lp_ma
+      LEFT JOIN nganhdichvu ndv ON p.ndv_ma = ndv.ndv_ma
+      LEFT JOIN danhmucphong dmp ON p.dmp_ma = dmp.dmp_ma
+      LEFT JOIN loaiphong lp ON p.lp_ma = lp.lp_ma
       JOIN LATERAL (
-          SELECT c.ttdp_ma, t2.ttdp_ten, c.thoigian, c.yeu_cau_ks, c.phan_hoi_san
+        SELECT c.ttdp_ma, t2.ttdp_ten, c.thoigian, c.yeu_cau_ks, c.phan_hoi_san
           FROM chi_tiet_tt_duyet_phong c
           JOIN trang_thai_duyet_phong t2 ON c.ttdp_ma = t2.ttdp_ma
-          WHERE c.phong_ma = p.phong_ma
-          ORDER BY c.thoigian DESC, c.id DESC
-          LIMIT 1
-      ) tt ON true
-      WHERE tt.ttdp_ma != 'TTDP01' 
-        AND (p.is_dai_dien = true OR p.nhom_phong_ma IS NULL)
-      ORDER BY tt.thoigian DESC
-    `;
-    const result = await pool.query(query);
-    return result.rows;
+         WHERE c.phong_ma = p.phong_ma
+         ORDER BY c.thoigian DESC, c.id DESC
+         LIMIT 1
+      ) tt ON TRUE`;
+
+    const [items, count] = await Promise.all([
+      db.query(
+        `SELECT p.phong_ma, p.phong_ten, p.phong_succhua, p.tang_stt, k.khu_ma,
+                p.nhom_phong_ma, p.is_dai_dien,
+                ks.ks_ten AS ten_khach_san, ks.ks_ma,
+                ndv.ndv_ten, dmp.dmp_ten, lp.lp_ten,
+                tt.ttdp_ma, tt.ttdp_ten, tt.thoigian, tt.yeu_cau_ks, tt.phan_hoi_san
+           ${baseFrom}
+           ${where}
+          ORDER BY tt.thoigian DESC
+          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+        [...params, limit, offset]
+      ),
+      db.query(
+        `SELECT COUNT(*)::int AS total
+           FROM phong p
+           JOIN tang t ON p.tang_stt = t.tang_stt
+           JOIN khu k ON t.khu_ma = k.khu_ma
+           JOIN khachsan ks ON k.ks_ma = ks.ks_ma
+           JOIN LATERAL (
+             SELECT c.ttdp_ma
+               FROM chi_tiet_tt_duyet_phong c
+              WHERE c.phong_ma = p.phong_ma
+              ORDER BY c.thoigian DESC, c.id DESC
+              LIMIT 1
+           ) tt ON TRUE
+           ${where}`,
+        params
+      ),
+    ]);
+
+    return { items: items.rows, total: count.rows[0].total };
   },
 
-  insertTrangThai: async (data) => {
-    const { phong_ma, ttdp_ma, phan_hoi_san } = data;
-    const query = `
-      INSERT INTO chi_tiet_tt_duyet_phong (phong_ma, ttdp_ma, phan_hoi_san)
-      VALUES ($1, $2, $3) RETURNING *;
-    `;
-    const result = await pool.query(query, [phong_ma, ttdp_ma, phan_hoi_san]);
-    return result.rows[0];
-  }
+  getRoom: async (phongMa, client = db) => {
+    const { rows } = await client.query(
+      'SELECT phong_ma, is_dai_dien, nhom_phong_ma FROM phong WHERE phong_ma = $1',
+      [phongMa]
+    );
+    return rows[0] || null;
+  },
+
+  getLatestStatus: async (phongMa, client = db) => {
+    const { rows } = await client.query(
+      `SELECT ttdp_ma
+         FROM chi_tiet_tt_duyet_phong
+        WHERE phong_ma = $1
+        ORDER BY thoigian DESC, id DESC
+        LIMIT 1`,
+      [phongMa]
+    );
+    return rows[0]?.ttdp_ma || null;
+  },
+
+  getGroupRooms: async (nhomPhongMa, client = db) => {
+    const { rows } = await client.query(
+      'SELECT phong_ma FROM phong WHERE nhom_phong_ma = $1 AND is_dai_dien = FALSE',
+      [nhomPhongMa]
+    );
+    return rows;
+  },
+
+  statusExists: async (ttdpMa) => {
+    const { rows } = await db.query(
+      'SELECT 1 FROM trang_thai_duyet_phong WHERE ttdp_ma = $1',
+      [ttdpMa]
+    );
+    return rows.length > 0;
+  },
+
+  insertStatus: async ({ phong_ma, ttdp_ma, phan_hoi_san }, client = db) => {
+    const { rows } = await client.query(
+      `INSERT INTO chi_tiet_tt_duyet_phong (phong_ma, ttdp_ma, phan_hoi_san)
+       VALUES ($1, $2, $3)
+       RETURNING phong_ma, ttdp_ma, thoigian, phan_hoi_san`,
+      [phong_ma, ttdp_ma, phan_hoi_san ?? null]
+    );
+    return rows[0];
+  },
 };
 
 module.exports = DuyetPhongModel;
+module.exports.STATUS_APPROVED = STATUS_APPROVED;
+module.exports.STATUS_REJECTED = STATUS_REJECTED;

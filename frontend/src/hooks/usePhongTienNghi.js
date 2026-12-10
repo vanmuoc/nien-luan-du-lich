@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import tienNghiPhongService from "../services/khachsan/tienNghiPhongService";
+import { tienNghiPhongService } from "../services/khachsan/tienNghiPhongService";
 
 const usePhongTienNghi = (phongMa) => {
   const [data, setData] = useState([]);
@@ -16,8 +16,8 @@ const usePhongTienNghi = (phongMa) => {
     try {
       setLoading(true);
       setError(null);
-      const res = await tienNghiPhongService.getByPhong(phongMa);
-      setData(res.data || []);
+      const rows = await tienNghiPhongService.getByPhong(phongMa);
+      setData(rows || []);
     } catch (err) {
       console.error("Lỗi tải tiện nghi phòng:", err);
       setError(err.response?.data?.message || "Không thể tải tiện nghi phòng");

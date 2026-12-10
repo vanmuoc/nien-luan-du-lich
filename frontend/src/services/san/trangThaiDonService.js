@@ -11,5 +11,3 @@ export const trangThaiDonService = {
   update: (id, data) => axiosClient.put(`/trang-thai-don/${id}`, data).then(unwrap),
   remove: (id) => axiosClient.delete(`/trang-thai-don/${id}`),
 };
-
-export default trangThaiDonService;

@@ -1,34 +1,26 @@
+// src/routes/khachsan/tienNghiPhongRoutes.js
 const express = require('express');
-const router = express.Router();
-const multer = require('multer');
-const path = require('path');
-const fs = require('fs');
-const Controller = require('../../controllers/khachsan/tienNghiPhongController');
+const TienNghiPhongController = require('../../controllers/khachsan/tienNghiPhongController');
 const { verifyToken, requireRole } = require('../../middlewares/auth');
+const { createImageUpload } = require('../../middlewares/upload');
+const { validate, validateQuery } = require('../../middlewares/validate');
+const {
+  validatePhongQuery,
+  validateRemoveQuery,
+  validateAddImageBody,
+  validateAmenityOrder,
+  validateImageOrder,
+} = require('../../validators/khachsan/tienNghiPhongValidator');
 
-const UPLOAD_DIR = path.join(__dirname, '../../../public/uploads/tiennghi_phong');
-if (!fs.existsSync(UPLOAD_DIR)) {
-  fs.mkdirSync(UPLOAD_DIR, { recursive: true });
-}
+const router = express.Router();
+const hotelOnly = [verifyToken, requireRole('hotel')];
+const uploadImages = createImageUpload('tiennghi_phong', 'tnp').array('images', 10);
 
-const storage = multer.diskStorage({
-  destination: (_req, _file, cb) => cb(null, UPLOAD_DIR),
-  filename: (_req, file, cb) => {
-    const uniqueName = `tnp-${Date.now()}-${Math.round(Math.random() * 1e9)}${path.extname(file.originalname)}`;
-    cb(null, uniqueName);
-  },
-});
-
-const upload = multer({
-  storage,
-  limits: { fileSize: 5 * 1024 * 1024 }, // Tăng lên 5MB cho thoải mái
-  // BỎ HOÀN TOÀN fileFilter ĐỂ TRÁNH LỖI 400 (Body bị rỗng)
-});
-// ✅ Thêm 2 route này
-router.put('/order-amenity', verifyToken, requireRole('hotel'), Controller.updateAmenityOrder);
-router.put('/order-image', verifyToken, requireRole('hotel'), Controller.updateImageOrder);
-router.get('/', verifyToken, requireRole('hotel'), Controller.getByPhong);
-router.post('/', verifyToken, requireRole('hotel'), upload.array('images', 10), Controller.addImages);
-router.delete('/', verifyToken, requireRole('hotel'), Controller.removeTienNghi);
+// Tiện nghi thuộc phòng của khách sạn đang đăng nhập (BE-AUTH-10)
+router.put('/order-amenity', ...hotelOnly, validate(validateAmenityOrder), TienNghiPhongController.updateAmenityOrder);
+router.put('/order-image', ...hotelOnly, validate(validateImageOrder), TienNghiPhongController.updateImageOrder);
+router.get('/', ...hotelOnly, validateQuery(validatePhongQuery), TienNghiPhongController.getByPhong);
+router.post('/', ...hotelOnly, uploadImages, validate(validateAddImageBody), TienNghiPhongController.addImages);
+router.delete('/', ...hotelOnly, validateQuery(validateRemoveQuery), TienNghiPhongController.removeTienNghi);
 
 module.exports = router;

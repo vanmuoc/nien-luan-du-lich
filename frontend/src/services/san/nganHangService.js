@@ -14,5 +14,3 @@ export const nganHangService = {
   update: (id, data) => axiosClient.put(`/ngan-hang/${id}`, data).then(unwrap),
   remove: (id) => axiosClient.delete(`/ngan-hang/${id}`),
 };
-
-export default nganHangService;

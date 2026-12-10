@@ -1,14 +1,15 @@
 // src/routes/AdminRoutes.jsx
-import { lazy, Suspense } from "react";
+import { lazy } from "react";
 import { Route } from "react-router-dom";
 import ProtectedRoute from "./ProtectedRoute";
-import PageSkeleton from "../components/common/PageSkeleton";
+import { lazyPage } from "./lazyPage";
 import AdminDashboard from "../pages/admin/Dashboard";
-// Các trang còn lại sẽ được tách chunk ở lô sau (FE-LZY-01..08)
-import MaGiamGiaSanCRUD from "../pages/admin/MaGiamGiaSanCRUD";
-import PhiChiecKhauCRUD from "../pages/admin/PhiChiecKhauCRUD";
-import DuyetPhongCRUD from "../pages/admin/DuyetPhongCRUD";
-import AdminHotelManagement from "../pages/admin/AdminHotelManagement";
+
+// Trang quản trị sàn: tách chunk riêng, chỉ tải khi mở (FE-LZY-01/08)
+const MaGiamGiaSanCRUD = lazy(() => import("../pages/admin/MaGiamGiaSanCRUD"));
+const PhiChiecKhauCRUD = lazy(() => import("../pages/admin/PhiChiecKhauCRUD"));
+const DuyetPhongCRUD = lazy(() => import("../pages/admin/DuyetPhongCRUD"));
+const AdminHotelManagement = lazy(() => import("../pages/admin/AdminHotelManagement"));
 
 // Danh mục tra cứu: tách chunk riêng, chỉ tải khi mở (FE-LZY-01/08)
 const TinhXaCRUD = lazy(() => import("../pages/admin/TinhXaCRUD"));
@@ -20,13 +21,6 @@ const LoaiPhongCRUD = lazy(() => import("../pages/admin/LoaiPhongCRUD"));
 const TrangThaiPhongCRUD = lazy(() => import("../pages/admin/trangThaiPhongCRUD"));
 const TrangThaiSanhCRUD = lazy(() => import("../pages/admin/trangThaiSanhCRUD"));
 const LoaiDichVuKSCRUD = lazy(() => import("../pages/admin/LoaiDichVuKSCRUD"));
-
-/** Bọc route lazy trong Suspense có skeleton giữ chỗ (FE-LZY-02). */
-const lazyPage = (Page) => (
-  <Suspense fallback={<PageSkeleton rows={8} />}>
-    <Page />
-  </Suspense>
-);
 
 const ThongBao = () => (
   <div className="p-4 bg-white rounded shadow">
@@ -54,15 +48,15 @@ const AdminRoutes = () => {
         <Route path="thong-bao" element={<ThongBao />} />
         <Route path="quan-ly-thong-tin-dia-ly" element={lazyPage(TinhXaCRUD)} />
         <Route path="ngan-hang" element={lazyPage(NganHangCRUD)} />
-        <Route path="ma-giam-gia-san" element={<MaGiamGiaSanCRUD />} />
-        <Route path="phi-chiec-khau" element={<PhiChiecKhauCRUD />} />
+        <Route path="ma-giam-gia-san" element={lazyPage(MaGiamGiaSanCRUD)} />
+        <Route path="phi-chiec-khau" element={lazyPage(PhiChiecKhauCRUD)} />
         <Route path="tien-nghi" element={lazyPage(TienNghiCRUD)} />
         <Route path="loai-phong" element={lazyPage(LoaiPhongCRUD)} />
         <Route path="trang-thai-phong" element={lazyPage(TrangThaiPhongCRUD)} />
         <Route path="trang-thai-sanh" element={lazyPage(TrangThaiSanhCRUD)} />
         <Route path="loai-dv-ks" element={lazyPage(LoaiDichVuKSCRUD)} />
-        <Route path="duyet-phong" element={<DuyetPhongCRUD />} />
-        <Route path="thong-tin-khach-san" element={<AdminHotelManagement />} />
+        <Route path="duyet-phong" element={lazyPage(DuyetPhongCRUD)} />
+        <Route path="thong-tin-khach-san" element={lazyPage(AdminHotelManagement)} />
       </Route>
     </Route>
   );

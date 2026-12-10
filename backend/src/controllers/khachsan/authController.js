@@ -1,29 +1,25 @@
-// Nhận Request, Trả Response
+// src/controllers/khachsan/authController.js
 const AuthService = require('../../services/khachsan/authService');
 const { getHotelId, resolveHotelId } = require('../../middlewares/auth');
+const { ok, created } = require('../../shared/http/respond');
 
 const AuthController = {
-  // Xử lý API Đăng ký
   register: async (req, res, next) => {
     try {
       const result = await AuthService.registerKhachSan(req.body);
-      res.status(201).json({
-        message: 'Đăng ký tài khoản khách sạn thành công!',
-        data: result,
-      });
+      return created(res, result, 'Đăng ký tài khoản khách sạn thành công');
     } catch (error) {
-      next(error);
+      return next(error);
     }
   },
 
-  // Xử lý API Đăng nhập
   login: async (req, res, next) => {
     try {
       const { KS_Email, password } = req.body;
       const result = await AuthService.loginKhachSan(KS_Email, password);
-      res.status(200).json(result);
+      return ok(res, result);
     } catch (error) {
-      next(error);
+      return next(error);
     }
   },
 
@@ -31,36 +27,36 @@ const AuthController = {
     try {
       // Khách sạn chỉ đọc hồ sơ của mình; admin được đọc theo :id (BE-AUTH-10)
       const data = await AuthService.getProfile(resolveHotelId(req));
-      res.status(200).json(data);
+      return ok(res, data);
     } catch (error) {
-      next(error);
+      return next(error);
     }
   },
 
   updateProfile: async (req, res, next) => {
     try {
       const result = await AuthService.updateProfile(getHotelId(req), req.body);
-      res.status(200).json(result);
+      return ok(res, result, 'Cập nhật hồ sơ thành công');
     } catch (error) {
-      next(error);
+      return next(error);
     }
   },
 
   getAddress: async (req, res, next) => {
     try {
       const data = await AuthService.getAddress(resolveHotelId(req));
-      res.status(200).json(data);
+      return ok(res, data);
     } catch (error) {
-      next(error);
+      return next(error);
     }
   },
 
   updateAddress: async (req, res, next) => {
     try {
       const result = await AuthService.updateAddress(getHotelId(req), req.body);
-      res.status(200).json(result);
+      return ok(res, result, 'Cập nhật địa chỉ thành công');
     } catch (error) {
-      next(error);
+      return next(error);
     }
   },
 };

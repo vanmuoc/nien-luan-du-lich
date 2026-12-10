@@ -6,6 +6,8 @@ const VoucherToolbar = ({
   viewMode,
   setViewMode,
   onAdd,
+  title = "Quản lý Mã Giảm Giá",
+  subtitle = "Quản lý voucher toàn sàn dựa trên cơ sở dữ liệu.",
 }) => {
   return (
     <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -16,10 +18,10 @@ const VoucherToolbar = ({
           </span>
         </div>
         <h2 className="text-headline-lg font-headline-lg text-on-surface font-bold tracking-tight mt-1">
-          Quản lý Mã Giảm Giá
+          {title}
         </h2>
         <p className="text-body-sm font-body-sm text-on-surface-variant">
-          Quản lý voucher toàn sàn dựa trên cơ sở dữ liệu.
+          {subtitle}
         </p>
       </div>
 

@@ -37,8 +37,9 @@ const HotelRegister = () => {
         password: formData.password,
       });
 
-      alert("Đăng ký tài khoản Sàn thành công! Vui lòng đăng nhập.");
-      navigate("/Hotel/login");
+      navigate("/hotel/login", {
+        state: { message: "Đăng ký tài khoản Khách sạn thành công! Vui lòng đăng nhập." },
+      });
     } catch (err) {
       setError(
         err.response?.data?.message ||
@@ -50,7 +51,7 @@ const HotelRegister = () => {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background px-4 py-12">
+    <div className="min-h-dvh flex items-center justify-center bg-background px-4 py-12">
       <Link
         to="/"
         className="absolute top-6 left-6 flex items-center gap-3 group"

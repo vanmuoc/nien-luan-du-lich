@@ -1,59 +1,79 @@
+// src/services/san/duyetPhongService.js
+const db = require('../../config/db');
 const DuyetPhongModel = require('../../models/san/duyetPhongModel');
-const pool = require('../../config/db');
+const { AppError } = require('../../shared/errors/AppError');
+const { buildMeta } = require('../../shared/utils/paging');
+
+const APPROVED = DuyetPhongModel.STATUS_APPROVED;
+const REJECTED = DuyetPhongModel.STATUS_REJECTED;
+
+/** Chỉ các chuyển trạng thái hợp lệ mới được ghi. */
+const ALLOWED_TRANSITIONS = {
+  TTDP02: [APPROVED, REJECTED],
+  TTDP03: [REJECTED],
+  TTDP04: [APPROVED],
+};
 
 const DuyetPhongService = {
-  getAll: async () => {
-    return await DuyetPhongModel.getAllForAdmin();
+  getPage: async (query) => {
+    const { items, total } = await DuyetPhongModel.getPage(query);
+    return { items, meta: buildMeta(query, total) };
   },
 
-  updateStatus: async (id, data) => {
-    const { ttdp_ma, phan_hoi_san } = data;
-    if (!['TTDP03', 'TTDP04'].includes(ttdp_ma)) {
-      throw new Error('Hành động không hợp lệ.');
+  /**
+   * Duyệt / đình chỉ một phòng. Nếu là phòng đại diện của nhóm thì áp dụng
+   * cho toàn bộ phòng con trong cùng nhóm, trong một transaction (BE-TX-03).
+   */
+  updateStatus: async (phongMa, { ttdp_ma, phan_hoi_san }) => {
+    if (![APPROVED, REJECTED].includes(ttdp_ma)) {
+      throw AppError.validation([{ field: 'ttdp_ma', message: 'Hành động không hợp lệ' }]);
+    }
+    if (!(await DuyetPhongModel.statusExists(ttdp_ma))) {
+      throw AppError.validation([{ field: 'ttdp_ma', message: 'Trạng thái không tồn tại' }]);
     }
 
-    // 1. Kiểm tra trạng thái hiện tại của phòng đang được duyệt
-    const current = await pool.query(
-      `SELECT ttdp_ma FROM chi_tiet_tt_duyet_phong WHERE phong_ma = $1 ORDER BY thoigian DESC LIMIT 1`, [id]
-    );
-    if (current.rows[0]?.ttdp_ma === 'TTDP01') {
-      throw new Error('Phòng này chưa được khách sạn gửi duyệt.');
+    const room = await DuyetPhongModel.getRoom(phongMa);
+    if (!room) throw AppError.notFound('Không tìm thấy phòng');
+
+    const current = await DuyetPhongModel.getLatestStatus(phongMa);
+    if (!current || current === 'TTDP01') {
+      throw new AppError('CONFLICT', 409, 'Phòng này chưa được khách sạn gửi duyệt');
+    }
+    if (current === ttdp_ma) {
+      throw new AppError('CONFLICT', 409, 'Phòng đang ở trạng thái này rồi');
+    }
+    const allowed = ALLOWED_TRANSITIONS[current] || [];
+    if (!allowed.includes(ttdp_ma)) {
+      throw new AppError('CONFLICT', 409, 'Không thể chuyển sang trạng thái đã chọn');
     }
 
-    // 2. Cập nhật trạng thái cho phòng hiện tại
-    await DuyetPhongModel.insertTrangThai({ phong_ma: id, ttdp_ma, phan_hoi_san });
+    const client = await db.connect();
+    try {
+      await client.query('BEGIN');
+      await DuyetPhongModel.insertStatus({ phong_ma: phongMa, ttdp_ma, phan_hoi_san }, client);
 
-    // 3. ✅ LOGIC CASCADE: Kiểm tra xem phòng này có phải Đại diện không?
-    const phongRes = await pool.query(
-      'SELECT is_dai_dien, nhom_phong_ma FROM phong WHERE phong_ma = $1',
-      [id]
-    );
-    const phong = phongRes.rows[0];
+      if (room.is_dai_dien && room.nhom_phong_ma) {
+        const children = await DuyetPhongModel.getGroupRooms(room.nhom_phong_ma, client);
+        const note = phan_hoi_san
+          ? `[Tự động từ Đại diện] ${phan_hoi_san}`
+          : '[Tự động từ Đại diện]';
+        for (const child of children) {
+          await DuyetPhongModel.insertStatus(
+            { phong_ma: child.phong_ma, ttdp_ma, phan_hoi_san: note },
+            client
+          );
+        }
+      }
 
-    // Nếu là Đại diện, tự động duyệt toàn bộ phòng con
-    if (phong && phong.is_dai_dien && phong.nhom_phong_ma) {
-      const childrenRes = await pool.query(
-        'SELECT phong_ma FROM phong WHERE nhom_phong_ma = $1 AND is_dai_dien = false',
-        [phong.nhom_phong_ma]
-      );
-      
-      const children = childrenRes.rows;
-      
-      // Duyệt từng phòng con (dùng Promise.all để chạy song song cho nhanh)
-      const promises = children.map(child => 
-        DuyetPhongModel.insertTrangThai({ 
-          phong_ma: child.phong_ma, 
-          ttdp_ma, 
-          phan_hoi_san: phan_hoi_san 
-            ? `[Tự động từ Đại diện] ${phan_hoi_san}` 
-            : '[Tự động từ Đại diện]' 
-        })
-      );
-      await Promise.all(promises);
+      await client.query('COMMIT');
+      return { phong_ma: phongMa, ttdp_ma };
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
     }
-
-    return { message: 'Đã cập nhật trạng thái phòng.' };
-  }
+  },
 };
 
 module.exports = DuyetPhongService;

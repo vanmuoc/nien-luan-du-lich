@@ -1,122 +1,141 @@
-// backend/src/models/maGiamGiaSanModel.js
-const pool = require('../../config/db'); 
+// src/models/san/maGiamGiaSanModel.js
+const db = require('../../config/db');
+const { likePattern } = require('../../shared/utils/search');
+
+const TABLE = 'magiamgiasan';
+const COLUMNS = `
+  mgg_san_ma, mgg_san_ten, mgg_san_mota, mgg_san_hinhanh, mgg_san_trangthai,
+  mgg_san_thoidiembatdau, mgg_san_thoidiemketthuc, mgg_san_giatridontoithieu,
+  mgg_san_soluongconlai, mgg_san_soluongbandau, mgg_san_phantramgiam,
+  mgg_san_sotiengiamtoidamoilan, stmdtl_ma
+`;
+
+/**
+ * Điều kiện lọc dùng chung cho câu đếm và câu lấy dữ liệu.
+ * `valid` = đang bật, còn lượt và chưa hết hạn (khớp cách FE hiển thị).
+ */
+function buildFilter({ q, status }) {
+  const params = [];
+  const clauses = [];
+
+  const keyword = likePattern(q);
+  if (keyword) {
+    params.push(keyword);
+    clauses.push(`(mgg_san_ten ILIKE $${params.length} OR mgg_san_ma ILIKE $${params.length})`);
+  }
+
+  if (status === 'valid') {
+    clauses.push(
+      `(mgg_san_trangthai IS TRUE
+        AND COALESCE(mgg_san_soluongconlai, 0) > 0
+        AND (mgg_san_thoidiemketthuc IS NULL OR mgg_san_thoidiemketthuc > NOW()))`
+    );
+  } else if (status === 'invalid') {
+    clauses.push(
+      `(mgg_san_trangthai IS NOT TRUE
+        OR COALESCE(mgg_san_soluongconlai, 0) <= 0
+        OR (mgg_san_thoidiemketthuc IS NOT NULL AND mgg_san_thoidiemketthuc <= NOW()))`
+    );
+  }
+
+  return {
+    params,
+    where: clauses.length ? ` WHERE ${clauses.join(' AND ')}` : '',
+  };
+}
 
 const MaGiamGiaSanModel = {
-  // 1. Lấy tất cả mã giảm giá
-  getAll: async () => {
-    const query = `
-      SELECT 
-        m.MGG_San_Ma AS "MGG_San_Ma",
-        m.MGG_San_Ten AS "MGG_San_Ten",
-        m.MGG_San_Mota AS "MGG_San_Mota",
-        m.MGG_San_HinhAnh AS "MGG_San_HinhAnh",
-        m.MGG_San_TrangThai AS "MGG_San_TrangThai",
-        m.MGG_San_ThoiDiemBatDau AS "MGG_San_ThoiDiemBatDau",
-        m.MGG_San_ThoiDiemKetThuc AS "MGG_San_ThoiDiemKetThuc",
-        m.MGG_San_GiaTriDonToiThieu AS "MGG_San_GiaTriDonToiThieu",
-        m.MGG_San_SoLuongConLai AS "MGG_San_SoLuongConLai",
-        m.MGG_San_PhanTramGiam AS "MGG_San_PhanTramGiam",
-        m.MGG_San_SoLuongBanDau AS "MGG_San_SoLuongBanDau",
-        m.mgg_san_sotiengiamtoidamoilan AS "MGG_San_SoTienToiDaMoiLan", 
-        m.STMDTL_Ma AS "STMDTL_Ma",
-        s.STMDTL_Ten AS "Ten_San"
-      FROM MaGiamGiaSan m
-      LEFT JOIN SanThuongMaiDienTuDuLich s ON m.STMDTL_Ma = s.STMDTL_Ma
-      ORDER BY m.MGG_San_ThoiDiemBatDau DESC
-    `;
-    const result = await pool.query(query);
-    return result.rows;
+  /** Danh sách phân trang phía server (PERF-07, FE-PAG-01). */
+  getPage: async ({ limit, offset, q, status }) => {
+    const { params, where } = buildFilter({ q, status });
+
+    const [items, count] = await Promise.all([
+      db.query(
+        `SELECT ${COLUMNS} FROM ${TABLE}${where}
+          ORDER BY mgg_san_thoidiembatdau DESC NULLS LAST, mgg_san_ma ASC
+          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+        [...params, limit, offset]
+      ),
+      db.query(`SELECT COUNT(*)::int AS total FROM ${TABLE}${where}`, params),
+    ]);
+
+    return { items: items.rows, total: count.rows[0].total };
   },
 
-  // 2. Lấy chi tiết 1 mã giảm giá
   getById: async (id) => {
-    const query = `
-      SELECT 
-        MGG_San_Ma AS "MGG_San_Ma",
-        MGG_San_Ten AS "MGG_San_Ten",
-        MGG_San_Mota AS "MGG_San_Mota",
-        MGG_San_HinhAnh AS "MGG_San_HinhAnh",
-        MGG_San_TrangThai AS "MGG_San_TrangThai",
-        MGG_San_ThoiDiemBatDau AS "MGG_San_ThoiDiemBatDau",
-        MGG_San_ThoiDiemKetThuc AS "MGG_San_ThoiDiemKetThuc",
-        MGG_San_GiaTriDonToiThieu AS "MGG_San_GiaTriDonToiThieu",
-        MGG_San_SoLuongConLai AS "MGG_San_SoLuongConLai",
-        MGG_San_PhanTramGiam AS "MGG_San_PhanTramGiam",
-        MGG_San_SoLuongBanDau AS "MGG_San_SoLuongBanDau",
-        mgg_san_sotiengiamtoidamoilan AS "MGG_San_SoTienToiDaMoiLan",
-        STMDTL_Ma AS "STMDTL_Ma"
-      FROM MaGiamGiaSan 
-      WHERE MGG_San_Ma = $1
-    `;
-    const result = await pool.query(query, [id]);
-    return result.rows[0];
+    const { rows } = await db.query(`SELECT ${COLUMNS} FROM ${TABLE} WHERE mgg_san_ma = $1`, [id]);
+    return rows[0] || null;
   },
 
-  // 3. Tạo mới mã giảm giá
-  create: async (data) => {
-    const {
-      MGG_San_Ma, MGG_San_Ten, MGG_San_Mota, MGG_San_HinhAnh,
-      MGG_San_TrangThai, MGG_San_ThoiDiemBatDau, MGG_San_ThoiDiemKetThuc,
-      MGG_San_GiaTriDonToiThieu, MGG_San_SoLuongConLai, MGG_San_PhanTramGiam,
-      MGG_San_SoLuongBanDau, MGG_San_SoTienToiDaMoiLan, STMDTL_Ma 
-    } = data;
-
-    const query = `
-      INSERT INTO MaGiamGiaSan (
-        MGG_San_Ma, MGG_San_Ten, MGG_San_Mota, MGG_San_HinhAnh, 
-        MGG_San_TrangThai, MGG_San_ThoiDiemBatDau, MGG_San_ThoiDiemKetThuc, 
-        MGG_San_GiaTriDonToiThieu, MGG_San_SoLuongConLai, MGG_San_PhanTramGiam, 
-        MGG_San_SoLuongBanDau, mgg_san_sotiengiamtoidamoilan, STMDTL_Ma
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
-      RETURNING *;
-    `;
-    const values = [
-      MGG_San_Ma, MGG_San_Ten, MGG_San_Mota, MGG_San_HinhAnh,
-      MGG_San_TrangThai, MGG_San_ThoiDiemBatDau || null, MGG_San_ThoiDiemKetThuc || null,
-      MGG_San_GiaTriDonToiThieu || 0, MGG_San_SoLuongConLai || 0, MGG_San_PhanTramGiam || 0,
-      MGG_San_SoLuongBanDau || 0, MGG_San_SoTienToiDaMoiLan || 0, STMDTL_Ma
-    ];
-    
-    const result = await pool.query(query, values);
-    return result.rows[0];
+  insert: async (data, client = db) => {
+    const { rows } = await client.query(
+      `INSERT INTO ${TABLE} (
+         mgg_san_ma, mgg_san_ten, mgg_san_mota, mgg_san_hinhanh, mgg_san_trangthai,
+         mgg_san_thoidiembatdau, mgg_san_thoidiemketthuc, mgg_san_giatridontoithieu,
+         mgg_san_soluongconlai, mgg_san_soluongbandau, mgg_san_phantramgiam,
+         mgg_san_sotiengiamtoidamoilan, stmdtl_ma
+       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+       RETURNING ${COLUMNS}`,
+      [
+        data.mgg_san_ma,
+        data.mgg_san_ten,
+        data.mgg_san_mota ?? null,
+        data.mgg_san_hinhanh ?? null,
+        data.mgg_san_trangthai ?? true,
+        data.mgg_san_thoidiembatdau ?? null,
+        data.mgg_san_thoidiemketthuc ?? null,
+        data.mgg_san_giatridontoithieu ?? 0,
+        data.mgg_san_soluongconlai ?? 0,
+        data.mgg_san_soluongbandau ?? 0,
+        data.mgg_san_phantramgiam ?? 0,
+        data.mgg_san_sotiengiamtoidamoilan ?? 0,
+        data.stmdtl_ma,
+      ]
+    );
+    return rows[0];
   },
 
-  // 4. Cập nhật mã giảm giá
   update: async (id, data) => {
-    const {
-      MGG_San_Ten, MGG_San_Mota, MGG_San_HinhAnh,
-      MGG_San_TrangThai, MGG_San_ThoiDiemBatDau, MGG_San_ThoiDiemKetThuc,
-      MGG_San_GiaTriDonToiThieu, MGG_San_SoLuongConLai, MGG_San_PhanTramGiam,
-      MGG_San_SoLuongBanDau, MGG_San_SoTienToiDaMoiLan, STMDTL_Ma 
-    } = data;
-
-    const query = `
-      UPDATE MaGiamGiaSan 
-      SET 
-        MGG_San_Ten = $1, MGG_San_Mota = $2, MGG_San_HinhAnh = $3, 
-        MGG_San_TrangThai = $4, MGG_San_ThoiDiemBatDau = $5, MGG_San_ThoiDiemKetThuc = $6, 
-        MGG_San_GiaTriDonToiThieu = $7, MGG_San_SoLuongConLai = $8, MGG_San_PhanTramGiam = $9, 
-        MGG_San_SoLuongBanDau = $10, mgg_san_sotiengiamtoidamoilan = $11, STMDTL_Ma = $12
-      WHERE MGG_San_Ma = $13
-      RETURNING *;
-    `;
-    const values = [
-      MGG_San_Ten, MGG_San_Mota, MGG_San_HinhAnh,
-      MGG_San_TrangThai, MGG_San_ThoiDiemBatDau || null, MGG_San_ThoiDiemKetThuc || null,
-      MGG_San_GiaTriDonToiThieu, MGG_San_SoLuongConLai, MGG_San_PhanTramGiam,
-      MGG_San_SoLuongBanDau, MGG_San_SoTienToiDaMoiLan, STMDTL_Ma, id 
-    ];
-
-    const result = await pool.query(query, values);
-    return result.rows[0];
+    const { rows } = await db.query(
+      `UPDATE ${TABLE} SET
+         mgg_san_ten = $1,
+         mgg_san_mota = $2,
+         mgg_san_hinhanh = COALESCE($3, mgg_san_hinhanh),
+         mgg_san_trangthai = $4,
+         mgg_san_thoidiembatdau = $5,
+         mgg_san_thoidiemketthuc = $6,
+         mgg_san_giatridontoithieu = $7,
+         mgg_san_soluongconlai = $8,
+         mgg_san_soluongbandau = $9,
+         mgg_san_phantramgiam = $10,
+         mgg_san_sotiengiamtoidamoilan = $11
+       WHERE mgg_san_ma = $12
+       RETURNING ${COLUMNS}`,
+      [
+        data.mgg_san_ten,
+        data.mgg_san_mota ?? null,
+        data.mgg_san_hinhanh ?? null,
+        data.mgg_san_trangthai ?? true,
+        data.mgg_san_thoidiembatdau ?? null,
+        data.mgg_san_thoidiemketthuc ?? null,
+        data.mgg_san_giatridontoithieu ?? 0,
+        data.mgg_san_soluongconlai ?? 0,
+        data.mgg_san_soluongbandau ?? 0,
+        data.mgg_san_phantramgiam ?? 0,
+        data.mgg_san_sotiengiamtoidamoilan ?? 0,
+        id,
+      ]
+    );
+    return rows[0] || null;
   },
 
-  // 5. Xóa mã giảm giá
-  delete: async (id) => {
-    const query = `DELETE FROM MaGiamGiaSan WHERE MGG_San_Ma = $1 RETURNING *`;
-    const result = await pool.query(query, [id]);
-    return result.rows[0];
-  }
+  remove: async (id) => {
+    const { rows } = await db.query(
+      `DELETE FROM ${TABLE} WHERE mgg_san_ma = $1 RETURNING mgg_san_ma, mgg_san_hinhanh`,
+      [id]
+    );
+    return rows[0] || null;
+  },
 };
 
 module.exports = MaGiamGiaSanModel;

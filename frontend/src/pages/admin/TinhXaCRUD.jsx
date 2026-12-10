@@ -7,6 +7,7 @@ import TinhXaFormDrawer from "../../components/san/TinhXaFormDrawer";
 import { useDebouncedValue } from "../../hooks/useDebouncedValue";
 import { useTinhList } from "../../hooks/useTinhList";
 import { useXaList } from "../../hooks/useXaList";
+import { useConfirm } from "../../contexts/ConfirmContext";
 import { toApiError } from "../../config/http";
 
 const EMPTY_TOAST = { show: false, message: "", type: "success" };
@@ -53,6 +54,7 @@ const columnsXa = [
 ];
 
 const TinhXaCRUD = () => {
+  const confirm = useConfirm();
   const [selectedTinh, setSelectedTinh] = useState(null);
   const [tinhSearch, setTinhSearch] = useState("");
   const [xaSearch, setXaSearch] = useState("");
@@ -127,7 +129,13 @@ const TinhXaCRUD = () => {
   };
 
   const handleDeleteTinh = async (id, ten) => {
-    if (!window.confirm(`Xóa Tỉnh "${ten}"? (Không thể xóa nếu đang có Xã trực thuộc)`)) return;
+    if (
+      !(await confirm(
+        `Xóa Tỉnh "${ten}"? (Không thể xóa nếu đang có Xã trực thuộc)`,
+        { title: "Xóa Tỉnh", confirmText: "Xóa" }
+      ))
+    )
+      return;
     try {
       await tinhList.remove(id);
       if (selectedTinh?.th_ma === id) setSelectedTinh(null);
@@ -138,7 +146,8 @@ const TinhXaCRUD = () => {
   };
 
   const handleDeleteXa = async (id, ten) => {
-    if (!window.confirm(`Xóa Xã "${ten}"?`)) return;
+    if (!(await confirm(`Xóa Xã "${ten}"?`, { title: "Xóa Xã", confirmText: "Xóa" })))
+      return;
     try {
       await xaList.remove(id);
       showToast(`Đã xóa Xã "${ten}"`);

@@ -1,41 +1,44 @@
+// src/controllers/khachsan/giaPhongController.js
 const GiaPhongService = require('../../services/khachsan/giaPhongService');
+const { getHotelId } = require('../../middlewares/auth');
+const { ok } = require('../../shared/http/respond');
 
 const GiaPhongController = {
-  getCauHinhGia: async (req, res) => {
+  getCauHinhGia: async (req, res, next) => {
     try {
-      const data = await GiaPhongService.getCauHinhGia(req.query.phongMa);
-      res.json(data);
+      const data = await GiaPhongService.getCauHinhGia(getHotelId(req), req.validatedQuery.phongMa);
+      return ok(res, data);
     } catch (error) {
-      res.status(400).json({ message: error.message });
+      return next(error);
     }
   },
 
-  // ✅ FIX #1: Nhận phongMa từ body (giống pattern saveDotGia)
-  saveGiaMacDinh: async (req, res) => {
+  saveGiaMacDinh: async (req, res, next) => {
     try {
       const { phongMa, dataArray, ngayBatDau } = req.body;
-      await GiaPhongService.saveGiaMacDinh(phongMa, dataArray, ngayBatDau);
-      res.json({ message: 'Lưu giá mặc định thành công' });
+      await GiaPhongService.saveGiaMacDinh(getHotelId(req), phongMa, dataArray, ngayBatDau);
+      return ok(res, null, 'Lưu giá mặc định thành công');
     } catch (error) {
-      res.status(400).json({ message: error.message });
+      return next(error);
     }
   },
 
-  saveDotGia: async (req, res) => {
+  saveDotGia: async (req, res, next) => {
     try {
-      await GiaPhongService.saveDotGia(req.body.phongMa, req.body.data);
-      res.json({ message: 'Lưu đợt giá thành công!' });
+      await GiaPhongService.saveDotGia(getHotelId(req), req.body.phongMa, req.body.data);
+      return ok(res, null, 'Lưu đợt giá thành công');
     } catch (error) {
-      res.status(400).json({ message: error.message });
+      return next(error);
     }
   },
 
-  deleteDotGia: async (req, res) => {
+  deleteDotGia: async (req, res, next) => {
     try {
-      await GiaPhongService.deleteDotGia(req.query.phongMa, req.query.tenDot);
-      res.json({ message: 'Đã xóa đợt giá.' });
+      const { phongMa, tenDot } = req.validatedQuery;
+      await GiaPhongService.deleteDotGia(getHotelId(req), phongMa, tenDot);
+      return ok(res, null, 'Đã xóa đợt giá');
     } catch (error) {
-      res.status(400).json({ message: error.message });
+      return next(error);
     }
   },
 };

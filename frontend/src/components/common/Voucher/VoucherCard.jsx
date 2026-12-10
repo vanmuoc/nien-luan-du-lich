@@ -1,20 +1,27 @@
 // frontend/src/components/common/Voucher/VoucherCard.jsx
 import { useState, useEffect } from "react";
+import { assetUrl } from "../../../config/assets";
+import { SAN_VOUCHER_FIELDS, pickField } from "./voucherFields";
 
-const VoucherCard = ({ voucher, onEdit, onDelete, onView, onCopy }) => {
-  const {
-    MGG_San_Ma = "N/A",
-    MGG_San_Ten = "Chưa có tên",
-    MGG_San_PhanTramGiam = 0,
-    MGG_San_GiaTriDonToiThieu = 0,
-    MGG_San_SoLuongConLai = 0,
-    MGG_San_SoLuongBanDau = 1,
-    MGG_San_SoTienToiDaMoiLan = 0,
-    MGG_San_HinhAnh,
-    MGG_San_ThoiDiemBatDau,
-    MGG_San_ThoiDiemKetThuc,
-    MGG_San_TrangThai = false,
-  } = voucher;
+const VoucherCard = ({
+  voucher,
+  onEdit,
+  onDelete,
+  onView,
+  onCopy,
+  fields = SAN_VOUCHER_FIELDS,
+}) => {
+  const ma = pickField(voucher, fields, "ma") || "N/A";
+  const ten = pickField(voucher, fields, "ten") || "Chưa có tên";
+  const phanTram = Number(pickField(voucher, fields, "phanTram")) || 0;
+  const donToiThieu = Number(pickField(voucher, fields, "donToiThieu")) || 0;
+  const soLuongConLai = Number(pickField(voucher, fields, "soLuongConLai")) || 0;
+  const soLuongBanDau = Number(pickField(voucher, fields, "soLuongBanDau")) || 1;
+  const giamToiDa = Number(pickField(voucher, fields, "giamToiDa")) || 0;
+  const hinhAnh = pickField(voucher, fields, "hinhanh");
+  const thoiDiemBatDau = pickField(voucher, fields, "batdau");
+  const thoiDiemKetThuc = pickField(voucher, fields, "ketthuc");
+  const trangThai = Boolean(pickField(voucher, fields, "trangthai"));
 
   const [now, setNow] = useState(new Date().getTime());
 
@@ -26,12 +33,10 @@ const VoucherCard = ({ voucher, onEdit, onDelete, onView, onCopy }) => {
   // ==========================================
   // TÍNH TOÁN TRẠNG THÁI THỰC TẾ
   // ==========================================
-  const endDate = MGG_San_ThoiDiemKetThuc
-    ? new Date(MGG_San_ThoiDiemKetThuc).getTime()
-    : null;
+  const endDate = thoiDiemKetThuc ? new Date(thoiDiemKetThuc).getTime() : null;
   const isTimeExpired = endDate ? now > endDate : false;
-  const isOutOfStock = Number(MGG_San_SoLuongConLai) <= 0;
-  const isValid = !isTimeExpired && !isOutOfStock && MGG_San_TrangThai;
+  const isOutOfStock = soLuongConLai <= 0;
+  const isValid = !isTimeExpired && !isOutOfStock && trangThai;
 
   let stampText = "";
   if (!isValid) {
@@ -39,17 +44,6 @@ const VoucherCard = ({ voucher, onEdit, onDelete, onView, onCopy }) => {
     else if (isOutOfStock) stampText = "Hết lượt";
     else stampText = "Tạm dừng";
   }
-
-  const getImageUrl = (url) => {
-    if (!url) return null;
-    if (
-      url.startsWith("http") ||
-      url.startsWith("data:image") ||
-      url.startsWith("blob:")
-    )
-      return url;
-    return `http://localhost:8080${url.startsWith("/") ? "" : "/"}${url}`;
-  };
 
   const formatDateWithTime = (dateStr) => {
     if (!dateStr) return "N/A";
@@ -63,8 +57,8 @@ const VoucherCard = ({ voucher, onEdit, onDelete, onView, onCopy }) => {
   };
 
   // Logic thanh số lượng
-  const totalQty = Number(MGG_San_SoLuongBanDau) || 1;
-  const remainingQty = Number(MGG_San_SoLuongConLai) || 0;
+  const totalQty = soLuongBanDau || 1;
+  const remainingQty = soLuongConLai;
   const usedQtyPercentage = Math.min(
     Math.max(((totalQty - remainingQty) / totalQty) * 100, 0),
     100,
@@ -72,9 +66,7 @@ const VoucherCard = ({ voucher, onEdit, onDelete, onView, onCopy }) => {
   const isLowStock = remainingQty <= totalQty * 0.1;
 
   // Logic thanh thời gian
-  const startDate = MGG_San_ThoiDiemBatDau
-    ? new Date(MGG_San_ThoiDiemBatDau).getTime()
-    : null;
+  const startDate = thoiDiemBatDau ? new Date(thoiDiemBatDau).getTime() : null;
   let timePercentage = 0;
   let timeText = "Không xác định";
 
@@ -128,11 +120,11 @@ const VoucherCard = ({ voucher, onEdit, onDelete, onView, onCopy }) => {
       <div>
         <div className="p-5 pb-4 border-b border-dashed border-outline-variant flex items-start gap-4">
           <div className="w-16 h-16 rounded-lg bg-surface-container flex-shrink-0 overflow-hidden border border-outline-variant/60 flex items-center justify-center">
-            {MGG_San_HinhAnh ? (
+            {hinhAnh ? (
               <img
                 className="w-full h-full object-cover"
-                src={getImageUrl(MGG_San_HinhAnh)}
-                alt={MGG_San_Ten}
+                src={assetUrl(hinhAnh)}
+                alt={ten}
               />
             ) : (
               <span className="material-symbols-outlined text-outline text-2xl">
@@ -143,7 +135,7 @@ const VoucherCard = ({ voucher, onEdit, onDelete, onView, onCopy }) => {
           <div className="flex-1 min-w-0">
             <div className="flex items-center justify-between gap-1">
               <span className="inline-flex items-center px-3 py-1 rounded-md text-sm font-extrabold bg-primary text-on-primary shadow-sm tracking-wide">
-                -{MGG_San_PhanTramGiam}%
+                -{phanTram}%
               </span>
               <span
                 className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full ${isValid ? "text-tertiary-container bg-tertiary-fixed/50" : "text-error bg-error-container/60"}`}
@@ -156,16 +148,16 @@ const VoucherCard = ({ voucher, onEdit, onDelete, onView, onCopy }) => {
             </div>
             <h3
               className="text-headline-sm font-headline-sm text-on-surface font-bold truncate mt-1.5 group-hover:text-primary transition-colors"
-              title={MGG_San_Ten}
+              title={ten}
             >
-              {MGG_San_Ten}
+              {ten}
             </h3>
             <p className="text-label-sm font-label-sm text-outline flex items-center gap-1 mt-0.5">
               <span className="material-symbols-outlined text-xs">savings</span>
               Giảm tối đa:{" "}
               <span className="font-semibold text-on-surface-variant">
-                {Number(MGG_San_SoTienToiDaMoiLan) > 0
-                  ? `${Number(MGG_San_SoTienToiDaMoiLan).toLocaleString("vi-VN")} ₫`
+                {giamToiDa > 0
+                  ? `${giamToiDa.toLocaleString("vi-VN")} ₫`
                   : "Không giới hạn"}
               </span>
             </p>
@@ -179,13 +171,13 @@ const VoucherCard = ({ voucher, onEdit, onDelete, onView, onCopy }) => {
                 MÃ VOUCHER
               </span>
               <span className="font-mono font-bold text-headline-sm text-primary tracking-wider">
-                {MGG_San_Ma}
+                {ma}
               </span>
             </div>
             <button
               onClick={(e) => {
                 e.stopPropagation();
-                onCopy(MGG_San_Ma);
+                onCopy(ma);
               }}
               disabled={!isValid}
               className="flex items-center gap-1 text-label-sm font-label-sm font-semibold text-on-surface hover:text-primary bg-surface-container-lowest px-2 py-1 rounded border border-outline-variant shadow-sm transition-colors disabled:opacity-50"
@@ -200,7 +192,7 @@ const VoucherCard = ({ voucher, onEdit, onDelete, onView, onCopy }) => {
           <div className="flex items-center justify-between text-body-sm font-body-sm text-on-surface-variant">
             <span className="text-outline">Đơn tối thiểu:</span>
             <span className="font-semibold text-on-surface">
-              {Number(MGG_San_GiaTriDonToiThieu).toLocaleString("vi-VN")} ₫
+              {donToiThieu.toLocaleString("vi-VN")} ₫
             </span>
           </div>
 
@@ -241,8 +233,8 @@ const VoucherCard = ({ voucher, onEdit, onDelete, onView, onCopy }) => {
               ></div>
             </div>
             <div className="flex justify-between items-center text-xs text-outline mt-1.5 font-medium">
-              <span>{formatDateWithTime(MGG_San_ThoiDiemBatDau)}</span>
-              <span>{formatDateWithTime(MGG_San_ThoiDiemKetThuc)}</span>
+              <span>{formatDateWithTime(thoiDiemBatDau)}</span>
+              <span>{formatDateWithTime(thoiDiemKetThuc)}</span>
             </div>
           </div>
         </div>
@@ -277,7 +269,7 @@ const VoucherCard = ({ voucher, onEdit, onDelete, onView, onCopy }) => {
           <button
             onClick={(e) => {
               e.stopPropagation();
-              onDelete(MGG_San_Ma, MGG_San_Ten);
+              onDelete(ma, ten);
             }}
             className="p-2 rounded-lg text-outline hover:text-error hover:bg-surface-container transition-colors"
             title="Xóa"

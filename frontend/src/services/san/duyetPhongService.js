@@ -1,8 +1,9 @@
-import axiosClient from "../../config/axiosClient";
+// src/services/san/duyetPhongService.js
+import axiosClient from '../../config/axiosClient';
+import { unwrap, unwrapPage } from '../../config/http';
 
-const duyetPhongService = {
-  getAll: () => axiosClient.get('/duyet-phong'),
-  updateStatus: (id, data) => axiosClient.put(`/duyet-phong/${id}/status`, data),
+/** Duyệt phòng do khách sạn gửi lên (chỉ admin). */
+export const duyetPhongService = {
+  getPage: (query) => axiosClient.get('/duyet-phong', { params: query }).then(unwrapPage),
+  updateStatus: (id, data) => axiosClient.put(`/duyet-phong/${id}/status`, data).then(unwrap),
 };
-
-export default duyetPhongService;

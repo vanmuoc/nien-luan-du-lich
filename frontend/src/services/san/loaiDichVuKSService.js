@@ -11,5 +11,3 @@ export const loaiDichVuKSService = {
   update: (id, data) => axiosClient.put(`/loai-dich-vu-ks/${id}`, data).then(unwrap),
   remove: (id) => axiosClient.delete(`/loai-dich-vu-ks/${id}`),
 };
-
-export default loaiDichVuKSService;

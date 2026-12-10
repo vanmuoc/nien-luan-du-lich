@@ -1,14 +1,16 @@
+// src/controllers/khachsan/khachSanController.js
 const KhachSanService = require('../../services/khachsan/khachSanService');
+const { paginated } = require('../../shared/http/respond');
 
 const KhachSanController = {
-  getAllForAdmin: async (req, res) => {
+  getAllForAdmin: async (req, res, next) => {
     try {
-      const data = await KhachSanService.getAllForAdmin();
-      res.json(data);
+      const { items, meta } = await KhachSanService.getPage(req.validatedQuery);
+      return paginated(res, items, meta);
     } catch (error) {
-      res.status(500).json({ message: error.message });
+      return next(error);
     }
-  }
+  },
 };
 
 module.exports = KhachSanController;

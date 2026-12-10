@@ -1,13 +1,21 @@
+// src/routes/san/phiChiecKhauRoutes.js
 const express = require('express');
-const router = express.Router();
-const phiChiecKhauController = require('../../controllers/san/phiChiecKhauController');
+const Controller = require('../../controllers/san/phiChiecKhauController');
 const { verifyToken, requireRole } = require('../../middlewares/auth');
-// Dòng 5: Phải gọi đúng tên hàm là getTableData
-router.get('/', verifyToken, requireRole('admin'), phiChiecKhauController.getTableData); 
+const { validate, validateParam } = require('../../middlewares/validate');
+const { validateCategoryId, validateFeeBody } = require('../../validators/san/phiChiecKhauValidator');
 
-router.post('/', verifyToken, requireRole('admin'), phiChiecKhauController.updateFee);
-router.post('/category', verifyToken, requireRole('admin'), phiChiecKhauController.createCategory);
-router.put('/category/:id', verifyToken, requireRole('admin'), phiChiecKhauController.updateCategory);
-router.delete('/category/:id', verifyToken, requireRole('admin'), phiChiecKhauController.deleteCategory);
+const router = express.Router();
+const adminOnly = [verifyToken, requireRole('admin')];
+
+// Cấu hình phí chiết khấu: chỉ admin của sàn (BE-AUTH-01/10)
+router.get('/', ...adminOnly, Controller.getTableData);
+router.put(
+  '/:id/fee',
+  ...adminOnly,
+  validateParam('id', validateCategoryId),
+  validate(validateFeeBody),
+  Controller.updateFee
+);
 
 module.exports = router;

@@ -10,6 +10,7 @@ const ImageUpload = ({
 }) => {
   const [dragActive, setDragActive] = useState(false);
   const [preview, setPreview] = useState(null);
+  const [error, setError] = useState("");
   const inputRef = useRef(null);
 
   useEffect(() => {
@@ -34,14 +35,15 @@ const ImageUpload = ({
   const processFile = (file) => {
     if (file) {
       if (!file.type.startsWith("image/")) {
-        alert("Vui lòng chọn file ảnh!");
+        setError("Vui lòng chọn file ảnh!");
         return;
       }
       if (file.size > 2 * 1024 * 1024) {
-        alert("Kích thước ảnh quá lớn. Vui lòng chọn ảnh dưới 2MB!");
+        setError("Kích thước ảnh quá lớn. Vui lòng chọn ảnh dưới 2MB!");
         return;
       }
 
+      setError("");
       // Gửi file ra component cha
       onFileSelect(file);
     }
@@ -122,6 +124,12 @@ const ImageUpload = ({
           </p>
         </div>
       </div>
+
+      {error && (
+        <p className="text-label-sm font-label-sm text-error" role="alert">
+          {error}
+        </p>
+      )}
     </div>
   );
 };

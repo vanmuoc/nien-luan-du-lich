@@ -1,6 +1,6 @@
 import { useState, useEffect, useContext } from "react";
 import { AuthContext } from "../../contexts/AuthContext";
-import profileService from "../../services/khachsan/profileService";
+import { profileService } from "../../services/khachsan/profileService";
 import { useTinhOptions } from "../../hooks/useTinhOptions";
 import { useXaOptions } from "../../hooks/useXaOptions";
 import { toApiError } from "../../config/http";
@@ -46,8 +46,7 @@ const HotelAddress = () => {
 
       setLoading(true);
       try {
-        const response = await profileService.getAddress(id);
-        const address = response?.data;
+        const address = await profileService.getAddress(id);
         if (address) {
           setFormData({
             DC_Ma: address.dc_ma || "",

@@ -1,126 +1,145 @@
+// src/services/khachsan/tangService.js
+const db = require('../../config/db');
 const TangModel = require('../../models/khachsan/tangModel');
-const pool = require('../../config/db');
+const KhuModel = require('../../models/khachsan/khuModel');
+const { AppError } = require('../../shared/errors/AppError');
+const { isForeignKeyError } = require('../../shared/errors/codes');
+const { nextCodeWithLock } = require('../../shared/utils/codeGenerator');
+const { buildMeta } = require('../../shared/utils/paging');
+
+const TABLE = 'tang';
+const COLUMN = 'tang_stt';
+const PREFIX = 'TANG';
+const PAD = 6;
+
+/** Kiểm tra khu thuộc khách sạn đang đăng nhập. */
+async function requireOwnedKhu(ksMa, khuMa) {
+  const khu = await KhuModel.findOwned(khuMa, ksMa);
+  if (!khu) throw AppError.notFound('Không tìm thấy khu');
+  return khu;
+}
 
 const TangService = {
-  getAll: async (khuMa) => {
-    if (!khuMa) throw new Error('Thiếu mã Khu.');
-    return await TangModel.getByKhuMa(khuMa);
+  getAll: async (ksMa, khuMa) => {
+    await requireOwnedKhu(ksMa, khuMa);
+    return TangModel.getByKhuMa(khuMa);
   },
 
-  create: async (data) => {
-    if (!data.khu_ma) throw new Error('Thiếu mã Khu.');
-    if (!data.tang_ten || String(data.tang_ten).trim() === '') throw new Error('Vui lòng nhập tên Tầng.');
+  /** Danh sách phân trang phía server theo khu (PERF-07). */
+  getPage: async (ksMa, query) => {
+    await requireOwnedKhu(ksMa, query.khuMa);
+    const { items, total } = await TangModel.getPage(query);
+    return { items, meta: buildMeta(query, total) };
+  },
 
-    const tangTenStr = String(data.tang_ten).trim();
-    
-    // Lấy thứ tự lớn nhất + 1 để đưa vào cuối
-    const maxThuTu = await TangModel.getMaxThuTu(data.khu_ma);
-    const newThuTu = maxThuTu + 1;
+  /** Chi tiết một tầng kèm tên khu (dùng cho breadcrumb trang phòng). */
+  getById: async (ksMa, id) => {
+    const current = await TangModel.findOwned(id, ksMa);
+    if (!current) throw AppError.notFound('Không tìm thấy tầng');
+    const khu = await KhuModel.findOwned(current.khu_ma, ksMa);
+    return { ...current, khu_ten: khu?.khu_ten ?? '' };
+  },
 
-    let newMa = 'TANG000001';
-    const latest = await TangModel.getLatestMa();
-    if (latest) {
-      const nextNum = parseInt(latest.substring(4), 10) + 1;
-      newMa = 'TANG' + nextNum.toString().padStart(6, '0');
+  create: async (ksMa, payload) => {
+    await requireOwnedKhu(ksMa, payload.khu_ma);
+
+    if (await TangModel.existsName(payload.khu_ma, payload.tang_ten)) {
+      throw AppError.duplicate(`Tên tầng "${payload.tang_ten}" đã tồn tại trong khu`);
     }
 
+    const client = await db.connect();
     try {
-      return await TangModel.create({ 
-        tang_stt: newMa, 
-        tang_ten: tangTenStr, 
-        khu_ma: data.khu_ma,
-        thu_tu: newThuTu
-      });
+      await client.query('BEGIN');
+      const tangStt = await nextCodeWithLock(client, PREFIX, TABLE, COLUMN, PAD);
+      const thuTu = (await TangModel.getMaxThuTu(payload.khu_ma)) + 1;
+      const row = await TangModel.insert(
+        { tang_stt: tangStt, tang_ten: payload.tang_ten, khu_ma: payload.khu_ma, thu_tu: thuTu },
+        client
+      );
+      await client.query('COMMIT');
+      return row;
     } catch (error) {
-      if (error.code === '23505') throw new Error(`Tên tầng "${tangTenStr}" đã tồn tại trong Khu này.`);
+      await client.query('ROLLBACK');
       throw error;
+    } finally {
+      client.release();
     }
   },
 
-  createBulk: async (data) => {
-    const { khu_ma, tu_tang, den_tang, tien_to = "", hau_to = "" } = data;
-    if (!khu_ma) throw new Error('Thiếu mã Khu.');
+  /** Tạo nhanh dải tầng "Từ X đến Y" (tối đa max - min + 1 <= 200 tầng). */
+  createBulk: async (ksMa, payload) => {
+    await requireOwnedKhu(ksMa, payload.khu_ma);
 
-    const from = parseInt(tu_tang, 10);
-    const to = parseInt(den_tang, 10);
-    if (isNaN(from) || isNaN(to) || from < 0 || to < 0 || from > to) {
-      throw new Error('Khoảng tầng không hợp lệ (Từ tầng phải nhỏ hơn hoặc bằng Đến tầng).');
-    }
+    const from = payload.tu_tang;
+    const to = payload.den_tang;
+    const prefix = payload.tien_to || '';
+    const suffix = payload.hau_to || '';
 
-    // Hàm tạo tên tầng
-    const formatTangName = (index) => {
-      const prefix = (tien_to || "").trim();
-      const suffix = (hau_to || "").trim();
-      if (!prefix && !suffix) return String(index);
-      return `${prefix}${index}${suffix}`;
-    };
-
-    const existingTangs = await TangModel.getByKhuMa(khu_ma);
-    const existingNames = existingTangs.map((t) => t.tang_ten);
-
-    const maxThuTu = await TangModel.getMaxThuTu(khu_ma);
-    let currentThuTu = maxThuTu;
-
-    let latest = await TangModel.getLatestMa();
-    let currentNum = latest ? parseInt(latest.substring(4), 10) : 0;
-
-    const placeholders = [];
-    const params = [];
-    let idx = 1;
-    
-    for (let i = from; i <= to; i++) {
-      const newName = formatTangName(i);
-      
-      if (existingNames.includes(newName)) {
-         throw new Error(`Tầng "${newName}" đã tồn tại trong khu. Vui lòng chọn khoảng khác.`);
+    const items = [];
+    for (let index = from; index <= to; index += 1) {
+      const ten = prefix || suffix ? `${prefix}${index}${suffix}` : String(index);
+      if (await TangModel.existsName(payload.khu_ma, ten)) {
+        throw AppError.duplicate(`Tầng "${ten}" đã tồn tại trong khu, vui lòng chọn khoảng khác`);
       }
-
-      currentNum++;
-      currentThuTu++;
-      const newMa = 'TANG' + currentNum.toString().padStart(6, '0');
-      
-      // Thêm 4 tham số: tang_stt, tang_ten, khu_ma, thu_tu
-      placeholders.push(`($${idx}, $${idx + 1}, $${idx + 2}, $${idx + 3})`);
-      params.push(newMa, newName, khu_ma, currentThuTu);
-      idx += 4;
+      items.push({ ten });
     }
 
-    if (placeholders.length === 0) {
-      throw new Error('Không có tầng nào được tạo.');
-    }
+    const client = await db.connect();
+    try {
+      await client.query('BEGIN');
+      const baseThuTu = await TangModel.getMaxThuTu(payload.khu_ma);
 
-    const query = `
-      INSERT INTO tang (tang_stt, tang_ten, khu_ma, thu_tu)
-      VALUES ${placeholders.join(', ')}
-      RETURNING *;
-    `;
-    const result = await pool.query(query, params);
-    return result.rows;
+      // Sinh mã một lần rồi tăng dần: trong cùng transaction bản ghi chưa ghi nên
+      // gọi lại nextCode sẽ trả cùng một mã (BE-GEN-04).
+      const firstCode = await nextCodeWithLock(client, PREFIX, TABLE, COLUMN, PAD);
+      const firstNumber = Number(firstCode.slice(PREFIX.length));
+
+      const rows = items.map((item, index) => ({
+        tang_stt: `${PREFIX}${String(firstNumber + index).padStart(PAD, '0')}`,
+        tang_ten: item.ten,
+        khu_ma: payload.khu_ma,
+        thu_tu: baseThuTu + index + 1,
+      }));
+
+      const data = await TangModel.insertMany(rows, client);
+      await client.query('COMMIT');
+      return data;
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
   },
 
-  update: async (id, data) => {
-    if (!data.tang_ten || String(data.tang_ten).trim() === '') throw new Error('Vui lòng nhập tên Tầng.');
-    
-    const existing = await TangModel.getById(id);
-    if (!existing) throw new Error('Không tìm thấy Tầng.');
+  update: async (ksMa, id, payload) => {
+    const current = await TangModel.findOwned(id, ksMa);
+    if (!current) throw AppError.notFound('Không tìm thấy tầng');
+
+    if (await TangModel.existsName(current.khu_ma, payload.tang_ten, id)) {
+      throw AppError.duplicate(`Tên tầng "${payload.tang_ten}" đã tồn tại trong khu`);
+    }
+    return TangModel.update(id, payload);
+  },
+
+  updateOrder: async (ksMa, id, thuTu) => {
+    const current = await TangModel.findOwned(id, ksMa);
+    if (!current) throw AppError.notFound('Không tìm thấy tầng');
+    return TangModel.updateOrder(id, thuTu);
+  },
+
+  delete: async (ksMa, id) => {
+    const current = await TangModel.findOwned(id, ksMa);
+    if (!current) throw AppError.notFound('Không tìm thấy tầng');
 
     try {
-      return await TangModel.update(id, { tang_ten: String(data.tang_ten).trim() });
+      await TangModel.remove(id);
     } catch (error) {
-      if (error.code === '23505') throw new Error(`Tên tầng "${data.tang_ten}" đã tồn tại trong Khu này.`);
+      if (isForeignKeyError(error)) {
+        throw new AppError('FK_CONSTRAINT', 409, 'Không thể xóa tầng vì còn sảnh hoặc dữ liệu liên quan');
+      }
       throw error;
     }
-  },
-
-  // ✅ Cập nhật thứ tự
-  updateOrder: async (id, thu_tu) => {
-    return await TangModel.updateOrder(id, thu_tu);
-  },
-
-  delete: async (id) => {
-    const existing = await TangModel.getById(id);
-    if (!existing) throw new Error('Không tìm thấy Tầng.');
-    return await TangModel.delete(id);
   },
 };
 

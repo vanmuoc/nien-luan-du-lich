@@ -13,7 +13,7 @@ const HotelOverview = () => {
   const LIGHT_PINK_BG = "bg-[#fff5f5]";
 
   return (
-    <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-3 gap-8 pb-10">
+    <div className="max-w-content mx-auto grid grid-cols-1 lg:grid-cols-3 gap-8 pb-10">
       {/* ================= CỘT TRÁI (2/3 MÀN HÌNH) ================= */}
       <div className="lg:col-span-2 space-y-8">
         {/* Tên Khách sạn & Đánh giá */}

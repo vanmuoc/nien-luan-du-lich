@@ -1,14 +1,17 @@
 // src/middlewares/upload.js
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const multer = require('multer');
 
-const IMAGE_EXT = /jpeg|jpg|png|gif|webp/;
-const MAX_FILE_SIZE = 2 * 1024 * 1024; // 2MB
+// BE-UP-02: tối đa 5MB/ảnh, chỉ nhận jpeg/png/webp
+const MAX_FILE_SIZE = 5 * 1024 * 1024;
+const ALLOWED_MIME = ['image/jpeg', 'image/png', 'image/webp'];
+const ALLOWED_EXT = /^\.(jpe?g|png|webp)$/i;
 
 /**
  * Tạo middleware upload ảnh cho một thư mục con của `public/uploads`
- * (BE-MW-06). Tên file sinh ngẫu nhiên để không ghi đè.
+ * (BE-MW-06). Tên file sinh ngẫu nhiên để không dựa vào `originalname` (BE-UP-03/06).
  *
  * @param {string} folder thư mục con, ví dụ 'logos'
  * @param {string} prefix tiền tố tên file, ví dụ 'logo'
@@ -20,8 +23,8 @@ function createImageUpload(folder, prefix) {
   const storage = multer.diskStorage({
     destination: (req, file, cb) => cb(null, uploadDir),
     filename: (req, file, cb) => {
-      const suffix = `${Date.now()}-${Math.round(Math.random() * 1e9)}`;
-      cb(null, `${prefix}-${suffix}${path.extname(file.originalname).toLowerCase()}`);
+      const ext = path.extname(file.originalname).toLowerCase() || '.jpg';
+      cb(null, `${prefix}-${crypto.randomUUID()}${ext}`);
     },
   });
 
@@ -29,10 +32,12 @@ function createImageUpload(folder, prefix) {
     storage,
     limits: { fileSize: MAX_FILE_SIZE },
     fileFilter: (req, file, cb) => {
-      const validMime = IMAGE_EXT.test(file.mimetype);
-      const validExt = IMAGE_EXT.test(path.extname(file.originalname).toLowerCase());
+      const validMime = ALLOWED_MIME.includes(file.mimetype);
+      const validExt = ALLOWED_EXT.test(path.extname(file.originalname));
       if (validMime && validExt) return cb(null, true);
-      return cb(new multer.MulterError('LIMIT_UNEXPECTED_FILE', 'Chỉ cho phép file ảnh (jpeg, jpg, png, gif, webp)'));
+      return cb(
+        new multer.MulterError('LIMIT_UNEXPECTED_FILE', 'Chỉ cho phép ảnh jpeg, png hoặc webp')
+      );
     },
   });
 }

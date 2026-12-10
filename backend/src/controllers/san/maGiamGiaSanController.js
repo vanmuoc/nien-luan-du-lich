@@ -1,76 +1,51 @@
-// backend/src/controllers/maGiamGiaSanController.js
+// src/controllers/san/maGiamGiaSanController.js
 const MaGiamGiaSanService = require('../../services/san/maGiamGiaSanService');
+const { ok, created, paginated, noContent } = require('../../shared/http/respond');
 
 const MaGiamGiaSanController = {
-  getAll: async (req, res) => {
+  getAll: async (req, res, next) => {
     try {
-      const data = await MaGiamGiaSanService.getAll();
-      res.status(200).json(data);
+      const { items, meta } = await MaGiamGiaSanService.getPage(req.validatedQuery);
+      return paginated(res, items, meta);
     } catch (error) {
-      // IN LỖI RA TERMINAL ĐỂ DEBUG
-      console.error("LỖI GET ALL MÃ GIẢM GIÁ:", error);
-      // TRẢ VỀ CHI TIẾT LỖI CHO FRONTEND
-      res.status(500).json({ 
-        message: "Lỗi server khi lấy danh sách", 
-        chi_tiet_loi: error.message 
-      });
+      return next(error);
     }
   },
 
-  getById: async (req, res) => {
+  getById: async (req, res, next) => {
     try {
-      const data = await MaGiamGiaSanService.getById(req.params.id);
-      if (!data) return res.status(404).json({ message: "Không tìm thấy" });
-      res.status(200).json(data);
+      return ok(res, await MaGiamGiaSanService.getById(req.params.id));
     } catch (error) {
-      console.error("LỖI GET BY ID:", error);
-      res.status(500).json({ message: "Lỗi server", chi_tiet_loi: error.message });
+      return next(error);
     }
   },
 
-  create: async (req, res) => {
+  create: async (req, res, next) => {
     try {
-      const data = { ...req.body };
-
-      // NẾU CÓ FILE ĐƯỢC UPLOAD LÊN
-      if (req.file) {
-        data.MGG_San_HinhAnh = `/uploads/vouchers/${req.file.filename}`;
-      }
-
-      const newData = await MaGiamGiaSanService.create(data);
-      res.status(201).json(newData);
+      const data = await MaGiamGiaSanService.create(req.body, req.auth.id);
+      return created(res, data, 'Tạo mã giảm giá thành công');
     } catch (error) {
-      console.error("LỖI CREATE MÃ GIẢM GIÁ:", error);
-      res.status(400).json({ message: error.message });
+      return next(error);
     }
   },
 
-  update: async (req, res) => {
+  update: async (req, res, next) => {
     try {
-      const data = { ...req.body };
-
-      // NẾU CÓ FILE MỚI UPLOAD LÊN
-      if (req.file) {
-        data.MGG_San_HinhAnh = `/uploads/vouchers/${req.file.filename}`;
-      }
-
-      const updatedData = await MaGiamGiaSanService.update(req.params.id, data);
-      res.status(200).json(updatedData);
+      const data = await MaGiamGiaSanService.update(req.params.id, req.body);
+      return ok(res, data, 'Cập nhật mã giảm giá thành công');
     } catch (error) {
-      console.error("LỖI UPDATE MÃ GIẢM GIÁ:", error);
-      res.status(400).json({ message: error.message });
+      return next(error);
     }
   },
 
-  delete: async (req, res) => {
+  delete: async (req, res, next) => {
     try {
       await MaGiamGiaSanService.delete(req.params.id);
-      res.status(200).json({ message: "Xóa thành công" });
+      return noContent(res);
     } catch (error) {
-      console.error("LỖI DELETE MÃ GIẢM GIÁ:", error);
-      res.status(400).json({ message: error.message });
+      return next(error);
     }
-  }
+  },
 };
 
 module.exports = MaGiamGiaSanController;

@@ -1,34 +1,64 @@
+// src/services/san/khungGioService.js
+const db = require('../../config/db');
 const KhungGioModel = require('../../models/san/khungGioModel');
+const { AppError } = require('../../shared/errors/AppError');
+const { isForeignKeyError } = require('../../shared/errors/codes');
+const { nextCodeWithLock } = require('../../shared/utils/codeGenerator');
+const { buildMeta } = require('../../shared/utils/paging');
+
+const TABLE = 'phong_khung_gio';
+const COLUMN = 'kg_ma';
+const PREFIX = 'KG';
+const PAD = 8;
 
 const KhungGioService = {
-  getAll: async (ksMa) => {
-    if (!ksMa) throw new Error('Thiếu mã khách sạn.');
-    return await KhungGioModel.getAllByKs(ksMa);
-  },
-  create: async (data) => {
-    if (!data.kg_ten || !data.kg_checkin || !data.kg_checkout) {
-      throw new Error('Vui lòng nhập đầy đủ thông tin khung giờ.');
-    }
-    
-    // Sinh mã KG + 8 số
-    let newMa = 'KG00000001';
-    const latest = await KhungGioModel.getLatestMa();
-    if (latest) {
-      const nextNum = parseInt(latest.substring(2), 10) + 1;
-      newMa = 'KG' + nextNum.toString().padStart(8, '0');
-    }
+  getAll: async (ksMa) => KhungGioModel.getByKs(ksMa),
 
-    return await KhungGioModel.create({
-      ...data,
-      kg_ma: newMa
-    });
+  /** Danh sách phân trang phía server (PERF-07). */
+  getPage: async (ksMa, query) => {
+    const { items, total } = await KhungGioModel.getPage({ ...query, ksMa });
+    return { items, meta: buildMeta(query, total) };
   },
-  update: async (id, data) => {
-    return await KhungGioModel.update(id, data);
+
+  create: async (ksMa, payload) => {
+    const client = await db.connect();
+    try {
+      await client.query('BEGIN');
+      const kgMa = await nextCodeWithLock(client, PREFIX, TABLE, COLUMN, PAD);
+      const row = await KhungGioModel.insert({ ...payload, kg_ma: kgMa, ks_ma: ksMa }, client);
+      await client.query('COMMIT');
+      return row;
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
   },
-  delete: async (id) => {
-    return await KhungGioModel.delete(id);
-  }
+
+  update: async (ksMa, id, payload) => {
+    const current = await KhungGioModel.findOwned(id, ksMa);
+    if (!current) throw AppError.notFound('Không tìm thấy khung giờ');
+    return KhungGioModel.update(id, payload);
+  },
+
+  delete: async (ksMa, id) => {
+    const current = await KhungGioModel.findOwned(id, ksMa);
+    if (!current) throw AppError.notFound('Không tìm thấy khung giờ');
+
+    try {
+      await KhungGioModel.remove(id);
+    } catch (error) {
+      if (isForeignKeyError(error)) {
+        throw new AppError(
+          'FK_CONSTRAINT',
+          409,
+          'Không thể xóa khung giờ vì đang được dùng trong bảng giá'
+        );
+      }
+      throw error;
+    }
+  },
 };
 
 module.exports = KhungGioService;

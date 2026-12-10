@@ -11,5 +11,3 @@ export const tienNghiService = {
   update: (id, data) => axiosClient.put(`/tien-nghi/${id}`, data).then(unwrap),
   remove: (id) => axiosClient.delete(`/tien-nghi/${id}`),
 };
-
-export default tienNghiService;

@@ -1,11 +1,13 @@
-import axiosClient from "../../config/axiosClient";
+// src/services/san/phiChiecKhauService.js
+import axiosClient from '../../config/axiosClient';
+import { unwrap } from '../../config/http';
 
-const phiChiecKhauService = {
-  getTableData: (stmdtl_ma) => axiosClient.get(`/phi-chiec-khau?stmdtl_ma=${stmdtl_ma}`),
-  updateFee: (data) => axiosClient.post(`/phi-chiec-khau`, data),
-  
-  createCategory: (data) => axiosClient.post(`/phi-chiec-khau/category`, data),
-  updateCategory: (id, data) => axiosClient.put(`/phi-chiec-khau/category/${id}`, data),
-  deleteCategory: (id) => axiosClient.delete(`/phi-chiec-khau/category/${id}`),
+/**
+ * Phí chiết khấu theo ngành hàng của sàn đang đăng nhập.
+ * `stmdtl_ma` do backend lấy từ token, client không gửi.
+ */
+export const phiChiecKhauService = {
+  getTable: () => axiosClient.get('/phi-chiec-khau').then(unwrap),
+  setFee: (ndvMa, phantram) =>
+    axiosClient.put(`/phi-chiec-khau/${ndvMa}/fee`, { pcks_phantram: phantram }).then(unwrap),
 };
-export default phiChiecKhauService;

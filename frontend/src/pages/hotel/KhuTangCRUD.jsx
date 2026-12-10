@@ -1,20 +1,38 @@
 import { useState, useEffect, useContext } from "react";
 import { useNavigate } from "react-router-dom";
 import { AuthContext } from "../../contexts/AuthContext";
-import khuService from "../../services/khachsan/khuService";
-import tangService from "../../services/khachsan/tangService";
+import { khuService } from "../../services/khachsan/khuService";
+import { tangService } from "../../services/khachsan/tangService";
 import CrudDrawer from "../../components/common/Crud/CrudDrawer";
 import ToastNotification from "../../components/common/Crud/ToastNotification";
+import Pagination from "../../components/common/Pagination";
 import ThemTangModal from "../../components/hotel/ThemTangModal";
+import { useConfirm } from "../../contexts/ConfirmContext";
+import { usePagedList } from "../../hooks/usePagedList";
 
 const KhuTangCRUD = () => {
+  const confirm = useConfirm();
   const { user } = useContext(AuthContext);
   const navigate = useNavigate();
   const ksMa = user?.KS_Ma || user?.ks_ma || null;
 
-  const [khuList, setKhuList] = useState([]);
-  const [loadingKhu, setLoadingKhu] = useState(true);
   const [selectedKhu, setSelectedKhu] = useState(null);
+
+  // Hai danh sách phân trang độc lập trên cùng trang → khác paramKey (FE-PAG-10)
+  const khuList = usePagedList(khuService.getPage, {
+    paramKey: "khuPage",
+    pageSizeKey: "khuPageSize",
+    enabled: !!ksMa,
+    removeItem: khuService.remove,
+  });
+
+  const tangList = usePagedList(tangService.getPage, {
+    paramKey: "tangPage",
+    pageSizeKey: "tangPageSize",
+    enabled: !!selectedKhu,
+    params: { khuMa: selectedKhu?.khu_ma || "" },
+    removeItem: tangService.remove,
+  });
 
   // State Drawer Khu
   const [isKhuDrawerOpen, setIsKhuDrawerOpen] = useState(false);
@@ -23,8 +41,6 @@ const KhuTangCRUD = () => {
   const [khuError, setKhuError] = useState("");
 
   // State Tầng
-  const [tangData, setTangData] = useState({});
-  const [loadingTang, setLoadingTang] = useState(false);
   const [isTangModalOpen, setIsTangModalOpen] = useState(false);
 
   // State Edit Tầng
@@ -42,47 +58,20 @@ const KhuTangCRUD = () => {
     setTimeout(() => setToast((prev) => ({ ...prev, show: false })), 3000);
   };
 
-  const fetchKhu = async (selectFirst = false) => {
-    if (!ksMa) return;
-    try {
-      setLoadingKhu(true);
-      const res = await khuService.getAllByKs(ksMa);
-      const list = res.data || [];
-      setKhuList(list);
-      if (selectFirst && list.length > 0) {
-        setSelectedKhu(list[0]);
-      }
-    } catch (error) {
-      showToast("Lỗi tải danh sách Khu", "error");
-    } finally {
-      setLoadingKhu(false);
-    }
-  };
-
+  // Chọn khu đầu tiên khi trang vừa tải xong
   useEffect(() => {
-    fetchKhu(true);
-  }, [ksMa]);
-
-  // Tự động tải tầng khi chọn Khu
-  useEffect(() => {
-    if (selectedKhu && !tangData[selectedKhu.khu_ma]) {
-      fetchTang(selectedKhu.khu_ma);
+    if (!selectedKhu && khuList.items.length > 0) {
+      setSelectedKhu(khuList.items[0]);
     }
-  }, [selectedKhu]);
-
-  const fetchTang = async (khuMa) => {
-    setLoadingTang(true);
-    try {
-      const res = await tangService.getAllByKhu(khuMa);
-      setTangData((prev) => ({ ...prev, [khuMa]: res.data || [] }));
-    } catch (error) {
-      showToast("Lỗi tải danh sách Tầng", "error");
-    } finally {
-      setLoadingTang(false);
-    }
-  };
+  }, [khuList.items, selectedKhu]);
 
   /* ================= KHU ACTIONS ================= */
+  // Đổi khu ⇒ danh sách tầng quay về trang 1 (FE-PAG-05)
+  const selectKhu = (khu) => {
+    setSelectedKhu(khu);
+    if (tangList.page !== 1) tangList.setPage(1);
+  };
+
   const handleOpenAddKhu = () => {
     setEditingKhu(null);
     setKhuForm({ khu_ten: "", khu_mota: "" });
@@ -108,30 +97,29 @@ const KhuTangCRUD = () => {
           setSelectedKhu({ ...selectedKhu, ...khuForm });
         }
       } else {
-        await khuService.create({ ...khuForm, ks_ma: ksMa });
+        await khuService.create(khuForm);
         showToast("Thêm Khu thành công!");
       }
       setIsKhuDrawerOpen(false);
-      fetchKhu(!editingKhu);
+      khuList.reload();
     } catch (error) {
       setKhuError(error.response?.data?.message || "Lỗi khi lưu Khu");
     }
   };
 
   const handleDeleteKhu = async (id, name) => {
-    if (
-      window.confirm(
-        `CẢNH BÁO: Xóa Khu "${name}" sẽ XÓA TOÀN BỘ TẦNG và PHÒNG bên trong. Bạn chắc chắn chứ?`,
-      )
-    ) {
-      try {
-        await khuService.delete(id);
-        showToast("Đã xóa Khu!");
-        if (selectedKhu?.khu_ma === id) setSelectedKhu(null);
-        fetchKhu(true);
-      } catch (error) {
-        showToast("Lỗi khi xóa Khu", "error");
-      }
+    const ok = await confirm(
+      `CẢNH BÁO: Xóa Khu "${name}" sẽ XÓA TOÀN BỘ TẦNG và PHÒNG bên trong. Bạn chắc chắn chứ?`,
+      { title: "Xác nhận xoá", confirmText: "Xoá", danger: true },
+    );
+    if (!ok) return;
+
+    try {
+      if (selectedKhu?.khu_ma === id) setSelectedKhu(null);
+      await khuList.remove(id);
+      showToast("Đã xóa Khu!");
+    } catch (error) {
+      showToast("Lỗi khi xóa Khu", "error");
     }
   };
 
@@ -159,8 +147,8 @@ const KhuTangCRUD = () => {
       }
       showToast("Thêm Tầng thành công!");
       setIsTangModalOpen(false);
-      fetchTang(khuMa);
-      fetchKhu();
+      tangList.reload();
+      khuList.reload();
     } catch (error) {
       showToast(error.response?.data?.message || "Lỗi khi thêm tầng", "error");
     }
@@ -179,57 +167,58 @@ const KhuTangCRUD = () => {
       await tangService.update(editingTang.tang_stt, editTangForm);
       showToast("Cập nhật Tầng thành công!");
       setEditingTang(null);
-      fetchTang(selectedKhu.khu_ma);
+      tangList.reload();
     } catch (error) {
       showToast(error.response?.data?.message || "Lỗi khi sửa Tầng", "error");
     }
   };
 
   const handleDeleteTang = async (tang) => {
-    if (
-      window.confirm(
-        `Xóa Tầng ${tang.tang_ten}? (Sẽ xóa toàn bộ phòng bên trong)`,
-      )
-    ) {
-      try {
-        await tangService.delete(tang.tang_stt);
-        showToast("Đã xóa Tầng!");
-        fetchTang(selectedKhu.khu_ma);
-        fetchKhu();
-      } catch (error) {
-        showToast("Lỗi khi xóa Tầng", "error");
-      }
+    const ok = await confirm(
+      `Xóa Tầng ${tang.tang_ten}? (Sẽ xóa toàn bộ phòng bên trong)`,
+      { title: "Xác nhận xoá", confirmText: "Xoá", danger: true },
+    );
+    if (!ok) return;
+
+    try {
+      await tangList.remove(tang.tang_stt);
+      showToast("Đã xóa Tầng!");
+      khuList.reload();
+    } catch (error) {
+      showToast("Lỗi khi xóa Tầng", "error");
     }
   };
 
-  // ✅ HÀM XỬ LÝ SẮP XẾP THỨ TỰ TẦNG
+  // ✅ Đổi thứ tự tầng bằng cách hoán đổi `thu_tu` của 2 tầng liền kề trong trang
   const handleMoveOrder = async (currentIndex, direction) => {
-    const list = [...currentTangs];
-    const targetIndex =
-      direction === "up" ? currentIndex - 1 : currentIndex + 1;
+    const rows = tangList.items;
+    const targetIndex = direction === "up" ? currentIndex - 1 : currentIndex + 1;
+    if (targetIndex < 0 || targetIndex >= rows.length) return;
 
-    if (targetIndex < 0 || targetIndex >= list.length) return;
-
-    const currentTang = list[currentIndex];
-    const targetTang = list[targetIndex];
-
-    // Hoán đổi vị trí trong mảng (để UI cập nhật ngay lập tức)
-    list[currentIndex] = targetTang;
-    list[targetIndex] = currentTang;
-    setTangData((prev) => ({ ...prev, [selectedKhu.khu_ma]: list }));
+    const currentTang = rows[currentIndex];
+    const targetTang = rows[targetIndex];
+    const offset = (tangList.page - 1) * tangList.pageSize;
+    let currentOrder = targetTang.thu_tu;
+    let targetOrder = currentTang.thu_tu;
+    // Dữ liệu cũ có thể trùng/thiếu `thu_tu` ⇒ dùng vị trí trong trang
+    if (
+      currentOrder == null ||
+      targetOrder == null ||
+      Number(currentOrder) === Number(targetOrder)
+    ) {
+      currentOrder = offset + targetIndex + 1;
+      targetOrder = offset + currentIndex + 1;
+    }
 
     try {
-      // Cập nhật thu_tu cho cả 2 tầng
-      // Dùng targetIndex và currentIndex làm thu_tu mới
       await Promise.all([
-        tangService.updateOrder(currentTang.tang_stt, targetIndex),
-        tangService.updateOrder(targetTang.tang_stt, currentIndex),
+        tangService.updateOrder(currentTang.tang_stt, currentOrder),
+        tangService.updateOrder(targetTang.tang_stt, targetOrder),
       ]);
-      // Cập nhật lại ngầm để đồng bộ với DB
-      fetchTang(selectedKhu.khu_ma);
+      tangList.reload();
     } catch (error) {
       showToast("Lỗi khi cập nhật thứ tự", "error");
-      fetchTang(selectedKhu.khu_ma); // Load lại data cũ nếu lỗi
+      tangList.reload();
     }
   };
 
@@ -240,45 +229,50 @@ const KhuTangCRUD = () => {
   };
 
   /* ================= RENDER ================= */
-  const currentTangs = selectedKhu ? tangData[selectedKhu.khu_ma] || [] : [];
+  const currentTangs = selectedKhu ? tangList.items : [];
 
   return (
-    <div className="h-[calc(100vh-80px)] flex flex-col md:flex-row gap-6 p-6 overflow-hidden bg-slate-50">
+    <div className="flex min-h-[calc(100dvh-80px)] flex-col gap-4 bg-slate-50 p-4 md:flex-row md:gap-6 md:p-6 lg:h-[calc(100dvh-80px)] lg:overflow-hidden">
       {/* ===== CỘT TRÁI: DANH SÁCH KHU ===== */}
-      <div className="w-full md:w-[320px] shrink-0 flex flex-col bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-        <div className="p-5 border-b border-slate-100 flex items-center justify-between bg-white z-10">
+      <div className="flex w-full shrink-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm md:w-[320px]">
+        <div className="z-10 flex items-center justify-between border-b border-slate-100 bg-white p-5">
           <div>
             <h2 className="text-lg font-bold text-slate-800">Danh sách Khu</h2>
             <p className="text-xs text-slate-500 mt-1">
-              {khuList.length} khu vực
+              {khuList.total} khu vực
             </p>
           </div>
           <button
             onClick={handleOpenAddKhu}
-            className="flex h-9 w-9 items-center justify-center rounded-full bg-blue-500 text-white hover:bg-blue-600 transition shadow-sm"
+            className="flex h-11 w-11 items-center justify-center rounded-full bg-blue-500 text-white shadow-sm transition hover:bg-blue-600"
             title="Thêm Khu mới"
           >
             <span className="material-symbols-outlined text-[20px]">add</span>
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-3 space-y-1">
-          {loadingKhu ? (
+        <div className="flex-1 space-y-1 overflow-y-auto p-3">
+          {khuList.error && (
+            <p className="px-2 py-3 text-sm text-red-600" role="alert">
+              {khuList.error}
+            </p>
+          )}
+          {khuList.loading && khuList.items.length === 0 ? (
             <div className="text-center py-10 text-slate-400 text-sm">
               Đang tải...
             </div>
-          ) : khuList.length === 0 ? (
+          ) : khuList.items.length === 0 ? (
             <div className="text-center py-10 text-slate-400 text-sm">
               Chưa có khu nào. Hãy tạo mới.
             </div>
           ) : (
-            khuList.map((khu) => {
+            khuList.items.map((khu) => {
               const isActive = selectedKhu?.khu_ma === khu.khu_ma;
               return (
                 <div
                   key={khu.khu_ma}
-                  onClick={() => setSelectedKhu(khu)}
-                  className={`group flex items-center justify-between p-3 rounded-xl cursor-pointer transition-all ${
+                  onClick={() => selectKhu(khu)}
+                  className={`group flex cursor-pointer items-center justify-between rounded-xl p-3 transition-all ${
                     isActive
                       ? "bg-blue-50 border border-blue-500/30 shadow-sm"
                       : "hover:bg-slate-50 border border-transparent"
@@ -346,12 +340,25 @@ const KhuTangCRUD = () => {
             })
           )}
         </div>
+
+        <div className="border-t border-slate-100 px-3 py-2">
+          <Pagination
+            page={khuList.page}
+            pageSize={khuList.pageSize}
+            total={khuList.total}
+            totalPages={khuList.totalPages}
+            onPageChange={khuList.setPage}
+            onPageSizeChange={khuList.setPageSize}
+            disabled={khuList.loading}
+            className="!mt-0"
+          />
+        </div>
       </div>
 
       {/* ===== CỘT PHẢI: CHI TIẾT TẦNG ===== */}
-      <div className="flex-1 flex flex-col bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+      <div className="flex flex-1 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         {!selectedKhu ? (
-          <div className="flex flex-col items-center justify-center h-full text-slate-400 p-6 text-center">
+          <div className="flex h-full flex-col items-center justify-center p-6 text-center text-slate-400">
             <span className="material-symbols-outlined text-[64px] mb-4 text-slate-200">
               domain_disabled
             </span>
@@ -365,14 +372,14 @@ const KhuTangCRUD = () => {
         ) : (
           <>
             {/* Header Cột Phải */}
-            <div className="p-6 border-b border-slate-100 flex items-start justify-between bg-white z-10">
-              <div>
-                <div className="flex items-center gap-3 mb-1">
+            <div className="z-10 flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 bg-white p-4 sm:p-6">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-3 mb-1">
                   <h2 className="text-2xl font-bold text-slate-800">
                     {selectedKhu.khu_ten}
                   </h2>
                   <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-bold text-blue-600">
-                    {currentTangs.length} tầng
+                    {tangList.total} tầng
                   </span>
                 </div>
                 <p className="text-sm text-slate-500">
@@ -391,8 +398,16 @@ const KhuTangCRUD = () => {
             </div>
 
             {/* Danh sách Tầng */}
-            <div className="flex-1 overflow-y-auto p-6 bg-slate-50/50">
-              {loadingTang ? (
+            <div className="flex-1 overflow-y-auto bg-slate-50/50 p-4 sm:p-6">
+              {tangList.error && (
+                <p
+                  className="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600"
+                  role="alert"
+                >
+                  {tangList.error}
+                </p>
+              )}
+              {tangList.loading && currentTangs.length === 0 ? (
                 <div className="flex items-center justify-center gap-2 py-20 text-slate-500 text-sm">
                   <span className="material-symbols-outlined animate-spin text-[20px]">
                     progress_activity
@@ -414,95 +429,107 @@ const KhuTangCRUD = () => {
                   </p>
                 </div>
               ) : (
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
-                  {currentTangs.map((tang, index) => (
-                    <div
-                      key={tang.tang_stt}
-                      onClick={() => handleOpenPhongPage(selectedKhu, tang)}
-                      className="group relative flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-4 shadow-sm hover:border-blue-500/50 hover:shadow-md cursor-pointer transition-all min-h-[120px]"
-                    >
-                      <div>
-                        <span className="material-symbols-outlined text-[28px] text-blue-500 mb-3">
-                          layers
-                        </span>
-                        {/* ✅ Hiển thị Tên Tầng trực tiếp (không tự động ghép chữ "Tầng") */}
-                        <h4
-                          className="font-bold text-slate-800 text-lg line-clamp-2"
-                          title={tang.tang_ten}
-                        >
-                          {tang.tang_ten}
-                        </h4>
-                      </div>
-
-                      <div className="flex items-center justify-between mt-4">
-                        <span className="text-xs font-semibold text-blue-600 flex items-center gap-1 group-hover:underline">
-                          Xem phòng{" "}
-                          <span className="material-symbols-outlined text-[14px]">
-                            arrow_forward
+                <>
+                  <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 3xl:grid-cols-6 4xl:grid-cols-8">
+                    {currentTangs.map((tang, index) => (
+                      <div
+                        key={tang.tang_stt}
+                        onClick={() => handleOpenPhongPage(selectedKhu, tang)}
+                        className="group relative flex min-h-[120px] cursor-pointer flex-col justify-between rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition-all hover:border-blue-500/50 hover:shadow-md"
+                      >
+                        <div>
+                          <span className="material-symbols-outlined text-[28px] text-blue-500 mb-3">
+                            layers
                           </span>
-                        </span>
+                          {/* ✅ Hiển thị Tên Tầng trực tiếp (không tự động ghép chữ "Tầng") */}
+                          <h4
+                            className="font-bold text-slate-800 text-lg line-clamp-2"
+                            title={tang.tang_ten}
+                          >
+                            {tang.tang_ten}
+                          </h4>
+                        </div>
 
-                        {/* Action Buttons (Hover) */}
-                        <div className="absolute top-2 right-2 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity bg-white/90 rounded-md p-1 shadow-sm border border-slate-100">
-                          {/* ✅ NÚT DI CHUYỂN LÊN/XUỐNG */}
-                          <div className="flex flex-col mr-1 border-r border-slate-200 pr-1">
+                        <div className="flex items-center justify-between mt-4">
+                          <span className="text-xs font-semibold text-blue-600 flex items-center gap-1 group-hover:underline">
+                            Xem phòng{" "}
+                            <span className="material-symbols-outlined text-[14px]">
+                              arrow_forward
+                            </span>
+                          </span>
+
+                          {/* Action Buttons (Hover) */}
+                          <div className="absolute top-2 right-2 flex items-center gap-1 rounded-md border border-slate-100 bg-white/90 p-1 opacity-0 shadow-sm transition-opacity group-hover:opacity-100">
+                            {/* ✅ NÚT DI CHUYỂN LÊN/XUỐNG */}
+                            <div className="flex flex-col mr-1 border-r border-slate-200 pr-1">
+                              <button
+                                disabled={index === 0}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleMoveOrder(index, "up");
+                                }}
+                                className="p-0.5 text-slate-400 hover:text-blue-600 disabled:opacity-30 disabled:hover:text-slate-400"
+                                title="Di chuyển lên"
+                              >
+                                <span className="material-symbols-outlined text-[16px]">
+                                  keyboard_arrow_up
+                                </span>
+                              </button>
+                              <button
+                                disabled={index === currentTangs.length - 1}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleMoveOrder(index, "down");
+                                }}
+                                className="p-0.5 text-slate-400 hover:text-blue-600 disabled:opacity-30 disabled:hover:text-slate-400"
+                                title="Di chuyển xuống"
+                              >
+                                <span className="material-symbols-outlined text-[16px]">
+                                  keyboard_arrow_down
+                                </span>
+                              </button>
+                            </div>
+
                             <button
-                              disabled={index === 0}
                               onClick={(e) => {
                                 e.stopPropagation();
-                                handleMoveOrder(index, "up");
+                                handleOpenEditTang(tang);
                               }}
-                              className="p-0.5 text-slate-400 hover:text-blue-600 disabled:opacity-30 disabled:hover:text-slate-400"
-                              title="Di chuyển lên"
+                              className="p-1.5 rounded-md text-slate-500 hover:text-blue-600 transition"
+                              title="Sửa tên tầng"
                             >
                               <span className="material-symbols-outlined text-[16px]">
-                                keyboard_arrow_up
+                                edit
                               </span>
                             </button>
                             <button
-                              disabled={index === currentTangs.length - 1}
                               onClick={(e) => {
                                 e.stopPropagation();
-                                handleMoveOrder(index, "down");
+                                handleDeleteTang(tang);
                               }}
-                              className="p-0.5 text-slate-400 hover:text-blue-600 disabled:opacity-30 disabled:hover:text-slate-400"
-                              title="Di chuyển xuống"
+                              className="p-1.5 rounded-md text-slate-500 hover:text-red-500 transition"
+                              title="Xóa tầng"
                             >
                               <span className="material-symbols-outlined text-[16px]">
-                                keyboard_arrow_down
+                                delete
                               </span>
                             </button>
                           </div>
-
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleOpenEditTang(tang);
-                            }}
-                            className="p-1.5 rounded-md text-slate-500 hover:text-blue-600 transition"
-                            title="Sửa tên tầng"
-                          >
-                            <span className="material-symbols-outlined text-[16px]">
-                              edit
-                            </span>
-                          </button>
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleDeleteTang(tang);
-                            }}
-                            className="p-1.5 rounded-md text-slate-500 hover:text-red-500 transition"
-                            title="Xóa tầng"
-                          >
-                            <span className="material-symbols-outlined text-[16px]">
-                              delete
-                            </span>
-                          </button>
                         </div>
                       </div>
-                    </div>
-                  ))}
-                </div>
+                    ))}
+                  </div>
+
+                  <Pagination
+                    page={tangList.page}
+                    pageSize={tangList.pageSize}
+                    total={tangList.total}
+                    totalPages={tangList.totalPages}
+                    onPageChange={tangList.setPage}
+                    onPageSizeChange={tangList.setPageSize}
+                    disabled={tangList.loading}
+                  />
+                </>
               )}
             </div>
           </>

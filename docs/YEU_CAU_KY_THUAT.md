@@ -96,6 +96,7 @@
 | CLARIFY-05 | Nếu bị yêu cầu "cứ làm đi": ghi rõ giả định trong báo cáo và đánh dấu chỗ cần xác nhận. |
 | CLARIFY-06 | Không hỏi điều đã có trong tài liệu/code — phải tự tra trước. |
 | CLARIFY-07 | Nếu hai tài liệu mâu thuẫn → báo rõ chỗ mâu thuẫn, không tự chọn bên. |
+| CLARIFY-08 | Mọi câu hỏi/cần xác nhận phải đưa ra **dạng trắc nghiệm** để người dùng chọn (A/B/C…, tối đa 4 phương án, phương án đề xuất đứng đầu và ghi rõ "đề xuất"). Nếu công cụ có hỗ trợ thì dùng bảng chọn (`question`); không hỏi mở khi có thể quy về lựa chọn. |
 
 **MUST hỏi ngay khi gặp:**
 
@@ -280,7 +281,7 @@ flowchart LR
 | 1 | `authService` log **mật khẩu thô** ra console | Nghiêm trọng |
 | 2 | Không có middleware xác thực → mọi API đang mở | Nghiêm trọng |
 | 3 | `role: 'admin'` hard-code cho mọi tài khoản sàn | Cao |
-| 4 | `axiosClient` fallback sai port `8080` (server chạy `3000`) | Cao |
+| 4 | `axiosClient` hard-code URL API, không đọc `VITE_API_URL` | Cao |
 | 5 | Không có lớp validate; tin `req.body` | Cao |
 | 6 | Response không thống nhất (mảng thô vs `{message,data}`) | Trung bình |
 | 7 | Trộn key `TH_Ma` và `th_ma` trong cùng luồng | Trung bình |
@@ -985,7 +986,7 @@ module.exports = { verifyToken, requireRole };
 |---|---|
 | BE-AUTH-01 | Route ghi dữ liệu MUST có `verifyToken` + `requireRole`. |
 | BE-AUTH-02 | Role lấy từ payload JWT, không lấy từ body. |
-| BE-AUTH-03 | Không hard-code role khi đăng nhập; đọc từ bảng người dùng. |
+| BE-AUTH-03 | Role do **endpoint đăng nhập** quyết định (`/auth/admin/login` → `admin`, `/auth/hotel/login` → `hotel`), không lấy từ body; DB chưa có cột role nên không đọc từ bảng người dùng. |
 | BE-AUTH-04 | Token TTL ≤ 1 ngày; secret chỉ trong `.env`. |
 | BE-AUTH-05 | Mật khẩu hash bằng `bcryptjs` (đang dùng), cost ≥ 10. |
 | BE-AUTH-06 | **Cấm tuyệt đối** log mật khẩu, hash, token. |
@@ -1048,7 +1049,7 @@ Hiện trạng: service lấy `max + 1` rồi format. Cách này **có race cond
 import axios from 'axios';
 
 const axiosClient = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || 'http://localhost:3000/api',
+  baseURL: import.meta.env.VITE_API_URL || 'http://localhost:8080/api',
   timeout: 15000,
   headers: { 'Content-Type': 'application/json' },
 });
@@ -1805,7 +1806,7 @@ Tách rõ hai loại — **không còn quy tắc "lửng lơ"**:
 
 ```bash
 # backend/.env
-PORT=3000
+PORT=8080
 DB_HOST=localhost
 DB_PORT=5432
 DB_NAME=nienluan
@@ -1815,7 +1816,7 @@ JWT_SECRET=...
 CORS_ORIGIN=http://localhost:5173
 
 # frontend/.env
-VITE_API_URL=http://localhost:3000/api
+VITE_API_URL=http://localhost:8080/api
 ```
 
 | Mã | Quy tắc |
@@ -1966,7 +1967,7 @@ Task chỉ được coi là xong khi:
 
 | # | Vị trí | Vấn đề | Cách sửa |
 |---|---|---|---|
-| 5 | `frontend/src/config/axiosClient.js` | Fallback `8080` nhưng server chạy `3000` | Đổi thành `3000` + tạo `frontend/.env` |
+| 5 | `frontend/src/config/axiosClient.js` | Hard-code URL API, không có `frontend/.env` | Đọc `VITE_API_URL`, fallback `http://localhost:8080/api`; thêm `frontend/.env.example` |
 | 6 | Controllers | Không validate `req.body` | Thêm `validators/` + gọi trong controller |
 | 7 | Controllers | Mỗi nơi một kiểu response | Dùng `respond()` thống nhất |
 | 8 | `services/san/tinhService.js` | Đọc cả `TH_Ma` và `th_ma` | Chốt lowercase, map tại biên |
@@ -1987,12 +1988,12 @@ Task chỉ được coi là xong khi:
 
 | # | Vấn đề | Cách sửa |
 |---|---|---|
-| 16 | Không có test | Thêm `node:test` cho service/model |
-| 17 | Không có index rõ ràng | Rà FK + cột lọc, thêm index |
+| 16 | Không có test | Đã có `npm test` (`node --test`) cho `shared/utils` (paging, dateOnly, search); còn thiếu test service/model — thêm khi sửa file (TEST-01..04) |
+| 17 | Không có index rõ ràng | Rà FK + cột lọc, thêm index — **chưa làm**: đổi schema DB cần được duyệt riêng (EXT-05) |
 | 18 | Không có ESLint backend | Thêm cấu hình ESLint (cần duyệt dependency) |
-| 19 | Không có `.env.example` frontend | Tạo `frontend/.env.example` |
-| 20 | Không có `GET /api/health` | Thêm health check |
-| 21 | `DashboardLayout` dùng `max-w-7xl` (1280px) | Nâng lên `max-w-content` (1600px); thêm grid 12 cột cho ultrawide |
+| 19 | Không có `.env.example` frontend | Đã tạo `frontend/.env.example` |
+| 20 | Không có `GET /api/health` | Đã có `GET /api/health` |
+| 21 | `DashboardLayout` dùng `max-w-7xl` (1280px) | Đã nâng `max-w-content` (1600px) + mốc `3xl`/`4xl` |
 
 ---
 

@@ -1,42 +1,60 @@
+// src/services/khachsan/khuService.js
+const db = require('../../config/db');
 const KhuModel = require('../../models/khachsan/khuModel');
+const { AppError } = require('../../shared/errors/AppError');
+const { isForeignKeyError } = require('../../shared/errors/codes');
+const { nextCodeWithLock } = require('../../shared/utils/codeGenerator');
+const { buildMeta } = require('../../shared/utils/paging');
+
+const TABLE = 'khu';
+const COLUMN = 'khu_ma';
+const PREFIX = 'KHU';
+const PAD = 7;
 
 const KhuService = {
-  getAll: async (ksMa) => {
-    if (!ksMa) throw new Error('Thiếu mã khách sạn.');
-    return await KhuModel.getByKsMa(ksMa);
-  },
-  create: async (data) => {
-    if (!data.ks_ma) throw new Error('Thiếu mã khách sạn.');
-    if (!data.khu_ten || !data.khu_ten.trim()) throw new Error('Vui lòng nhập tên Khu.');
+  /** Danh sách khu của khách sạn đang đăng nhập. */
+  getAll: async (ksMa) => KhuModel.getByKsMa(ksMa),
 
-    let newMa = 'KHU0000001';
-    const latest = await KhuModel.getLatestMa();
-    if (latest) {
-      const nextNum = parseInt(latest.substring(3), 10) + 1;
-      newMa = 'KHU' + nextNum.toString().padStart(7, '0');
+  /** Danh sách phân trang phía server (PERF-07). */
+  getPage: async (ksMa, query) => {
+    const { items, total } = await KhuModel.getPage({ ...query, ksMa });
+    return { items, meta: buildMeta(query, total) };
+  },
+
+  create: async (ksMa, payload) => {
+    const client = await db.connect();
+    try {
+      await client.query('BEGIN');
+      const khuMa = await nextCodeWithLock(client, PREFIX, TABLE, COLUMN, PAD);
+      const row = await KhuModel.insert({ ...payload, khu_ma: khuMa, ks_ma: ksMa }, client);
+      await client.query('COMMIT');
+      return row;
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
     }
-
-    return await KhuModel.create({
-      khu_ma: newMa,
-      khu_ten: data.khu_ten.trim(),
-      khu_mota: data.khu_mota?.trim() || null,
-      ks_ma: data.ks_ma,
-    });
   },
-  update: async (id, data) => {
-    if (!data.khu_ten || !data.khu_ten.trim()) throw new Error('Vui lòng nhập tên Khu.');
-    const existing = await KhuModel.getById(id);
-    if (!existing) throw new Error('Không tìm thấy Khu.');
 
-    return await KhuModel.update(id, {
-      khu_ten: data.khu_ten.trim(),
-      khu_mota: data.khu_mota?.trim() || null,
-    });
+  update: async (ksMa, id, payload) => {
+    const current = await KhuModel.findOwned(id, ksMa);
+    if (!current) throw AppError.notFound('Không tìm thấy khu');
+    return KhuModel.update(id, payload);
   },
-  delete: async (id) => {
-    const existing = await KhuModel.getById(id);
-    if (!existing) throw new Error('Không tìm thấy Khu.');
-    return await KhuModel.delete(id);
+
+  delete: async (ksMa, id) => {
+    const current = await KhuModel.findOwned(id, ksMa);
+    if (!current) throw AppError.notFound('Không tìm thấy khu');
+
+    try {
+      await KhuModel.remove(id);
+    } catch (error) {
+      if (isForeignKeyError(error)) {
+        throw new AppError('FK_CONSTRAINT', 409, 'Không thể xóa khu vì còn dữ liệu liên quan');
+      }
+      throw error;
+    }
   },
 };
 

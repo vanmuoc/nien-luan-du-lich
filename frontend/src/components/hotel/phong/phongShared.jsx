@@ -1,4 +1,5 @@
 import { useState, useRef, useCallback, useEffect } from "react";
+import { assetUrl } from "../../../config/assets";
 
 /* ===================== Style dùng chung (Tone Xanh Dương) ===================== */
 export const inputCls =
@@ -29,14 +30,8 @@ export const STATUS_STYLE = {
 export const getStatusStyle = (ma) => STATUS_STYLE[ma] || STATUS_STYLE.TTDP01;
 
 /* ===================== Helper ===================== */
-export const getImageUrl = (path) => {
-  if (!path) return null;
-  if (path.startsWith("http") || path.startsWith("blob:")) return path;
-  const baseUrl = import.meta.env.VITE_API_URL
-    ? import.meta.env.VITE_API_URL.replace("/api", "")
-    : "http://localhost:8080";
-  return `${baseUrl}${path.startsWith("/") ? "" : "/"}${path}`;
-};
+// Một nguồn duy nhất cho URL ảnh tĩnh (FE-CFG-02)
+export const getImageUrl = (path) => assetUrl(path) || null;
 
 export const formatVnd = (n) => Number(n || 0).toLocaleString("vi-VN");
 

@@ -1,13 +1,14 @@
 import { useState } from "react";
-import CrudToolbar from "../common/Crud/CrudToolbar";
-import CrudDataTable from "../common/Crud/CrudDataTable";
-import CrudDrawer from "../common/Crud/CrudDrawer";
-import ToastNotification from "../common/Crud/ToastNotification";
-import Pagination from "../common/Pagination";
-import ImageUpload from "../common/ImageUpload";
-import { useDebouncedValue } from "../../hooks/useDebouncedValue";
-import { useCatalogList } from "../../hooks/useCatalogList";
-import { toApiError } from "../../config/http";
+import CrudToolbar from "./CrudToolbar";
+import CrudDataTable from "./CrudDataTable";
+import CrudDrawer from "./CrudDrawer";
+import ToastNotification from "./ToastNotification";
+import Pagination from "../Pagination";
+import ImageUpload from "../ImageUpload";
+import { useDebouncedValue } from "../../../hooks/useDebouncedValue";
+import { useCatalogList } from "../../../hooks/useCatalogList";
+import { useConfirm } from "../../../contexts/ConfirmContext";
+import { toApiError } from "../../../config/http";
 
 const EMPTY_TOAST = { show: false, message: "", type: "success" };
 
@@ -44,10 +45,12 @@ const CatalogCrud = ({
   addButtonText = "Thêm mới",
   searchPlaceholder = "Tìm kiếm...",
   emptyText = "Chưa có dữ liệu.",
+  layoutClass = "p-4 sm:p-6",
 }) => {
   const [search, setSearch] = useState("");
   const q = useDebouncedValue(search);
   const list = useCatalogList(service, { q });
+  const confirm = useConfirm();
 
   const [drawer, setDrawer] = useState({
     open: false,
@@ -88,7 +91,10 @@ const CatalogCrud = ({
     setSelectedFile(null);
     const form = {};
     fields.forEach((field) => {
-      form[field.name] = item[field.name] ?? "";
+      const raw = item[field.name] ?? "";
+      // Ô giờ nhận HH:MM, DB trả HH:MM:SS
+      form[field.name] =
+        field.type === "time" && raw ? String(raw).slice(0, 5) : raw;
     });
     setDrawer({
       open: true,
@@ -108,7 +114,7 @@ const CatalogCrud = ({
 
   const handleSubmit = async (event) => {
     event?.preventDefault?.();
-    const { editing, id, form } = drawer;
+    const { editing, id, form, image } = drawer;
     setDrawer((prev) => ({ ...prev, submitting: true, error: "" }));
 
     try {
@@ -118,10 +124,15 @@ const CatalogCrud = ({
       });
 
       let body = payload;
-      if (imageField && selectedFile) {
+      if (imageField && (selectedFile || (editing && image))) {
         body = new FormData();
         Object.entries(payload).forEach(([key, value]) => body.append(key, value));
-        body.append(imageField.bodyKey, selectedFile);
+        if (selectedFile) {
+          body.append(imageField.bodyKey, selectedFile);
+        } else {
+          // Giữ ảnh cũ khi sửa mà không chọn file mới
+          body.append(imageField.currentKey, image);
+        }
       }
 
       await list.save(editing ? id : null, body);
@@ -133,7 +144,7 @@ const CatalogCrud = ({
       const details = (apiError.errors || [])
         .map((item) => item.message)
         .filter(Boolean)
-        .join('; ');
+        .join("; ");
       setDrawer((prev) => ({
         ...prev,
         submitting: false,
@@ -143,7 +154,12 @@ const CatalogCrud = ({
   };
 
   const handleDelete = async (id, name) => {
-    if (!window.confirm(`Xóa ${entityLabel} "${name}"?`)) return;
+    const confirmed = await confirm(`Xóa ${entityLabel} "${name}"?`, {
+      title: `Xóa ${entityLabel}`,
+      confirmText: "Xóa",
+      danger: true,
+    });
+    if (!confirmed) return;
     try {
       await list.remove(id);
       showToast(`Đã xóa ${entityLabel} "${name}"`);
@@ -158,7 +174,7 @@ const CatalogCrud = ({
   };
 
   return (
-    <div className="mx-auto w-full max-w-content">
+    <div className={`mx-auto w-full max-w-content ${layoutClass}`}>
       <CrudToolbar
         title={title}
         subtitle={subtitle}
@@ -246,7 +262,7 @@ const CatalogCrud = ({
                 id={`field-${field.name}`}
                 name={field.name}
                 className={inputClass}
-                type="text"
+                type={field.type === "time" ? "time" : "text"}
                 autoComplete="off"
                 required={field.required}
                 maxLength={field.maxLength}

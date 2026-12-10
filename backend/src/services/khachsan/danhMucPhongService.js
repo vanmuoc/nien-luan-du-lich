@@ -1,82 +1,70 @@
-// backend/src/services/khachsan/danhMucPhongService.js
+// src/services/khachsan/danhMucPhongService.js
+const db = require('../../config/db');
 const DanhMucPhongModel = require('../../models/khachsan/danhMucPhongModel');
+const { AppError } = require('../../shared/errors/AppError');
+const { isForeignKeyError } = require('../../shared/errors/codes');
+const { nextCodeWithLock } = require('../../shared/utils/codeGenerator');
+const { removeUploadedFile } = require('../../shared/utils/fileStorage');
+const { buildMeta } = require('../../shared/utils/paging');
+
+const TABLE = 'danhmucphong';
+const COLUMN = 'dmp_ma';
+const PREFIX = 'DMP';
+const PAD = 7;
 
 const DanhMucPhongService = {
-  // Lấy danh sách danh mục phòng của 1 khách sạn
-  getAll: async (ksMa) => {
-    if (!ksMa || !ksMa.trim()) {
-      throw new Error('Thiếu mã khách sạn (ksMa).');
-    }
-    return await DanhMucPhongModel.getByKsMa(ksMa.trim());
+  getAll: async (ksMa) => DanhMucPhongModel.getByKsMa(ksMa),
+
+  /** Danh sách phân trang phía server (PERF-07). */
+  getPage: async (ksMa, query) => {
+    const { items, total } = await DanhMucPhongModel.getPage({ ...query, ksMa });
+    return { items, meta: buildMeta(query, total) };
   },
 
-  // Tạo danh mục mới — tự sinh dmp_ma dạng DMP0000001
-  create: async (data) => {
-    const { dmp_ten, dmp_mota, dmp_icon, ks_ma } = data;
-
-    // Validate
-    if (!ks_ma || !ks_ma.trim()) {
-      throw new Error('Thiếu mã khách sạn (ks_ma).');
+  create: async (ksMa, payload) => {
+    const client = await db.connect();
+    try {
+      await client.query('BEGIN');
+      const dmpMa = await nextCodeWithLock(client, PREFIX, TABLE, COLUMN, PAD);
+      const row = await DanhMucPhongModel.insert({ ...payload, dmp_ma: dmpMa, ks_ma: ksMa }, client);
+      await client.query('COMMIT');
+      return row;
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
     }
-    if (!dmp_ten || !dmp_ten.trim()) {
-      throw new Error('Vui lòng nhập tên danh mục phòng.');
-    }
-    if (dmp_ten.trim().length > 50) {
-      throw new Error('Tên danh mục phòng không được quá 50 ký tự.');
-    }
-
-    // Sinh mã tự động: DMP + 7 số (varchar(10) → DMP + 7 = 10 ký tự)
-    let newMa = 'DMP0000001';
-    const latestMa = await DanhMucPhongModel.getLatestMa();
-    if (latestMa) {
-      const currentNumber = parseInt(latestMa.substring(3), 10);
-      const nextNumber = currentNumber + 1;
-      newMa = 'DMP' + nextNumber.toString().padStart(7, '0');
-    }
-
-    const newData = {
-      dmp_ma: newMa,
-      dmp_ten: dmp_ten.trim(),
-      dmp_mota: dmp_mota?.trim() || null,
-      dmp_icon: dmp_icon?.trim() || null,
-      ks_ma: ks_ma.trim(),
-    };
-
-    return await DanhMucPhongModel.create(newData);
   },
 
-  // Cập nhật — không được đổi ks_ma, không đụng dmp_danhgia
-  update: async (id, data) => {
-    if (!id) throw new Error('Thiếu mã danh mục phòng.');
-    if (!data.dmp_ten || !data.dmp_ten.trim()) {
-      throw new Error('Vui lòng nhập tên danh mục phòng.');
-    }
-    if (data.dmp_ten.trim().length > 50) {
-      throw new Error('Tên danh mục phòng không được quá 50 ký tự.');
-    }
+  update: async (ksMa, id, payload) => {
+    const current = await DanhMucPhongModel.findOwned(id, ksMa);
+    if (!current) throw AppError.notFound('Không tìm thấy danh mục phòng');
 
-    const existing = await DanhMucPhongModel.getById(id);
-    if (!existing) {
-      throw new Error('Không tìm thấy danh mục phòng cần cập nhật.');
+    const row = await DanhMucPhongModel.update(id, payload);
+    if (payload.dmp_icon && current.dmp_icon && payload.dmp_icon !== current.dmp_icon) {
+      removeUploadedFile(current.dmp_icon);
     }
-
-    const updateData = {
-      dmp_ten: data.dmp_ten.trim(),
-      dmp_mota: data.dmp_mota?.trim() || null,
-      dmp_icon: data.dmp_icon?.trim() || null,
-    };
-
-    return await DanhMucPhongModel.update(id, updateData);
+    return row;
   },
 
-  // Xóa
-  delete: async (id) => {
-    if (!id) throw new Error('Thiếu mã danh mục phòng.');
-    const existing = await DanhMucPhongModel.getById(id);
-    if (!existing) {
-      throw new Error('Không tìm thấy danh mục phòng cần xóa.');
+  delete: async (ksMa, id) => {
+    const current = await DanhMucPhongModel.findOwned(id, ksMa);
+    if (!current) throw AppError.notFound('Không tìm thấy danh mục phòng');
+
+    try {
+      await DanhMucPhongModel.remove(id);
+      removeUploadedFile(current.dmp_icon);
+    } catch (error) {
+      if (isForeignKeyError(error)) {
+        throw new AppError(
+          'FK_CONSTRAINT',
+          409,
+          'Không thể xóa danh mục phòng vì còn phòng hoặc dữ liệu liên quan'
+        );
+      }
+      throw error;
     }
-    return await DanhMucPhongModel.delete(id);
   },
 };
 

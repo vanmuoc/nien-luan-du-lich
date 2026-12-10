@@ -6,9 +6,8 @@ import {
   useSearchParams,
 } from "react-router-dom";
 import { AuthContext } from "../../contexts/AuthContext";
-import khuService from "../../services/khachsan/khuService";
-import tangService from "../../services/khachsan/tangService";
-import phongService from "../../services/khachsan/phongService";
+import { tangService } from "../../services/khachsan/tangService";
+import { phongService } from "../../services/khachsan/phongService";
 import ToastNotification from "../../components/common/Crud/ToastNotification";
 import usePhongGia from "../../hooks/usePhongGia";
 import usePhongTienNghi from "../../hooks/usePhongTienNghi";
@@ -24,8 +23,10 @@ import {
   getImageUrl,
   getStatusStyle,
 } from "../../components/hotel/phong/phongShared";
+import { useConfirm } from "../../contexts/ConfirmContext";
 
 const PhongTangPage = () => {
+  const confirm = useConfirm();
   const { tangStt } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
@@ -57,35 +58,24 @@ const PhongTangPage = () => {
     if (tang && String(tang.tang_stt) === String(tangStt)) return;
     if (!ksMa) return;
     let active = true;
-    (async () => {
-      try {
-        const khuRes = await khuService.getAllByKs(ksMa);
-        for (const khu of khuRes.data || []) {
-          const tRes = await tangService.getAllByKhu(khu.khu_ma);
-          const found = (tRes.data || []).find(
-            (t) => String(t.tang_stt) === String(tangStt),
-          );
-          if (found) {
-            if (active) {
-              setTang(found);
-              setKhuTen(khu.khu_ten);
-            }
-            return;
-          }
-        }
-      } catch (e) {
-        console.error(e);
-      }
-    })();
+    tangService
+      .getById(tangSttValue)
+      .then((row) => {
+        if (!active || !row) return;
+        setTang(row);
+        setKhuTen(row.khu_ten || "");
+      })
+      .catch(() => {
+        if (active) showToast("Không tìm thấy tầng", "error");
+      });
     return () => {
       active = false;
     };
-  }, [tangStt, ksMa]);
+  }, [tangStt, ksMa, tangSttValue]);
 
   const fetchPhong = async () => {
     try {
-      const res = await phongService.getAllByTang(tangSttValue);
-      const list = res.data || [];
+      const list = (await phongService.getAllByTang(tangSttValue)) || [];
       setPhongs(list);
       return list;
     } catch (error) {
@@ -227,10 +217,10 @@ const PhongTangPage = () => {
 
   const handleDelete = async (p) => {
     const confirmMsg = `Bạn có chắc chắn muốn xóa phòng "${p.phong_ten}"?\nHành động này không thể hoàn tác.`;
-    if (!window.confirm(confirmMsg)) return;
+    if (!(await confirm(confirmMsg, { title: "Xác nhận xoá", confirmText: "Xoá", danger: true }))) return;
 
     try {
-      await phongService.delete(p.phong_ma);
+      await phongService.remove(p.phong_ma);
       showToast(`Đã xóa phòng ${p.phong_ten}!`, "success");
       const list = await fetchPhong();
       if (list && list.length > 0) {
@@ -450,7 +440,7 @@ const PhongTangPage = () => {
               />
             </div>
 
-            <aside className="lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:self-start lg:overflow-y-auto lg:pr-1">
+            <aside className="lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:self-start lg:overflow-y-auto lg:pr-1">
               {isCreating ? (
                 <ThemPhongPanel
                   tang={tang}

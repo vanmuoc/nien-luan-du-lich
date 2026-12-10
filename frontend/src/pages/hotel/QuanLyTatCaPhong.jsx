@@ -1,12 +1,15 @@
-import { useState, useEffect, useContext, useMemo } from "react";
+import { useState, useEffect, useContext, useMemo, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { AuthContext } from "../../contexts/AuthContext";
-import khuService from "../../services/khachsan/khuService";
-import tangService from "../../services/khachsan/tangService";
-import phongService from "../../services/khachsan/phongService";
-import danhMucPhongService from "../../services/khachsan/danhMucPhongService";
+import { khuService } from "../../services/khachsan/khuService";
+import { tangService } from "../../services/khachsan/tangService";
+import { phongService } from "../../services/khachsan/phongService";
+import { danhMucPhongService } from "../../services/khachsan/danhMucPhongService";
 import { getStatusStyle } from "../../components/hotel/phong/phongShared";
 import ToastNotification from "../../components/common/Crud/ToastNotification";
+import Pagination from "../../components/common/Pagination";
+import { usePagedList } from "../../hooks/usePagedList";
+import { useDebouncedValue } from "../../hooks/useDebouncedValue";
 
 import BulkGiaModal from "../../components/hotel/phong/BulkGiaModal";
 import BulkTienNghiModal from "../../components/hotel/phong/BulkTienNghiModal";
@@ -16,17 +19,24 @@ const QuanLyTatCaPhong = () => {
   const ksMa = user?.KS_Ma || user?.ks_ma || null;
   const navigate = useNavigate();
 
-  const [allRooms, setAllRooms] = useState([]);
   const [khuList, setKhuList] = useState([]);
   const [tangList, setTangList] = useState([]);
   const [dmpList, setDmpList] = useState([]);
-  const [loading, setLoading] = useState(true);
 
   // State bộ lọc
   const [filterKhu, setFilterKhu] = useState("");
   const [filterTang, setFilterTang] = useState("");
   const [filterDmp, setFilterDmp] = useState("");
   const [search, setSearch] = useState("");
+
+  const q = useDebouncedValue(search);
+
+  // Danh sách phòng lấy phân trang từ server (FE-PAG-01/02/03)
+  const list = usePagedList(phongService.getPage, {
+    q,
+    enabled: !!ksMa,
+    params: { khuMa: filterKhu, tangStt: filterTang, dmpMa: filterDmp },
+  });
 
   // State Chọn nhiều (Bulk Edit)
   const [selectedMas, setSelectedMas] = useState([]);
@@ -45,26 +55,23 @@ const QuanLyTatCaPhong = () => {
   const [giaModalOpen, setGiaModalOpen] = useState(false);
   const [tnModalOpen, setTnModalOpen] = useState(false);
 
-  const fetchData = async () => {
-    try {
-      setLoading(true);
-      const [roomsRes, khuRes, dmpRes] = await Promise.all([
-        phongService.getAllRooms(),
-        khuService.getAllByKs(ksMa),
-        danhMucPhongService.getAllByKs(ksMa),
-      ]);
-      setAllRooms(roomsRes.data || []);
-      setKhuList(khuRes.data || []);
-      setDmpList(dmpRes.data || []);
-    } catch (error) {
-      console.error("Lỗi tải dữ liệu", error);
-    } finally {
-      setLoading(false);
-    }
-  };
-
+  // Chỉ tải bảng tra cứu cho dropdown (không phân trang, trần 1000 dòng)
   useEffect(() => {
-    if (ksMa) fetchData();
+    if (!ksMa) return;
+    let active = true;
+    Promise.all([
+      khuService.getAllByKs(),
+      danhMucPhongService.getAllByKs(),
+    ])
+      .then(([khu, dmp]) => {
+        if (!active) return;
+        setKhuList(khu || []);
+        setDmpList(dmp || []);
+      })
+      .catch((error) => console.error("Lỗi tải dữ liệu", error));
+    return () => {
+      active = false;
+    };
   }, [ksMa]);
 
   useEffect(() => {
@@ -73,31 +80,39 @@ const QuanLyTatCaPhong = () => {
       setFilterTang("");
       return;
     }
-    tangService.getAllByKhu(filterKhu).then((res) => {
-      setTangList(res.data || []);
+    let active = true;
+    tangService.getAllByKhu(filterKhu).then((rows) => {
+      if (!active) return;
+      setTangList(rows || []);
       setFilterTang("");
     });
+    return () => {
+      active = false;
+    };
   }, [filterKhu]);
 
-  const filteredRooms = useMemo(() => {
-    return allRooms.filter((r) => {
-      const matchKhu = filterKhu ? r.khu_ma === filterKhu : true;
-      const matchTang = filterTang ? String(r.tang_stt) === filterTang : true;
-      const matchDmp = filterDmp ? r.dmp_ma === filterDmp : true;
-      const matchSearch = search
-        ? r.phong_ma?.toLowerCase().includes(search.toLowerCase()) ||
-          r.phong_ten?.toLowerCase().includes(search.toLowerCase())
-        : true;
-      return matchKhu && matchTang && matchSearch && matchDmp;
-    });
-  }, [allRooms, filterKhu, filterTang, search, filterDmp]);
+  const reload = list.reload;
 
-  // Tách phòng độc lập và các nhóm (đại diện + con)
+  const handleFilterChange = useCallback(
+    (setter) => (event) => {
+      setter(event.target.value);
+      // Đổi bộ lọc ⇒ về trang 1 (FE-PAG-05)
+      if (list.page !== 1) list.setPage(1);
+    },
+    [list],
+  );
+
+  const handleSearchChange = (event) => {
+    setSearch(event.target.value);
+    if (list.page !== 1) list.setPage(1);
+  };
+
+  // Tách phòng độc lập và các nhóm (đại diện + con) trong trang hiện tại
   const { independentRooms, roomGroups } = useMemo(() => {
     const groups = {};
     const independents = [];
 
-    filteredRooms.forEach((r) => {
+    list.items.forEach((r) => {
       if (r.nhom_phong_ma) {
         if (!groups[r.nhom_phong_ma]) groups[r.nhom_phong_ma] = [];
         groups[r.nhom_phong_ma].push(r);
@@ -119,18 +134,18 @@ const QuanLyTatCaPhong = () => {
     });
 
     return { independentRooms: independents, roomGroups: sortedGroups };
-  }, [filteredRooms]);
+  }, [list.items]);
 
-  // Tạo map để tra cứu tên Đại diện từ mã nhóm
+  // Tạo map để tra cứu tên Đại diện từ mã nhóm (trong trang hiện tại)
   const groupNames = useMemo(() => {
     const map = {};
-    allRooms.forEach((r) => {
+    list.items.forEach((r) => {
       if (r.is_dai_dien && r.nhom_phong_ma) {
         map[r.nhom_phong_ma] = r.phong_ten;
       }
     });
     return map;
-  }, [allRooms]);
+  }, [list.items]);
 
   const toggleSelect = (phongMa) => {
     setSelectedMas((prev) =>
@@ -144,14 +159,14 @@ const QuanLyTatCaPhong = () => {
     await phongService.bulkUpdateGia(payload);
     showToast("Cập nhật bảng giá hàng loạt thành công!");
     setSelectedMas([]);
-    fetchData();
+    reload();
   };
 
   const handleBulkTienNghi = async (formData) => {
     await phongService.bulkUpdateTienNghi(formData);
     showToast("Cập nhật tiện nghi hàng loạt thành công!");
     setSelectedMas([]);
-    fetchData();
+    reload();
   };
 
   // Render 1 card phòng (giữ nguyên logic, chỉ tách thành hàm để tái sử dụng)
@@ -277,11 +292,11 @@ const QuanLyTatCaPhong = () => {
     );
   };
 
-  const isEmpty = filteredRooms.length === 0;
+  const isEmpty = !list.loading && list.total === 0;
 
   return (
-    <div className="p-6 max-w-[1400px] mx-auto space-y-6 pb-24">
-      <div className="flex justify-between items-end">
+    <div className="mx-auto w-full max-w-content space-y-6 p-4 pb-24 sm:p-6">
+      <div className="flex flex-wrap justify-between items-end gap-3">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">
             Quản lý Tất cả Phòng
@@ -296,8 +311,9 @@ const QuanLyTatCaPhong = () => {
       <div className="flex flex-wrap items-center gap-3 bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
         <select
           value={filterKhu}
-          onChange={(e) => setFilterKhu(e.target.value)}
-          className="border border-slate-200 rounded-lg px-3 py-2 text-sm focus:border-blue-500 outline-none w-40"
+          onChange={handleFilterChange(setFilterKhu)}
+          className="border border-slate-200 rounded-lg px-3 py-2 text-sm focus:border-blue-500 outline-none w-full sm:w-40"
+          aria-label="Lọc theo khu"
         >
           <option value="">Tất cả Khu</option>
           {khuList.map((k) => (
@@ -308,9 +324,10 @@ const QuanLyTatCaPhong = () => {
         </select>
         <select
           value={filterTang}
-          onChange={(e) => setFilterTang(e.target.value)}
+          onChange={handleFilterChange(setFilterTang)}
           disabled={!filterKhu}
-          className="border border-slate-200 rounded-lg px-3 py-2 text-sm focus:border-blue-500 outline-none w-32 disabled:bg-slate-50"
+          className="border border-slate-200 rounded-lg px-3 py-2 text-sm focus:border-blue-500 outline-none w-full sm:w-40 disabled:bg-slate-50"
+          aria-label="Lọc theo tầng"
         >
           <option value="">Tất cả Tầng</option>
           {tangList.map((t) => (
@@ -321,8 +338,9 @@ const QuanLyTatCaPhong = () => {
         </select>
         <select
           value={filterDmp}
-          onChange={(e) => setFilterDmp(e.target.value)}
-          className="border border-slate-200 rounded-lg px-3 py-2 text-sm focus:border-blue-500 outline-none w-48"
+          onChange={handleFilterChange(setFilterDmp)}
+          className="border border-slate-200 rounded-lg px-3 py-2 text-sm focus:border-blue-500 outline-none w-full sm:w-48"
+          aria-label="Lọc theo hạng phòng"
         >
           <option value="">Tất cả Hạng phòng</option>
           {dmpList.map((d) => (
@@ -336,14 +354,23 @@ const QuanLyTatCaPhong = () => {
             type="text"
             placeholder="Tìm mã hoặc tên phòng..."
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={handleSearchChange}
             className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:border-blue-500 outline-none"
           />
         </div>
       </div>
 
+      {list.error && (
+        <p
+          className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600"
+          role="alert"
+        >
+          {list.error}
+        </p>
+      )}
+
       {/* HIỂN THỊ */}
-      {loading ? (
+      {list.loading && list.items.length === 0 ? (
         <div className="flex justify-center py-20">
           <span className="material-symbols-outlined animate-spin text-[32px] text-blue-500">
             progress_activity
@@ -357,7 +384,15 @@ const QuanLyTatCaPhong = () => {
           <p className="text-slate-500">Không tìm thấy phòng nào phù hợp.</p>
         </div>
       ) : (
-        <div className="space-y-8">
+        <div className="relative space-y-8">
+          {list.loading && (
+            <div className="pointer-events-none absolute inset-0 z-10 flex items-start justify-center rounded-xl bg-white/50 pt-10">
+              <span className="material-symbols-outlined animate-spin text-[28px] text-blue-500">
+                progress_activity
+              </span>
+            </div>
+          )}
+
           {/* KHỐI 1: PHÒNG ĐỘC LẬP */}
           {independentRooms.length > 0 && (
             <section className="space-y-3">
@@ -373,7 +408,7 @@ const QuanLyTatCaPhong = () => {
                 </span>
                 <div className="flex-1 h-px bg-slate-200 ml-2" />
               </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5 items-start">
+              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 3xl:grid-cols-5 4xl:grid-cols-6 items-start">
                 {independentRooms.map((p) => renderRoomCard(p))}
               </div>
             </section>
@@ -403,7 +438,7 @@ const QuanLyTatCaPhong = () => {
 
                 {/* Phòng đại diện nổi bật */}
                 {group.daiDien && (
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5 items-start">
+                  <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 3xl:grid-cols-5 4xl:grid-cols-6 items-start">
                     {renderRoomCard(group.daiDien)}
                   </div>
                 )}
@@ -414,7 +449,7 @@ const QuanLyTatCaPhong = () => {
                     <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-3">
                       Phòng vật lý ({group.children.length})
                     </p>
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 items-start">
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 3xl:grid-cols-5 4xl:grid-cols-6 items-start">
                       {group.children.map((p) =>
                         renderRoomCard(p, { isChild: true, groupLabel }),
                       )}
@@ -427,11 +462,21 @@ const QuanLyTatCaPhong = () => {
         </div>
       )}
 
+      <Pagination
+        page={list.page}
+        pageSize={list.pageSize}
+        total={list.total}
+        totalPages={list.totalPages}
+        onPageChange={list.setPage}
+        onPageSizeChange={list.setPageSize}
+        disabled={list.loading}
+      />
+
       {/* FLOATING TOOLBAR */}
       {selectedMas.length > 0 && (
-        <div className="fixed bottom-8 left-1/2 -translate-x-1/2 bg-slate-900 text-white px-6 py-3 rounded-full shadow-2xl flex items-center gap-6 animate-fade-in z-40">
-          <div className="flex items-center gap-2">
-            <span className="bg-blue-500 text-white text-xs font-bold w-6 h-6 flex items-center justify-center rounded-full">
+        <div className="fixed bottom-8 left-1/2 z-40 flex max-w-[90vw] -translate-x-1/2 items-center gap-4 overflow-x-auto rounded-full bg-slate-900 px-5 py-3 text-white shadow-2xl">
+          <div className="flex items-center gap-2 whitespace-nowrap">
+            <span className="w-6 h-6 flex items-center justify-center rounded-full bg-blue-500 text-xs font-bold text-white">
               {selectedMas.length}
             </span>
             <span className="text-sm font-medium">phòng được chọn</span>
@@ -440,7 +485,7 @@ const QuanLyTatCaPhong = () => {
           <div className="flex gap-2">
             <button
               onClick={() => setGiaModalOpen(true)}
-              className="px-4 py-1.5 bg-white/10 hover:bg-white/20 rounded-full text-sm font-semibold transition-colors flex items-center gap-1"
+              className="flex items-center gap-1 whitespace-nowrap rounded-full bg-white/10 px-4 py-1.5 text-sm font-semibold transition-colors hover:bg-white/20"
             >
               <span className="material-symbols-outlined text-[18px]">
                 payments
@@ -449,7 +494,7 @@ const QuanLyTatCaPhong = () => {
             </button>
             <button
               onClick={() => setTnModalOpen(true)}
-              className="px-4 py-1.5 bg-white/10 hover:bg-white/20 rounded-full text-sm font-semibold transition-colors flex items-center gap-1"
+              className="flex items-center gap-1 whitespace-nowrap rounded-full bg-white/10 px-4 py-1.5 text-sm font-semibold transition-colors hover:bg-white/20"
             >
               <span className="material-symbols-outlined text-[18px]">
                 wifi

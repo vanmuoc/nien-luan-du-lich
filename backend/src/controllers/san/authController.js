@@ -1,22 +1,18 @@
-// Nhận Request, Trả Response
+// src/controllers/san/authController.js
 const AuthService = require('../../services/san/authService');
 const { AppError } = require('../../shared/errors/AppError');
+const { ok, created } = require('../../shared/http/respond');
 
 const AuthController = {
-  // Xử lý API Đăng ký
   register: async (req, res, next) => {
     try {
       const result = await AuthService.registerSan(req.body);
-      res.status(201).json({
-        message: 'Đăng ký tài khoản Sàn thành công!',
-        data: result,
-      });
+      return created(res, result, 'Đăng ký tài khoản sàn thành công');
     } catch (error) {
-      next(error);
+      return next(error);
     }
   },
 
-  // Xử lý API Đăng nhập
   login: async (req, res, next) => {
     try {
       const { STMDTL_Email, password } = req.body;
@@ -28,9 +24,9 @@ const AuthController = {
       }
 
       const result = await AuthService.loginSan(STMDTL_Email, password);
-      res.status(200).json(result);
+      return ok(res, result);
     } catch (error) {
-      next(error);
+      return next(error);
     }
   },
 };

@@ -1,21 +1,25 @@
+// src/controllers/san/duyetPhongController.js
 const DuyetPhongService = require('../../services/san/duyetPhongService');
+const { ok, paginated } = require('../../shared/http/respond');
 
 const DuyetPhongController = {
-  getAll: async (req, res) => {
+  getAll: async (req, res, next) => {
     try {
-      res.json(await DuyetPhongService.getAll());
+      const { items, meta } = await DuyetPhongService.getPage(req.validatedQuery);
+      return paginated(res, items, meta);
     } catch (error) {
-      res.status(500).json({ message: error.message });
+      return next(error);
     }
   },
-  updateStatus: async (req, res) => {
+
+  updateStatus: async (req, res, next) => {
     try {
-      const result = await DuyetPhongService.updateStatus(req.params.id, req.body);
-      res.json(result);
+      const data = await DuyetPhongService.updateStatus(req.params.id, req.body);
+      return ok(res, data, 'Cập nhật trạng thái phòng thành công');
     } catch (error) {
-      res.status(400).json({ message: error.message });
+      return next(error);
     }
-  }
+  },
 };
 
 module.exports = DuyetPhongController;

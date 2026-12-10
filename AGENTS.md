@@ -122,6 +122,15 @@ Nếu bạn không có ý kiến, mình làm A.
 
 Được hỏi nhiều lần. Hỏi rẻ hơn sửa sai. Nhưng **không hỏi điều đã có trong code/tài liệu** — phải tự tra trước.
 
+### 4.1. Hỏi phải là trắc nghiệm — `CLARIFY-08`
+
+Mọi câu hỏi/cần xác nhận **MUST** trình bày dạng trắc nghiệm để người dùng chọn, không hỏi mở:
+
+- Tối đa **4 phương án**, mỗi phương án 1–5 từ, kèm mô tả ngắn.
+- Phương án đầu tiên là phương án mình đề xuất, ghi rõ "(đề xuất)".
+- Dùng công cụ hỏi của môi trường (`question`) khi có; chỉ hỏi bằng văn bản khi công cụ không chạy được (kèm lý do).
+- Câu hỏi phải nêu đúng 1 quyết định; nếu có nhiều quyết định thì tách nhiều câu hỏi (mỗi câu 1 bảng chọn).
+
 ---
 
 ## 5. Bất biến về kiến trúc
@@ -172,7 +181,7 @@ PostgreSQL trả key **lowercase** (`th_ma`). Một module chỉ dùng **một k
 | Backend | Node + Express 5, **CommonJS** (`"type": "commonjs"`) |
 | DB | PostgreSQL, `pg` Pool, **SQL thô, không ORM** |
 | Frontend | React 19 + Vite, **ESM** (`"type": "module"`), Tailwind, axios |
-| Cổng backend | **3000** → `http://localhost:3000/api` |
+| Cổng backend | **8080** → `http://localhost:8080/api` |
 | Auth | JWT + `bcryptjs` |
 | Upload | `multer` |
 | Test | `node:test` (không cài thêm runner) |

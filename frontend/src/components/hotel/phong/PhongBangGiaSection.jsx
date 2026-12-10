@@ -1,7 +1,8 @@
 import { useState, useContext, useMemo } from "react";
-import giaPhongService from "../../../services/khachsan/giaPhongService";
-import khungGioService from "../../../services/san/khungGioService";
+import { giaPhongService } from "../../../services/khachsan/giaPhongService";
+import { khungGioService } from "../../../services/san/khungGioService";
 import { AuthContext } from "../../../contexts/AuthContext";
+import { useConfirm } from "../../../contexts/ConfirmContext";
 import {
   Modal,
   PriceInput,
@@ -83,6 +84,7 @@ const PhongBangGiaSection = ({
   showToast,
   expectedQuantity = 1, // ✅ NHẬN PROP NÀY (Mặc định là 1)
 }) => {
+  const confirm = useConfirm();
   const { user } = useContext(AuthContext);
   const ksMa = user?.KS_Ma || user?.ks_ma || null;
 
@@ -281,7 +283,7 @@ const PhongBangGiaSection = ({
   };
 
   const handleDeleteDot = async (tenDot) => {
-    if (!window.confirm(`Xóa đợt giá "${tenDot}" này?`)) return;
+    if (!(await confirm(`Xóa đợt giá "${tenDot}" này?`, { title: "Xác nhận xoá", confirmText: "Xoá", danger: true }))) return;
 
     if (isCreating) {
       setCacDotGia((prev) =>
@@ -328,7 +330,7 @@ const PhongBangGiaSection = ({
         await khungGioService.update(editingKg.kg_ma, kgData);
         showToast("Cập nhật khung giờ thành công!");
       } else {
-        await khungGioService.create({ ...kgData, ks_ma: ksMa });
+        await khungGioService.create(kgData);
         showToast("Thêm khung giờ thành công!");
       }
       setKgOpen(false);

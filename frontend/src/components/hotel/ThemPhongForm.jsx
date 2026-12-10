@@ -1,8 +1,8 @@
 // src/components/hotel/ThemPhongForm.jsx
 import { useState, useEffect } from "react";
-import danhMucPhongService from "../../services/khachsan/danhMucPhongService";
-import loaiPhongService from "../../services/san/loaiPhongService";
-import nganhDichVuService from "../../services/san/nganhDichVuService";
+import { danhMucPhongService } from "../../services/khachsan/danhMucPhongService";
+import { loaiPhongService } from "../../services/san/loaiPhongService";
+import { nganhDichVuService } from "../../services/san/nganhDichVuService";
 
 const EMPTY_FORM = {
   tu_phong: "",
@@ -36,15 +36,15 @@ const ThemPhongForm = ({ tangStt, ksMa, onSubmit, onCancel }) => {
 
   useEffect(() => {
     Promise.all([
-      danhMucPhongService.getAllByKs(ksMa),
+      danhMucPhongService.getAllByKs(),
       loaiPhongService.lookup(),
       nganhDichVuService.getLeafNodes(),
     ])
-      .then(([dmpRes, lpRes, ndvRes]) => {
+      .then(([dmpRows, lpRows, ndvRows]) => {
         setOptions({
-          dmp: dmpRes.data || [],
-          lp: lpRes || [],
-          ndv: ndvRes.data || [],
+          dmp: dmpRows || [],
+          lp: lpRows || [],
+          ndv: ndvRows || [],
         });
       })
       .catch((err) => console.error("Lỗi tải danh mục:", err));
@@ -198,8 +198,8 @@ const ThemPhongForm = ({ tangStt, ksMa, onSubmit, onCancel }) => {
           >
             <option value="">-- Chọn ngành --</option>
             {options.ndv.map((o) => (
-              <option key={o.NDV_Ma} value={o.NDV_Ma}>
-                {o.NDV_Ten}
+              <option key={o.ndv_ma} value={o.ndv_ma}>
+                {o.ndv_ten}
               </option>
             ))}
           </select>

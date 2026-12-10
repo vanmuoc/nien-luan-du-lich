@@ -1,55 +1,51 @@
-// backend/src/controllers/khachsan/maGiamGiaKhachSanController.js
+// src/controllers/khachsan/maGiamGiaKhachSanController.js
 const MaGiamGiaKhachSanService = require('../../services/khachsan/maGiamGiaKhachSanService');
+const { getHotelId } = require('../../middlewares/auth');
+const { created, paginated, ok, noContent } = require('../../shared/http/respond');
 
 const MaGiamGiaKhachSanController = {
-  getAll: async (req, res) => {
+  getAll: async (req, res, next) => {
     try {
-      const { ksMa } = req.query;
-      const data = await MaGiamGiaKhachSanService.getAllByKs(ksMa);
-      res.status(200).json(data);
+      const { items, meta } = await MaGiamGiaKhachSanService.getPage(
+        getHotelId(req),
+        req.validatedQuery
+      );
+      return paginated(res, items, meta);
     } catch (error) {
-      console.error("LỖI GET ALL MGG KHÁCH SẠN:", error);
-      res.status(500).json({ message: error.message });
+      return next(error);
     }
   },
 
-  create: async (req, res) => {
+  create: async (req, res, next) => {
     try {
-      const data = { ...req.body };
-      if (req.file) {
-        data.MGG_KS_HinhAnh = `/uploads/vouchers/${req.file.filename}`;
-      }
-      const newData = await MaGiamGiaKhachSanService.create(data);
-      res.status(201).json(newData);
+      const data = await MaGiamGiaKhachSanService.create(getHotelId(req), req.body);
+      return created(res, data, 'Thêm mã giảm giá thành công');
     } catch (error) {
-      console.error("LỖI CREATE MGG KHÁCH SẠN:", error);
-      res.status(400).json({ message: error.message });
+      return next(error);
     }
   },
 
-  update: async (req, res) => {
+  update: async (req, res, next) => {
     try {
-      const data = { ...req.body };
-      if (req.file) {
-        data.MGG_KS_HinhAnh = `/uploads/vouchers/${req.file.filename}`;
-      }
-      const updatedData = await MaGiamGiaKhachSanService.update(req.params.id, data);
-      res.status(200).json(updatedData);
+      const data = await MaGiamGiaKhachSanService.update(
+        getHotelId(req),
+        req.params.id,
+        req.body
+      );
+      return ok(res, data, 'Cập nhật mã giảm giá thành công');
     } catch (error) {
-      console.error("LỖI UPDATE MGG KHÁCH SẠN:", error);
-      res.status(400).json({ message: error.message });
+      return next(error);
     }
   },
 
-  delete: async (req, res) => {
+  delete: async (req, res, next) => {
     try {
-      await MaGiamGiaKhachSanService.delete(req.params.id);
-      res.status(200).json({ message: "Xóa thành công" });
+      await MaGiamGiaKhachSanService.delete(getHotelId(req), req.params.id);
+      return noContent(res);
     } catch (error) {
-      console.error("LỖI DELETE MGG KHÁCH SẠN:", error);
-      res.status(400).json({ message: error.message });
+      return next(error);
     }
-  }
+  },
 };
 
 module.exports = MaGiamGiaKhachSanController;

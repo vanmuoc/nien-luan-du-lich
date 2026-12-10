@@ -1,77 +1,50 @@
-// backend/src/controllers/khachsan/danhMucDichVuKSController.js
+// src/controllers/khachsan/danhMucDichVuKSController.js
 const DanhMucDichVuKSService = require('../../services/khachsan/danhMucDichVuKSService');
 const { getHotelId } = require('../../middlewares/auth');
+const { ok, created, noContent, paginated } = require('../../shared/http/respond');
 
 const DanhMucDichVuKSController = {
-  getAllDanhMucDichVuKS: async (req, res, next) => {
+  getAll: async (req, res, next) => {
     try {
-      // ks_ma lấy từ token, không tin query (BE-AUTH-10, SEC-10)
-      const data = await DanhMucDichVuKSService.getAll(getHotelId(req));
-      res.json(data);
+      return ok(res, await DanhMucDichVuKSService.getAll(getHotelId(req)));
     } catch (error) {
-      next(error);
+      return next(error);
     }
   },
 
-  createDanhMucDichVuKS: async (req, res) => {
+  getPage: async (req, res, next) => {
     try {
-      // Multer đã đẩy text fields vào req.body, file vào req.file
-      const iconUrl = req.file ? `/uploads/icons/${req.file.filename}` : null;
-
-      const data = {
-        dmdvks_ten: req.body.dmdvks_ten,
-        dmdvks_mota: req.body.dmdvks_mota,
-        dmdvks_icon: iconUrl,
-        ks_ma: getHotelId(req),
-      };
-
-      const result = await DanhMucDichVuKSService.create(data);
-      res.status(201).json(result);
+      const { items, meta } = await DanhMucDichVuKSService.getPage(getHotelId(req), req.validatedQuery);
+      return paginated(res, items, meta);
     } catch (error) {
-      if (error.code === 'LIMIT_FILE_SIZE') {
-        return res.status(400).json({ message: 'File ảnh vượt quá 2MB.' });
-      }
-      res.status(400).json({ message: error.message });
+      return next(error);
     }
   },
 
-  updateDanhMucDichVuKS: async (req, res) => {
+  create: async (req, res, next) => {
     try {
-      let iconUrl = null;
-
-      if (req.file) {
-        iconUrl = `/uploads/icons/${req.file.filename}`;
-      } else if (req.body.dmdvks_icon) {
-        iconUrl = req.body.dmdvks_icon;
-      }
-
-      const data = {
-        dmdvks_ten: req.body.dmdvks_ten,
-        dmdvks_mota: req.body.dmdvks_mota,
-        dmdvks_icon: iconUrl,
-      };
-
-      const result = await DanhMucDichVuKSService.update(req.params.id, data);
-      res.json(result);
+      const data = await DanhMucDichVuKSService.create(getHotelId(req), req.body);
+      return created(res, data, 'Thêm danh mục dịch vụ thành công');
     } catch (error) {
-      if (error.code === 'LIMIT_FILE_SIZE') {
-        return res.status(400).json({ message: 'File ảnh vượt quá 2MB.' });
-      }
-      res.status(400).json({ message: error.message });
+      return next(error);
     }
   },
 
-  deleteDanhMucDichVuKS: async (req, res) => {
+  update: async (req, res, next) => {
     try {
-      await DanhMucDichVuKSService.delete(req.params.id);
-      res.json({ message: 'Đã xóa danh mục dịch vụ.' });
+      const data = await DanhMucDichVuKSService.update(getHotelId(req), req.params.id, req.body);
+      return ok(res, data, 'Cập nhật danh mục dịch vụ thành công');
     } catch (error) {
-      if (error.code === '23503') {
-        return res.status(400).json({
-          message: 'Không thể xóa: đang có dữ liệu liên quan thuộc danh mục này.',
-        });
-      }
-      res.status(400).json({ message: error.message });
+      return next(error);
+    }
+  },
+
+  delete: async (req, res, next) => {
+    try {
+      await DanhMucDichVuKSService.delete(getHotelId(req), req.params.id);
+      return noContent(res);
+    } catch (error) {
+      return next(error);
     }
   },
 };

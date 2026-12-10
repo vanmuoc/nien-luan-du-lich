@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
-import danhMucPhongService from "../../../services/khachsan/danhMucPhongService";
-import loaiPhongService from "../../../services/san/loaiPhongService";
-import nganhDichVuService from "../../../services/san/nganhDichVuService";
+import { danhMucPhongService } from "../../../services/khachsan/danhMucPhongService";
+import { loaiPhongService } from "../../../services/san/loaiPhongService";
+import { nganhDichVuService } from "../../../services/san/nganhDichVuService";
 import { labelCls, ghostBtnCls } from "./phongShared";
 
 const blueInputCls =
@@ -40,15 +40,15 @@ const ThemPhongPanel = ({
 
   useEffect(() => {
     Promise.all([
-      danhMucPhongService.getAllByKs(ksMa),
+      danhMucPhongService.getAllByKs(),
       loaiPhongService.lookup(),
       nganhDichVuService.getLeafNodes(),
     ])
       .then(([dmpRes, lpRes, ndvRes]) => {
         setOptions({
-          dmp: dmpRes.data || [],
+          dmp: dmpRes || [],
           lp: lpRes || [],
-          ndv: ndvRes.data || [],
+          ndv: ndvRes || [],
         });
       })
       .catch((err) => console.error("Lỗi tải danh mục:", err));
@@ -276,8 +276,8 @@ const ThemPhongPanel = ({
             >
               <option value="">-- Chọn ngành --</option>
               {options.ndv.map((o) => (
-                <option key={o.NDV_Ma} value={o.NDV_Ma}>
-                  {o.NDV_Ten}
+                <option key={o.ndv_ma} value={o.ndv_ma}>
+                  {o.ndv_ten}
                 </option>
               ))}
             </select>

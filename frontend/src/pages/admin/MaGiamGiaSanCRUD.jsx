@@ -1,111 +1,86 @@
-import { useState, useEffect } from "react";
-import maGiamGiaSanService from "../../services/san/maGiamGiaSanService";
+import { useState } from "react";
+import { maGiamGiaSanService } from "../../services/san/maGiamGiaSanService";
 import CrudDrawer from "../../components/common/Crud/CrudDrawer";
 import CrudDataTable from "../../components/common/Crud/CrudDataTable";
 import ToastNotification from "../../components/common/Crud/ToastNotification";
+import Pagination from "../../components/common/Pagination";
 import VoucherCard from "../../components/common/Voucher/VoucherCard";
 import VoucherDetailDrawer from "../../components/common/Voucher/VoucherDetailDrawer";
 import VoucherToolbar from "../../components/common/Voucher/VoucherToolbar";
 import VoucherForm from "../../components/common/Voucher/VoucherForm";
+import { usePagedList } from "../../hooks/usePagedList";
+import { useDebouncedValue } from "../../hooks/useDebouncedValue";
+import { useConfirm } from "../../contexts/ConfirmContext";
+import { toApiError } from "../../config/http";
+
+const EMPTY_TOAST = { show: false, message: "", type: "success" };
+
+const initialFormState = {
+  mgg_san_ma: "",
+  mgg_san_ten: "",
+  mgg_san_mota: "",
+  mgg_san_hinhanh: "",
+  mgg_san_trangthai: true,
+  mgg_san_thoidiembatdau: "",
+  mgg_san_thoidiemketthuc: "",
+  mgg_san_giatridontoithieu: 0,
+  mgg_san_soluongconlai: 100,
+  mgg_san_phantramgiam: 10,
+  mgg_san_soluongbandau: 100,
+  mgg_san_sotiengiamtoidamoilan: 0,
+};
+
+/** `datetime-local` cần chuỗi `YYYY-MM-DDTHH:mm`, DB trả ISO. */
+const formatDateForInput = (dateStr) => {
+  if (!dateStr) return "";
+  const date = new Date(dateStr);
+  if (Number.isNaN(date.getTime())) return "";
+  const tzOffset = date.getTimezoneOffset() * 60000;
+  return new Date(date.getTime() - tzOffset).toISOString().slice(0, 16);
+};
 
 const MaGiamGiaSanCRUD = () => {
-  const [vouchers, setVouchers] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [viewMode, setViewMode] = useState("grid");
+  const confirm = useConfirm();
+  const [search, setSearch] = useState("");
+  const q = useDebouncedValue(search);
   const [filterStatus, setFilterStatus] = useState("all");
+  const [viewMode, setViewMode] = useState("grid");
+
+  const list = usePagedList(maGiamGiaSanService.getPage, {
+    q,
+    params: { status: filterStatus },
+    removeItem: maGiamGiaSanService.remove,
+  });
 
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [isDetailOpen, setIsDetailOpen] = useState(false);
   const [editingVoucher, setEditingVoucher] = useState(null);
   const [selectedVoucher, setSelectedVoucher] = useState(null);
   const [imageFile, setImageFile] = useState(null);
-  const [currentMerchantId, setCurrentMerchantId] = useState("");
-
-  useEffect(() => {
-    try {
-      const userStr = localStorage.getItem("user");
-      if (userStr) {
-        const user = JSON.parse(userStr);
-        setCurrentMerchantId(user.STMDTL_Ma || user.maSan || "SAN_MAC_DINH");
-      }
-    } catch (error) {
-      console.error("Lỗi đọc thông tin user từ localStorage:", error);
-    }
-  }, []);
-
-  const initialFormState = {
-    MGG_San_Ma: "",
-    MGG_San_Ten: "",
-    MGG_San_Mota: "",
-    MGG_San_HinhAnh: "",
-    MGG_San_TrangThai: true,
-    MGG_San_ThoiDiemBatDau: "",
-    MGG_San_ThoiDiemKetThuc: "",
-    MGG_San_GiaTriDonToiThieu: 0,
-    MGG_San_SoLuongConLai: 0,
-    MGG_San_PhanTramGiam: 0,
-    MGG_San_SoLuongBanDau: 100,
-    MGG_San_SoTienToiDaMoiLan: 0,
-    STMDTL_Ma: "",
-  };
-
   const [formData, setFormData] = useState(initialFormState);
   const [formError, setFormError] = useState("");
-  const [toast, setToast] = useState({
-    show: false,
-    message: "",
-    type: "success",
-  });
+  const [submitting, setSubmitting] = useState(false);
+  const [toast, setToast] = useState(EMPTY_TOAST);
 
   const showToast = (message, type = "success") => {
     setToast({ show: true, message, type });
-    setTimeout(() => setToast((prev) => ({ ...prev, show: false })), 3000);
+    setTimeout(() => setToast(EMPTY_TOAST), 3000);
   };
 
-  const generateUniqueVoucherCode = () => {
-    const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
-    let isUnique = false;
-    let newCode = "";
-    while (!isUnique) {
-      newCode = "VCH";
-      for (let i = 0; i < 7; i++) {
-        newCode += chars.charAt(Math.floor(Math.random() * chars.length));
-      }
-      const isExist = vouchers.some((v) => v.MGG_San_Ma === newCode);
-      if (!isExist) isUnique = true;
-    }
-    return newCode;
+  const handleStatusFilter = (value) => {
+    setFilterStatus(value);
+    if (list.page !== 1) list.setPage(1);
   };
 
-  const fetchData = async () => {
-    try {
-      setLoading(true);
-      const res = await maGiamGiaSanService.getAll();
-      const data = Array.isArray(res.data) ? res.data : res.data?.data || [];
-      setVouchers(data);
-    } catch (error) {
-      console.error("Lỗi tải dữ liệu:", error);
-      showToast("Không thể tải dữ liệu từ máy chủ", "error");
-    } finally {
-      setLoading(false);
-    }
+  const handleSearch = (value) => {
+    setSearch(value);
+    if (list.page !== 1) list.setPage(1);
   };
-
-  useEffect(() => {
-    fetchData();
-  }, []);
 
   const handleOpenAdd = () => {
     setEditingVoucher(null);
     setImageFile(null);
-    setFormData({
-      ...initialFormState,
-      MGG_San_Ma: generateUniqueVoucherCode(),
-      MGG_San_SoLuongBanDau: 100,
-      MGG_San_SoLuongConLai: 100,
-      MGG_San_PhanTramGiam: 10,
-      STMDTL_Ma: currentMerchantId,
-    });
+    setFormData({ ...initialFormState });
     setFormError("");
     setIsDrawerOpen(true);
   };
@@ -113,20 +88,12 @@ const MaGiamGiaSanCRUD = () => {
   const handleOpenEdit = (voucher) => {
     setEditingVoucher(voucher);
     setImageFile(null);
-    const formatDateForInput = (dateStr) => {
-      if (!dateStr) return "";
-      const date = new Date(dateStr);
-      const tzOffset = date.getTimezoneOffset() * 60000;
-      return new Date(date.getTime() - tzOffset).toISOString().slice(0, 16);
-    };
     setFormData({
+      ...initialFormState,
       ...voucher,
-      MGG_San_ThoiDiemBatDau: formatDateForInput(
-        voucher.MGG_San_ThoiDiemBatDau,
-      ),
-      MGG_San_ThoiDiemKetThuc: formatDateForInput(
-        voucher.MGG_San_ThoiDiemKetThuc,
-      ),
+      mgg_san_thoidiembatdau: formatDateForInput(voucher.mgg_san_thoidiembatdau),
+      mgg_san_thoidiemketthuc: formatDateForInput(voucher.mgg_san_thoidiemketthuc),
+      mgg_san_hinhanh: voucher.mgg_san_hinhanh || "",
     });
     setFormError("");
     setIsDrawerOpen(true);
@@ -135,73 +102,69 @@ const MaGiamGiaSanCRUD = () => {
   const handleDelete = async (code, name) => {
     if (!code) return;
     if (
-      window.confirm(
+      !(await confirm(
         `Bạn có chắc chắn muốn xóa mã giảm giá "${name}" (${code})?`,
-      )
-    ) {
-      try {
-        await maGiamGiaSanService.delete(code);
-        showToast(`Đã xóa mã ${code} thành công!`);
-        fetchData();
-      } catch (error) {
-        showToast(error.response?.data?.message || "Lỗi khi xóa", "error");
-      }
+        { title: "Xóa mã giảm giá", confirmText: "Xóa" }
+      ))
+    )
+      return;
+    try {
+      await list.remove(code);
+      showToast(`Đã xóa mã ${code} thành công!`);
+    } catch (error) {
+      showToast(toApiError(error).message, "error");
     }
   };
 
   const handleSave = async (e) => {
-    if (e) e.preventDefault();
-    if (!formData.MGG_San_Ten) {
+    e?.preventDefault?.();
+    if (!formData.mgg_san_ten) {
       setFormError("Vui lòng nhập Tên chương trình.");
       return;
     }
-    const phanTram = Number(formData.MGG_San_PhanTramGiam);
+    const phanTram = Number(formData.mgg_san_phantramgiam);
     if (phanTram < 0 || phanTram > 100) {
       setFormError("Phần trăm giảm phải từ 0 đến 100.");
       return;
     }
-    if (
-      Number(formData.MGG_San_SoLuongConLai) >
-      Number(formData.MGG_San_SoLuongBanDau)
-    ) {
-      setFormError(
-        "Số lượng còn lại không được lớn hơn Tổng số lượng ban đầu.",
-      );
+    if (Number(formData.mgg_san_soluongconlai) > Number(formData.mgg_san_soluongbandau)) {
+      setFormError("Số lượng còn lại không được lớn hơn Tổng số lượng ban đầu.");
       return;
     }
 
+    setSubmitting(true);
+    setFormError("");
     try {
-      const dataToSend = new FormData();
-      Object.keys(formData).forEach((key) => {
-        if (formData[key] !== null && formData[key] !== undefined) {
-          dataToSend.append(key, formData[key]);
-        }
-      });
+      // Không gửi mgg_san_ma: backend tự sinh mã cho bản ghi mới.
+      const payload = { ...formData };
+      delete payload.mgg_san_ma;
+      delete payload.stmdtl_ma;
 
+      let body = payload;
       if (imageFile) {
-        dataToSend.append("image", imageFile);
-      } else if (
-        editingVoucher &&
-        formData.MGG_San_HinhAnh &&
-        !formData.MGG_San_HinhAnh.startsWith("blob:")
-      ) {
-        dataToSend.append("MGG_San_HinhAnh", formData.MGG_San_HinhAnh);
+        body = new FormData();
+        Object.entries(payload).forEach(([key, value]) => {
+          if (value !== null && value !== undefined) body.append(key, value);
+        });
+        body.append("image", imageFile);
       }
 
       if (editingVoucher) {
-        await maGiamGiaSanService.update(editingVoucher.MGG_San_Ma, dataToSend);
-        showToast(`Cập nhật mã ${formData.MGG_San_Ma} thành công!`);
+        await maGiamGiaSanService.update(editingVoucher.mgg_san_ma, body);
+        showToast(`Cập nhật mã ${editingVoucher.mgg_san_ma} thành công!`);
       } else {
-        await maGiamGiaSanService.create(dataToSend);
-        showToast(`Tạo mới mã ${formData.MGG_San_Ma} thành công!`);
+        await maGiamGiaSanService.create(body);
+        showToast("Tạo mới mã giảm giá thành công!");
       }
       setIsDrawerOpen(false);
       setImageFile(null);
-      fetchData();
+      list.reload();
     } catch (error) {
-      setFormError(
-        error.response?.data?.message || "Có lỗi xảy ra khi lưu dữ liệu.",
-      );
+      const apiError = toApiError(error);
+      const details = (apiError.errors || []).map((item) => item.message).filter(Boolean).join("; ");
+      setFormError(details ? `${apiError.message}: ${details}` : apiError.message);
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -224,72 +187,57 @@ const MaGiamGiaSanCRUD = () => {
     showToast(`Đã sao chép mã [${code}]`);
   };
 
-  // Lọc dữ liệu
-  const filteredVouchers = vouchers.filter((v) => {
-    const now = new Date().getTime();
-    const endDate = v.MGG_San_ThoiDiemKetThuc
-      ? new Date(v.MGG_San_ThoiDiemKetThuc).getTime()
-      : null;
-    const isTimeExpired = endDate ? now > endDate : false;
-    const isOutOfStock = Number(v.MGG_San_SoLuongConLai) <= 0;
-    const isValid = !isTimeExpired && !isOutOfStock && v.MGG_San_TrangThai;
-
-    if (filterStatus === "valid") return isValid;
-    if (filterStatus === "invalid") return !isValid;
-    return true;
-  });
-
   const tableColumns = [
     {
-      key: "MGG_San_Ma",
-      label: "MGG_San_Ma",
+      key: "mgg_san_ma",
+      label: "Mã",
       render: (item) => (
-        <span className="font-mono font-bold text-primary">
-          {item.MGG_San_Ma}
-        </span>
+        <span className="font-mono font-bold text-primary">{item.mgg_san_ma}</span>
       ),
     },
     {
-      key: "MGG_San_Ten",
+      key: "mgg_san_ten",
       label: "Tên chương trình",
       render: (item) => (
-        <span className="font-medium text-on-surface">{item.MGG_San_Ten}</span>
+        <span className="font-medium text-on-surface">{item.mgg_san_ten}</span>
       ),
     },
     {
-      key: "MGG_San_PhanTramGiam",
+      key: "mgg_san_phantramgiam",
       label: "Giảm giá",
       render: (item) => (
-        <span className="font-semibold text-primary">
-          {item.MGG_San_PhanTramGiam}%
-        </span>
+        <span className="font-semibold text-primary">{item.mgg_san_phantramgiam}%</span>
       ),
     },
     {
-      key: "MGG_San_SoLuongConLai",
+      key: "mgg_san_soluongconlai",
       label: "SL Còn lại / Tổng",
       render: (item) => (
         <span>
-          <strong className="text-primary">{item.MGG_San_SoLuongConLai}</strong>{" "}
-          / {item.MGG_San_SoLuongBanDau}
+          <strong className="text-primary">{item.mgg_san_soluongconlai}</strong> /{" "}
+          {item.mgg_san_soluongbandau}
         </span>
       ),
     },
     {
-      key: "MGG_San_TrangThai",
+      key: "mgg_san_trangthai",
       label: "Trạng thái",
       render: (item) => {
-        const now = new Date().getTime();
-        const endDate = item.MGG_San_ThoiDiemKetThuc
-          ? new Date(item.MGG_San_ThoiDiemKetThuc).getTime()
+        const now = Date.now();
+        const endDate = item.mgg_san_thoidiemketthuc
+          ? new Date(item.mgg_san_thoidiemketthuc).getTime()
           : null;
         const isValid =
           !(endDate && now > endDate) &&
-          Number(item.MGG_San_SoLuongConLai) > 0 &&
-          item.MGG_San_TrangThai;
+          Number(item.mgg_san_soluongconlai) > 0 &&
+          item.mgg_san_trangthai;
         return (
           <span
-            className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold ${isValid ? "text-tertiary-container bg-tertiary-fixed/60" : "text-error bg-error-container/60"}`}
+            className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold ${
+              isValid
+                ? "text-tertiary-container bg-tertiary-fixed/60"
+                : "text-error bg-error-container/60"
+            }`}
           >
             {isValid ? "Kích hoạt" : "Hết hiệu lực"}
           </span>
@@ -300,63 +248,83 @@ const MaGiamGiaSanCRUD = () => {
 
   return (
     <div className="h-full flex flex-col p-6 space-y-6 overflow-y-auto bg-background">
-      {/* 1. TOOLBAR */}
       <VoucherToolbar
         filterStatus={filterStatus}
-        setFilterStatus={setFilterStatus}
+        setFilterStatus={handleStatusFilter}
         viewMode={viewMode}
         setViewMode={setViewMode}
         onAdd={handleOpenAdd}
       />
 
-      {/* 2. DANH SÁCH (GRID / TABLE) */}
+      <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+        <input
+          type="text"
+          value={search}
+          onChange={(e) => handleSearch(e.target.value)}
+          placeholder="Tìm theo mã hoặc tên chương trình..."
+          className="w-full sm:max-w-md min-h-11 px-3.5 py-2 bg-surface-container-lowest border border-outline-variant rounded-lg text-body-md text-on-surface placeholder:text-outline focus:outline-none focus:ring-2 focus:ring-primary-container"
+        />
+        <span className="text-body-sm text-on-surface-variant">
+          Tổng: {list.total} mã
+        </span>
+      </div>
+
       {viewMode === "grid" ? (
-        <section className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
-          {loading ? (
-            <div className="col-span-full text-center py-10 text-outline">
-              Đang tải dữ liệu...
-            </div>
-          ) : filteredVouchers.length === 0 ? (
-            <div className="col-span-full text-center py-10 text-outline">
-              Không có mã giảm giá nào phù hợp với bộ lọc.
-            </div>
-          ) : (
-            filteredVouchers.map((voucher, index) => (
+        list.loading ? (
+          <div className="text-center py-10 text-outline">Đang tải dữ liệu...</div>
+        ) : list.error ? (
+          <div className="text-center py-10 text-error">{list.error}</div>
+        ) : list.items.length === 0 ? (
+          <div className="text-center py-10 text-outline">
+            Không có mã giảm giá nào phù hợp với bộ lọc.
+          </div>
+        ) : (
+          <section className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 3xl:grid-cols-4 gap-5">
+            {list.items.map((voucher) => (
               <VoucherCard
-                key={voucher.MGG_San_Ma || `voucher-${index}`}
+                key={voucher.mgg_san_ma}
                 voucher={voucher}
                 onEdit={handleOpenEdit}
                 onDelete={handleDelete}
                 onView={handleViewDetail}
                 onCopy={handleCopyCode}
               />
-            ))
-          )}
-        </section>
+            ))}
+          </section>
+        )
       ) : (
         <CrudDataTable
           columns={tableColumns}
-          data={filteredVouchers}
-          loading={loading}
-          keyField="MGG_San_Ma"
-          nameField="MGG_San_Ten"
+          data={list.items}
+          loading={list.loading}
+          error={list.error}
+          onRetry={list.reload}
+          keyField="mgg_san_ma"
+          nameField="mgg_san_ten"
           onEdit={handleOpenEdit}
           onDelete={handleDelete}
           onRowClick={handleViewDetail}
         />
       )}
 
-      {/* 3. FORM THÊM / SỬA */}
+      <Pagination
+        page={list.page}
+        pageSize={list.pageSize}
+        total={list.total}
+        totalPages={list.totalPages}
+        onPageChange={list.setPage}
+        onPageSizeChange={list.setPageSize}
+      />
+
       <CrudDrawer
         isOpen={isDrawerOpen}
         onClose={() => setIsDrawerOpen(false)}
-        title={
-          editingVoucher ? "Chỉnh Sửa Mã Giảm Giá" : "Thêm Mã Giảm Giá Mới"
-        }
-        description="Cơ sở dữ liệu: bảng MaGiamGiaSan"
+        title={editingVoucher ? "Chỉnh Sửa Mã Giảm Giá" : "Thêm Mã Giảm Giá Mới"}
+        description="Bảng dữ liệu: magiamgiasan"
         isEditing={!!editingVoucher}
         onSubmit={handleSave}
         error={formError}
+        submitting={submitting}
       >
         <VoucherForm
           formData={formData}
@@ -367,7 +335,6 @@ const MaGiamGiaSanCRUD = () => {
         />
       </CrudDrawer>
 
-      {/* 4. DRAWER XEM CHI TIẾT */}
       <VoucherDetailDrawer
         isOpen={isDetailOpen}
         onClose={() => setIsDetailOpen(false)}

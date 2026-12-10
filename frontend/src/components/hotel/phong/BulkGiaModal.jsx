@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import khungGioService from "../../../services/san/khungGioService";
+import { khungGioService } from "../../../services/san/khungGioService";
 import {
   PriceInput,
   fmtTimeShort,
@@ -15,16 +15,18 @@ const BulkGiaModal = ({ isOpen, onClose, selectedMas, ksMa, onSuccess }) => {
   const [prices, setPrices] = useState({});
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState("");
 
   useEffect(() => {
     if (!isOpen || !ksMa) return;
     setLoading(true);
     khungGioService
-      .getAll(ksMa)
-      .then((res) => {
-        setKhungGios(res.data || []);
+      .getAll()
+      .then((rows) => {
+        const list = rows || [];
+        setKhungGios(list);
         const init = {};
-        (res.data || []).forEach((kg) => (init[kg.kg_ma] = ""));
+        list.forEach((kg) => (init[kg.kg_ma] = ""));
         setPrices(init);
       })
       .finally(() => setLoading(false));
@@ -33,20 +35,26 @@ const BulkGiaModal = ({ isOpen, onClose, selectedMas, ksMa, onSuccess }) => {
   if (!isOpen) return null;
 
   const handleSave = async () => {
+    setFormError("");
     const dataArray = Object.keys(prices)
       .map((kg_ma) => ({ kg_ma, gp_giathue: Number(prices[kg_ma]) }))
       .filter((item) => item.gp_giathue > 0);
 
-    if (dataArray.length === 0)
-      return alert("Vui lòng nhập ít nhất 1 mức giá.");
-    if (!ngayApDung) return alert("Vui lòng chọn ngày áp dụng.");
+    if (dataArray.length === 0) {
+      setFormError("Vui lòng nhập ít nhất 1 mức giá.");
+      return;
+    }
+    if (!ngayApDung) {
+      setFormError("Vui lòng chọn ngày áp dụng.");
+      return;
+    }
 
     setSaving(true);
     try {
       await onSuccess({ phongMas: selectedMas, dataArray, ngayApDung });
       onClose();
     } catch (error) {
-      alert(error.response?.data?.message || "Lỗi khi lưu");
+      setFormError(error.response?.data?.message || "Lỗi khi lưu");
     } finally {
       setSaving(false);
     }
@@ -77,6 +85,12 @@ const BulkGiaModal = ({ isOpen, onClose, selectedMas, ksMa, onSuccess }) => {
         </div>
 
         <div className="p-6 overflow-y-auto space-y-4">
+          {formError && (
+            <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600" role="alert">
+              {formError}
+            </p>
+          )}
+
           <div className="bg-blue-50 p-4 rounded-xl border border-blue-100">
             <label className="text-sm font-semibold text-slate-800 block mb-2">
               Ngày bắt đầu áp dụng

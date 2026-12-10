@@ -243,7 +243,7 @@ const DashboardLayout = ({
   };
 
   return (
-    <div className="min-h-screen flex bg-slate-100 font-sans text-slate-800">
+    <div className="flex min-h-dvh bg-slate-100 font-sans text-slate-800">
       <style>{`
         @keyframes fadeUp {
           from { opacity: 0; transform: translateY(8px); }
@@ -261,7 +261,7 @@ const DashboardLayout = ({
 
       {/* SIDEBAR */}
       <div
-        className={`fixed inset-y-0 left-0 z-50 transition-all duration-300 ease-in-out lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 transition-all duration-300 ease-in-out lg:sticky lg:top-0 lg:h-dvh lg:translate-x-0 ${
           mobileOpen ? "translate-x-0" : "-translate-x-full"
         } ${collapsed ? "w-20" : "w-64"}`}
       >
@@ -288,7 +288,7 @@ const DashboardLayout = ({
         <main className="flex-1 p-4 md:p-6 lg:p-8">
           <div
             key={location.pathname}
-            className="mx-auto max-w-7xl"
+            className="mx-auto w-full max-w-content"
             style={{ animation: "fadeUp .35s ease-out" }}
           >
             <Outlet />

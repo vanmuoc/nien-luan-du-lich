@@ -9,6 +9,15 @@ const SanThuongMaiModel = {
         return result.rows[0];
     },
 
+    /** Tìm sàn theo khóa chính (dùng cho token/ownership). */
+    findById: async (id) => {
+        const result = await db.query(
+            'SELECT stmdtl_ma, stmdtl_ten, stmdtl_email, stmdtl_sdt FROM santhuongmaidientudulich WHERE stmdtl_ma = $1',
+            [id]
+        );
+        return result.rows[0] || null;
+    },
+
     // 2. Lấy mã sàn lớn nhất hiện tại trong Database
     getLatestMa: async () => {
         // Dùng CAST(SUBSTRING(...) AS INTEGER) để sắp xếp theo số (1, 2, 10, 11...)

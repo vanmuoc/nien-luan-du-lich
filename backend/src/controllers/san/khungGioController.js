@@ -1,42 +1,53 @@
+// src/controllers/san/khungGioController.js
 const KhungGioService = require('../../services/san/khungGioService');
 const { getHotelId } = require('../../middlewares/auth');
+const { ok, created, noContent, paginated } = require('../../shared/http/respond');
 
 const KhungGioController = {
   getAll: async (req, res, next) => {
     try {
       // ks_ma lấy từ token, không tin query (BE-AUTH-10, SEC-10)
-      const data = await KhungGioService.getAll(getHotelId(req));
-      res.json(data);
+      return ok(res, await KhungGioService.getAll(getHotelId(req)));
     } catch (error) {
-      next(error);
+      return next(error);
     }
   },
-  create: async (req, res) => {
+
+  getPage: async (req, res, next) => {
     try {
-      res.status(201).json(await KhungGioService.create(req.body));
+      const { items, meta } = await KhungGioService.getPage(getHotelId(req), req.validatedQuery);
+      return paginated(res, items, meta);
     } catch (error) {
-      res.status(400).json({ message: error.message });
+      return next(error);
     }
   },
-  update: async (req, res) => {
+
+  create: async (req, res, next) => {
     try {
-      res.json(await KhungGioService.update(req.params.id, req.body));
+      const data = await KhungGioService.create(getHotelId(req), req.body);
+      return created(res, data, 'Thêm khung giờ thành công');
     } catch (error) {
-      res.status(400).json({ message: error.message });
+      return next(error);
     }
   },
-  delete: async (req, res) => {
+
+  update: async (req, res, next) => {
     try {
-      await KhungGioService.delete(req.params.id);
-      res.json({ message: 'Đã xóa khung giờ.' });
+      const data = await KhungGioService.update(getHotelId(req), req.params.id, req.body);
+      return ok(res, data, 'Cập nhật khung giờ thành công');
     } catch (error) {
-      // Bắt lỗi FK nếu khung giờ đã được dùng trong bảng giá
-      if (error.code === '23503') {
-         return res.status(400).json({ message: 'Không thể xóa: Khung giờ đang được sử dụng trong bảng giá.' });
-      }
-      res.status(400).json({ message: error.message });
+      return next(error);
     }
-  }
+  },
+
+  delete: async (req, res, next) => {
+    try {
+      await KhungGioService.delete(getHotelId(req), req.params.id);
+      return noContent(res);
+    } catch (error) {
+      return next(error);
+    }
+  },
 };
 
 module.exports = KhungGioController;

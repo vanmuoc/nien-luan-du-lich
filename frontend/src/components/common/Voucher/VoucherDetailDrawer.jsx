@@ -1,20 +1,29 @@
 // frontend/src/components/common/Voucher/VoucherDetailDrawer.jsx
 import React from "react";
+import { assetUrl } from "../../../config/assets";
+import { SAN_VOUCHER_FIELDS, pickField } from "./voucherFields";
 
-const VoucherDetailDrawer = ({ isOpen, onClose, voucher }) => {
+const VoucherDetailDrawer = ({
+  isOpen,
+  onClose,
+  voucher,
+  fields = SAN_VOUCHER_FIELDS,
+}) => {
   if (!voucher) return null;
 
-  const getImageUrl = (url) => {
-    if (!url) return null;
-    if (
-      url.startsWith("http") ||
-      url.startsWith("data:image") ||
-      url.startsWith("blob:")
-    ) {
-      return url;
-    }
-    return `http://localhost:8080${url.startsWith("/") ? "" : "/"}${url}`;
-  };
+  const ma = pickField(voucher, fields, "ma") || "N/A";
+  const ten = pickField(voucher, fields, "ten");
+  const hinhAnh = pickField(voucher, fields, "hinhanh");
+  const phanTram = Number(pickField(voucher, fields, "phanTram")) || 0;
+  const giamToiDa = Number(pickField(voucher, fields, "giamToiDa")) || 0;
+  const donToiThieu = Number(pickField(voucher, fields, "donToiThieu")) || 0;
+  const trangThai = Boolean(pickField(voucher, fields, "trangthai"));
+  const soLuongBanDau = Number(pickField(voucher, fields, "soLuongBanDau")) || 0;
+  const soLuongConLai = Number(pickField(voucher, fields, "soLuongConLai")) || 0;
+  const thoiDiemBatDau = pickField(voucher, fields, "batdau");
+  const thoiDiemKetThuc = pickField(voucher, fields, "ketthuc");
+  const moTa = pickField(voucher, fields, "mota");
+  const chuSoHuu = voucher[fields.chuSoHuu] || "N/A";
 
   const formatDate = (dateStr) => {
     if (!dateStr) return "N/A";
@@ -62,15 +71,14 @@ const VoucherDetailDrawer = ({ isOpen, onClose, voucher }) => {
 
         <div className="flex-1 overflow-y-auto p-6 space-y-6">
           <div className="flex flex-col items-center justify-center p-6 bg-surface-container-low rounded-xl border border-outline-variant/50">
-            {voucher.MGG_San_HinhAnh ? (
+            {hinhAnh ? (
               <img
-                src={getImageUrl(voucher.MGG_San_HinhAnh)}
+                src={assetUrl(hinhAnh)}
                 alt="Banner Voucher"
                 className="w-full h-32 object-cover rounded-lg mb-4 border border-outline-variant/30"
                 onError={(e) => {
                   e.target.onerror = null;
-                  e.target.src =
-                    "https://via.placeholder.com/400x150?text=Anh+Khong+Kha+Dung";
+                  e.target.style.display = "none";
                 }}
               />
             ) : (
@@ -81,7 +89,7 @@ const VoucherDetailDrawer = ({ isOpen, onClose, voucher }) => {
               </div>
             )}
             <h3 className="font-mono font-bold text-2xl text-primary tracking-widest border-2 border-dashed border-primary/40 px-4 py-2 rounded-lg bg-surface-container-lowest">
-              {voucher.MGG_San_Ma || "N/A"}
+              {ma}
             </h3>
             <p className="text-label-sm text-outline mt-2 uppercase tracking-wide">
               Mã Giảm Giá
@@ -94,7 +102,7 @@ const VoucherDetailDrawer = ({ isOpen, onClose, voucher }) => {
                 Tên chương trình
               </label>
               <p className="text-body-md font-semibold text-on-surface">
-                {voucher.MGG_San_Ten || "Chưa cập nhật"}
+                {ten || "Chưa cập nhật"}
               </p>
             </div>
 
@@ -104,7 +112,7 @@ const VoucherDetailDrawer = ({ isOpen, onClose, voucher }) => {
                   Phần trăm giảm
                 </label>
                 <p className="text-body-md font-semibold text-primary">
-                  {voucher.MGG_San_PhanTramGiam || 0}%
+                  {phanTram}%
                 </p>
               </div>
               <div>
@@ -112,9 +120,7 @@ const VoucherDetailDrawer = ({ isOpen, onClose, voucher }) => {
                   Giảm tối đa/lượt
                 </label>
                 <p className="text-body-md font-semibold text-primary">
-                  {Number(voucher.MGG_San_SoTienToiDaMoiLan) > 0
-                    ? formatCurrency(voucher.MGG_San_SoTienToiDaMoiLan)
-                    : "Không giới hạn"}
+                  {giamToiDa > 0 ? formatCurrency(giamToiDa) : "Không giới hạn"}
                 </p>
               </div>
             </div>
@@ -125,7 +131,7 @@ const VoucherDetailDrawer = ({ isOpen, onClose, voucher }) => {
                   Đơn tối thiểu
                 </label>
                 <p className="text-body-md font-semibold text-on-surface">
-                  {formatCurrency(voucher.MGG_San_GiaTriDonToiThieu)}
+                  {formatCurrency(donToiThieu)}
                 </p>
               </div>
               <div>
@@ -133,24 +139,23 @@ const VoucherDetailDrawer = ({ isOpen, onClose, voucher }) => {
                   Trạng thái
                 </label>
                 <span
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-label-sm font-semibold ${voucher.MGG_San_TrangThai ? "bg-tertiary-fixed/50 text-tertiary-container" : "bg-error-container/60 text-error"}`}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-label-sm font-semibold ${trangThai ? "bg-tertiary-fixed/50 text-tertiary-container" : "bg-error-container/60 text-error"}`}
                 >
                   <span
-                    className={`w-1.5 h-1.5 rounded-full ${voucher.MGG_San_TrangThai ? "bg-tertiary" : "bg-error"}`}
+                    className={`w-1.5 h-1.5 rounded-full ${trangThai ? "bg-tertiary" : "bg-error"}`}
                   ></span>
-                  {voucher.MGG_San_TrangThai ? "Đang hoạt động" : "Tạm dừng"}
+                  {trangThai ? "Đang hoạt động" : "Tạm dừng"}
                 </span>
               </div>
             </div>
 
-            {/* THÊM MỚI: Số lượng ban đầu */}
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <label className="text-label-sm font-label-sm text-outline block mb-1">
                   Tổng phát hành
                 </label>
                 <p className="text-body-md font-semibold text-on-surface">
-                  {voucher.MGG_San_SoLuongBanDau || 0}
+                  {soLuongBanDau}
                 </p>
               </div>
               <div>
@@ -158,18 +163,16 @@ const VoucherDetailDrawer = ({ isOpen, onClose, voucher }) => {
                   Số lượng còn lại
                 </label>
                 <p className="text-body-md font-semibold text-primary">
-                  {voucher.MGG_San_SoLuongConLai || 0}
+                  {soLuongConLai}
                 </p>
               </div>
             </div>
 
             <div>
               <label className="text-label-sm font-label-sm text-outline block mb-1">
-                Danh mục / Gian hàng (STMDTL_Ma)
+                {fields.nhanChuSoHuu}
               </label>
-              <p className="text-body-md font-mono text-on-surface">
-                {voucher.STMDTL_Ma || "N/A"}
-              </p>
+              <p className="text-body-md font-mono text-on-surface">{chuSoHuu}</p>
             </div>
 
             <div className="grid grid-cols-2 gap-4">
@@ -178,7 +181,7 @@ const VoucherDetailDrawer = ({ isOpen, onClose, voucher }) => {
                   Thời gian bắt đầu
                 </label>
                 <p className="text-body-md text-on-surface">
-                  {formatDate(voucher.MGG_San_ThoiDiemBatDau)}
+                  {formatDate(thoiDiemBatDau)}
                 </p>
               </div>
               <div>
@@ -186,7 +189,7 @@ const VoucherDetailDrawer = ({ isOpen, onClose, voucher }) => {
                   Thời gian kết thúc
                 </label>
                 <p className="text-body-md text-on-surface">
-                  {formatDate(voucher.MGG_San_ThoiDiemKetThuc)}
+                  {formatDate(thoiDiemKetThuc)}
                 </p>
               </div>
             </div>
@@ -196,7 +199,7 @@ const VoucherDetailDrawer = ({ isOpen, onClose, voucher }) => {
                 Mô tả & Điều kiện
               </label>
               <div className="p-3 bg-surface-container-lowest border border-outline-variant/50 rounded-lg text-body-sm text-on-surface-variant whitespace-pre-line min-h-[80px]">
-                {voucher.MGG_San_Mota || "Không có mô tả chi tiết."}
+                {moTa || "Không có mô tả chi tiết."}
               </div>
             </div>
           </div>

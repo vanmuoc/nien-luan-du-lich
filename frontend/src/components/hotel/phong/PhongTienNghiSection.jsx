@@ -1,7 +1,8 @@
 import { useState, useEffect, useMemo, useRef } from "react";
-import tienNghiPhongService from "../../../services/khachsan/tienNghiPhongService";
-import tienNghiService from "../../../services/san/tienNghiService";
-import phongService from "../../../services/khachsan/phongService";
+import { tienNghiPhongService } from "../../../services/khachsan/tienNghiPhongService";
+import { tienNghiService } from "../../../services/san/tienNghiService";
+import { phongService } from "../../../services/khachsan/phongService";
+import { useConfirm } from "../../../contexts/ConfirmContext";
 import {
   Modal,
   getImageUrl,
@@ -26,6 +27,7 @@ const PhongTienNghiSection = ({
   showToast,
   reloadPhong,
 }) => {
+  const confirm = useConfirm();
   const locked = !phong && !isCreating;
 
   const [options, setOptions] = useState([]);
@@ -259,9 +261,9 @@ const PhongTienNghiSection = ({
         for (const img of images) {
           const fd = new FormData();
           fd.append("image", img.file);
-          const res = await phongService.uploadImage(fd);
+          const uploaded = await phongService.uploadImage(fd);
           uploadedImages.push({
-            link: res.data.url,
+            link: uploaded.url,
             mota: img.mota,
             anhchinh: img.isMain,
           });
@@ -321,12 +323,7 @@ const PhongTienNghiSection = ({
   };
 
   const handleRemoveTienNghi = async (ma, ten) => {
-    if (
-      !window.confirm(
-        `Bạn có chắc chắn muốn gỡ bỏ tiện nghi "${ten}" khỏi phòng?`,
-      )
-    )
-      return;
+    if (!(await confirm(`Bạn có chắc chắn muốn gỡ bỏ tiện nghi "${ten}" khỏi phòng?`, { title: "Xác nhận xoá", confirmText: "Xoá", danger: true }))) return;
 
     if (isCreating) {
       setDraftAmenities((prev) => prev.filter((item) => item.tn_ma !== ma));

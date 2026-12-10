@@ -1,0 +1,289 @@
+// src/validators/khachsan/phongValidator.js
+const { AppError } = require('../../shared/errors/AppError');
+const { parsePaging } = require('../../shared/utils/paging');
+const {
+  str,
+  optionalStr,
+  checkRequiredText,
+  readInt,
+  readNumber,
+  readDate,
+} = require('../common');
+
+const MAX_ROOMS_PER_REQUEST = 200;
+const MAX_TEXT = 1000;
+
+function fail(errors) {
+  throw new AppError('VALIDATION_ERROR', 422, 'Dữ liệu không hợp lệ', errors);
+}
+
+/** Chuỗi mã: chấp nhận cả số (client có thể gửi `tang_stt` dạng số). */
+function toCodeText(raw) {
+  if (typeof raw === 'number' && Number.isFinite(raw)) return String(raw);
+  return str(raw);
+}
+
+function readCode(errors, field, raw, label, { required = false } = {}) {
+  const value = toCodeText(raw);
+  if (!value) {
+    if (required) errors.push({ field, message: `Thiếu ${label}` });
+    return null;
+  }
+  if (value.length > 10) errors.push({ field, message: `${label} tối đa 10 ký tự` });
+  return value;
+}
+
+function validatePhongId(rawId) {
+  const id = str(rawId);
+  if (!id) fail([{ field: 'id', message: 'Thiếu mã phòng' }]);
+  if (id.length > 10) fail([{ field: 'id', message: 'Mã phòng tối đa 10 ký tự' }]);
+  return id;
+}
+
+function validateKsMaParam(rawId) {
+  const id = str(rawId);
+  if (!id) fail([{ field: 'ksMa', message: 'Thiếu mã khách sạn' }]);
+  if (id.length > 10) fail([{ field: 'ksMa', message: 'Mã khách sạn tối đa 10 ký tự' }]);
+  return id;
+}
+
+/** Query danh sách phòng của một tầng. */
+function validateListQuery(query = {}) {
+  const errors = [];
+  const tangStt = readCode(errors, 'tangStt', query.tangStt, 'mã tầng', { required: true });
+  if (errors.length) fail(errors);
+  return { tangStt };
+}
+
+/** Query trang quản lý tổng hợp (phân trang + lọc). */
+function validatePageQuery(query = {}) {
+  const errors = [];
+  const q = optionalStr(query.q);
+  if (q && q.length > 50) errors.push({ field: 'q', message: 'Từ khoá tối đa 50 ký tự' });
+
+  const khuMa = readCode(errors, 'khuMa', query.khuMa, 'mã khu');
+  const tangStt = readCode(errors, 'tangStt', query.tangStt, 'mã tầng');
+  const dmpMa = readCode(errors, 'dmpMa', query.dmpMa, 'mã danh mục phòng');
+  if (errors.length) fail(errors);
+
+  // page/pageSize do `parsePaging` kẹp về khoảng hợp lệ (API-07)
+  return {
+    ...parsePaging(query),
+    q,
+    khuMa,
+    tangStt,
+    dmpMa,
+  };
+}
+
+/** Mảng mức giá theo khung giờ. */
+function readRates(errors, raw, field) {
+  if (raw === undefined || raw === null) return [];
+  if (!Array.isArray(raw)) {
+    errors.push({ field, message: 'Danh sách giá không hợp lệ' });
+    return [];
+  }
+
+  return raw.map((item, index) => ({
+    kg_ma: readCode(errors, `${field}[${index}].kg_ma`, item?.kg_ma, 'mã khung giờ', {
+      required: true,
+    }),
+    gp_giathue: readNumber(errors, `${field}[${index}].gp_giathue`, item?.gp_giathue) ?? 0,
+  }));
+}
+
+/** Mảng đợt giá đặc biệt. */
+function readDots(errors, raw) {
+  if (raw === undefined || raw === null) return [];
+  if (!Array.isArray(raw)) {
+    errors.push({ field: 'dots', message: 'Danh sách đợt giá không hợp lệ' });
+    return [];
+  }
+
+  return raw.map((dot, index) => {
+    const tenDot = optionalStr(dot?.ten_dot);
+    if (!tenDot) errors.push({ field: `dots[${index}].ten_dot`, message: 'Thiếu tên đợt giá' });
+    else if (tenDot.length > 100) {
+      errors.push({ field: `dots[${index}].ten_dot`, message: 'Tên đợt tối đa 100 ký tự' });
+    }
+
+    const ngayBatDau = readDate(errors, `dots[${index}].ngay_bat_dau`, dot?.ngay_bat_dau);
+    const ngayKetThuc = readDate(errors, `dots[${index}].ngay_ket_thuc`, dot?.ngay_ket_thuc);
+
+    return {
+      ten_dot: tenDot,
+      ngay_bat_dau: ngayBatDau,
+      ngay_ket_thuc: ngayKetThuc,
+      chi_tiet: readRates(errors, dot?.chi_tiet, `dots[${index}].chi_tiet`),
+    };
+  });
+}
+
+/** Mảng tiện nghi kèm ảnh. */
+function readAmenities(errors, raw) {
+  if (raw === undefined || raw === null) return [];
+  if (!Array.isArray(raw)) {
+    errors.push({ field: 'amenities', message: 'Danh sách tiện nghi không hợp lệ' });
+    return [];
+  }
+
+  return raw.map((amenity, index) => ({
+    tn_ma: readCode(errors, `amenities[${index}].tn_ma`, amenity?.tn_ma, 'mã tiện nghi', {
+      required: true,
+    }),
+    images: Array.isArray(amenity?.images)
+      ? amenity.images.map((image, imageIndex) => ({
+          link: optionalStr(image?.link),
+          mota: optionalStr(image?.mota),
+          anhchinh: image?.anhchinh === true || image?.anhchinh === 'true',
+        }))
+      : [],
+  }));
+}
+
+/** Body thêm phòng (một phòng, dải phòng hoặc phòng đại diện + phòng con). */
+function validateCreateBody(body = {}) {
+  const errors = [];
+  const mode = str(body.mode) || 'single';
+  if (!['single', 'bulk', 'representative'].includes(mode)) {
+    errors.push({ field: 'mode', message: 'Chế độ tạo phòng không hợp lệ' });
+  }
+
+  const tangStt = readCode(errors, 'tang_stt', body.tang_stt, 'mã tầng', { required: true });
+  const ndvMa = readCode(errors, 'ndv_ma', body.ndv_ma, 'ngành dịch vụ', { required: true });
+  const dmpMa = readCode(errors, 'dmp_ma', body.dmp_ma, 'danh mục phòng');
+  const lpMa = readCode(errors, 'lp_ma', body.lp_ma, 'loại phòng');
+  const tienTo = optionalStr(body.tien_to) || '';
+  const hauTo = optionalStr(body.hau_to) || '';
+  if (tienTo.length > 10) errors.push({ field: 'tien_to', message: 'Tiền tố tối đa 10 ký tự' });
+  if (hauTo.length > 10) errors.push({ field: 'hau_to', message: 'Hậu tố tối đa 10 ký tự' });
+
+  const phongTen = optionalStr(body.phong_ten);
+  if (mode !== 'bulk') {
+    checkRequiredText(errors, 'phong_ten', body.phong_ten, 50);
+  }
+
+  let tuPhong;
+  let denPhong;
+  if (mode !== 'single') {
+    tuPhong = readInt(errors, 'tu_phong', body.tu_phong, { min: 1 });
+    denPhong = readInt(errors, 'den_phong', body.den_phong, { min: 1 });
+    if (tuPhong !== undefined && denPhong !== undefined) {
+      if (tuPhong > denPhong) {
+        errors.push({ field: 'tu_phong', message: 'Từ phòng phải nhỏ hơn hoặc bằng đến phòng' });
+      } else if (denPhong - tuPhong + 1 > MAX_ROOMS_PER_REQUEST) {
+        errors.push({ field: 'den_phong', message: `Mỗi lần tạo tối đa ${MAX_ROOMS_PER_REQUEST} phòng` });
+      }
+    }
+  }
+
+  const phongSucChua = readInt(errors, 'phong_succhua', body.phong_succhua, { min: 0 });
+  const rates = readRates(errors, body.rates, 'rates');
+  const dots = readDots(errors, body.dots);
+  const amenities = readAmenities(errors, body.amenities);
+
+  if (errors.length) fail(errors);
+
+  return {
+    mode,
+    tang_stt: tangStt,
+    ndv_ma: ndvMa,
+    dmp_ma: dmpMa,
+    lp_ma: lpMa,
+    phong_ten: phongTen,
+    phong_succhua: phongSucChua ?? null,
+    tien_to: tienTo,
+    hau_to: hauTo,
+    tu_phong: tuPhong,
+    den_phong: denPhong,
+    rates,
+    dots,
+    amenities,
+  };
+}
+
+/** Body sửa phòng. */
+function validateUpdateBody(body = {}) {
+  const errors = [];
+  checkRequiredText(errors, 'phong_ten', body.phong_ten, 50);
+  const ndvMa = readCode(errors, 'ndv_ma', body.ndv_ma, 'ngành dịch vụ', { required: true });
+  const dmpMa = readCode(errors, 'dmp_ma', body.dmp_ma, 'danh mục phòng');
+  const lpMa = readCode(errors, 'lp_ma', body.lp_ma, 'loại phòng');
+  const phongSucChua = readInt(errors, 'phong_succhua', body.phong_succhua, { min: 0 });
+  if (errors.length) fail(errors);
+
+  return {
+    phong_ten: str(body.phong_ten),
+    phong_succhua: phongSucChua ?? null,
+    dmp_ma: dmpMa,
+    lp_ma: lpMa,
+    ndv_ma: ndvMa,
+  };
+}
+
+/** Body gửi duyệt phòng. */
+function validateSubmitBody(body = {}) {
+  const yeuCau = optionalStr(body.yeu_cau_ks);
+  if (yeuCau && yeuCau.length > MAX_TEXT) {
+    fail([{ field: 'yeu_cau_ks', message: `Yêu cầu tối đa ${MAX_TEXT} ký tự` }]);
+  }
+  return { yeu_cau_ks: yeuCau };
+}
+
+/** Danh sách mã phòng dạng mảng hoặc chuỗi JSON (FormData). */
+function readPhongMas(errors, raw) {
+  let list = raw;
+  if (typeof raw === 'string') {
+    try {
+      list = JSON.parse(raw);
+    } catch {
+      errors.push({ field: 'phongMas', message: 'Danh sách phòng không hợp lệ' });
+      return [];
+    }
+  }
+  if (!Array.isArray(list) || list.length === 0) {
+    errors.push({ field: 'phongMas', message: 'Chưa chọn phòng' });
+    return [];
+  }
+
+  const result = list.map((item, index) =>
+    readCode(errors, `phongMas[${index}]`, item, 'mã phòng', { required: true })
+  );
+  return result;
+}
+
+/** Body cập nhật giá hàng loạt. */
+function validateBulkGiaBody(body = {}) {
+  const errors = [];
+  const phongMas = readPhongMas(errors, body.phongMas);
+  const dataArray = readRates(errors, body.dataArray, 'dataArray');
+  const ngayApDung = readDate(errors, 'ngayApDung', body.ngayApDung);
+  if (!ngayApDung) errors.push({ field: 'ngayApDung', message: 'Thiếu ngày áp dụng' });
+  if (errors.length) fail(errors);
+
+  return { phongMas, dataArray, ngayApDung };
+}
+
+/** Body cập nhật tiện nghi hàng loạt (multipart/form-data). */
+function validateBulkTienNghiBody(body = {}) {
+  const errors = [];
+  const phongMas = readPhongMas(errors, body.phongMas);
+  const tnMa = readCode(errors, 'tn_ma', body.tn_ma, 'mã tiện nghi', { required: true });
+  const mota = optionalStr(body.mota);
+  const anhChinh = body.anhchinh === true || body.anhchinh === 'true' || body.anhchinh === '1';
+  if (errors.length) fail(errors);
+
+  return { phongMas, tn_ma: tnMa, mota, anhchinh: anhChinh };
+}
+
+module.exports = {
+  validatePhongId,
+  validateKsMaParam,
+  validateListQuery,
+  validatePageQuery,
+  validateCreateBody,
+  validateUpdateBody,
+  validateSubmitBody,
+  validateBulkGiaBody,
+  validateBulkTienNghiBody,
+};

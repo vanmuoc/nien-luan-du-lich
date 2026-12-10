@@ -28,7 +28,12 @@ export function usePagedList(fetchPage, options = {}) {
     pageSizeKey = 'pageSize',
     enabled = true,
     removeItem,
+    params,
   } = options;
+
+  // Tham số lọc thêm (vd. status) do trang truyền; so sánh bằng chuỗi để tránh
+  // tải lại vô hạn vì object đổi tham chiếu mỗi lần render.
+  const paramsKey = JSON.stringify(params || {});
 
   const [searchParams, setSearchParams] = useSearchParams();
   const page = readPositive(searchParams.get(paramKey), 1);
@@ -71,7 +76,7 @@ export function usePagedList(fetchPage, options = {}) {
     setLoading(true);
     setError('');
 
-    fetchPage({ page, pageSize, q })
+    fetchPage({ page, pageSize, q, ...(paramsKey ? JSON.parse(paramsKey) : {}) })
       .then((result) => {
         if (ticket !== seq.current) return;
         setItems(result.data);
@@ -83,7 +88,7 @@ export function usePagedList(fetchPage, options = {}) {
       .finally(() => {
         if (ticket === seq.current) setLoading(false);
       });
-  }, [enabled, fetchPage, page, pageSize, q, reloadToken, defaultPageSize]);
+  }, [enabled, fetchPage, page, pageSize, q, reloadToken, defaultPageSize, paramsKey]);
 
   const setPage = useCallback(
     (next) => writeParams(Math.max(1, Number(next) || 1), pageSize),

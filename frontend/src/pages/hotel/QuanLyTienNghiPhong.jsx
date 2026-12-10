@@ -1,9 +1,12 @@
-import { useState, useEffect, useContext, useMemo } from "react";
+import { useState, useEffect, useContext } from "react";
 import { AuthContext } from "../../contexts/AuthContext";
-import khuService from "../../services/khachsan/khuService";
-import tangService from "../../services/khachsan/tangService";
-import phongService from "../../services/khachsan/phongService";
+import { khuService } from "../../services/khachsan/khuService";
+import { tangService } from "../../services/khachsan/tangService";
+import { phongService } from "../../services/khachsan/phongService";
 import TienNghiPhongPanel from "../../components/hotel/TienNghiPhongPanel";
+import Pagination from "../../components/common/Pagination";
+import { usePagedList } from "../../hooks/usePagedList";
+import { useDebouncedValue } from "../../hooks/useDebouncedValue";
 
 const QuanLyTienNghiPhong = () => {
   const { user } = useContext(AuthContext);
@@ -13,19 +16,33 @@ const QuanLyTienNghiPhong = () => {
   const [selectedKhu, setSelectedKhu] = useState(null);
   const [tangList, setTangList] = useState([]);
   const [selectedTang, setSelectedTang] = useState(null);
-  const [phongList, setPhongList] = useState([]);
-  const [loadingPhong, setLoadingPhong] = useState(false);
   const [selectedPhong, setSelectedPhong] = useState(null);
   const [search, setSearch] = useState("");
 
-  // Tải danh sách Khu
+  const q = useDebouncedValue(search);
+
+  // Danh sách phòng của tầng: phân trang phía server (FE-PAG-01/02)
+  const roomList = usePagedList(phongService.getPage, {
+    q,
+    paramKey: "phongPage",
+    pageSizeKey: "phongPageSize",
+    enabled: !!ksMa && !!selectedTang,
+    params: { tangStt: selectedTang?.tang_stt || "" },
+  });
+
+  // Tải danh sách Khu (bảng tra cứu cho selector, trần 1000 dòng)
   useEffect(() => {
     if (!ksMa) return;
-    khuService.getAllByKs(ksMa).then((res) => {
-      const list = res.data || [];
-      setKhuList(list);
-      setSelectedKhu(list[0] || null);
+    let active = true;
+    khuService.getAllByKs().then((list) => {
+      if (!active) return;
+      const rows = list || [];
+      setKhuList(rows);
+      setSelectedKhu(rows[0] || null);
     });
+    return () => {
+      active = false;
+    };
   }, [ksMa]);
 
   // Đổi Khu → tải Tầng và chọn tầng đầu tiên
@@ -33,53 +50,39 @@ const QuanLyTienNghiPhong = () => {
     setSelectedTang(null);
     setTangList([]);
     if (!selectedKhu) return;
-    tangService.getAllByKhu(selectedKhu.khu_ma).then((res) => {
-      const list = res.data || [];
-      setTangList(list);
-      setSelectedTang(list[0] || null);
-    });
-  }, [selectedKhu]);
-
-  // Đổi Tầng → tải Phòng, đóng bảng tiện nghi cũ
-  useEffect(() => {
-    setSelectedPhong(null);
-    setSearch("");
-    if (!selectedTang) {
-      setPhongList([]);
-      return;
-    }
     let active = true;
-    setLoadingPhong(true);
-    phongService
-      .getAllByTang(selectedTang.tang_stt)
-      .then((res) => {
-        if (active) setPhongList(res.data || []);
-      })
-      .finally(() => {
-        if (active) setLoadingPhong(false);
-      });
+    tangService.getAllByKhu(selectedKhu.khu_ma).then((list) => {
+      if (!active) return;
+      const rows = list || [];
+      setTangList(rows);
+      setSelectedTang(rows[0] || null);
+    });
     return () => {
       active = false;
     };
-  }, [selectedTang]);
+  }, [selectedKhu]);
 
-  const filteredPhong = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return phongList;
-    return phongList.filter(
-      (p) =>
-        p.phong_ten?.toLowerCase().includes(q) ||
-        p.phong_ma?.toLowerCase().includes(q),
-    );
-  }, [phongList, search]);
+  // Đổi Tầng → đóng bảng tiện nghi cũ, xoá từ khoá, về trang 1
+  const handleSelectTang = (tang) => {
+    setSelectedPhong(null);
+    setSearch("");
+    setSelectedTang(tang);
+    if (roomList.page !== 1) roomList.setPage(1);
+  };
 
+  const handleSearchChange = (event) => {
+    setSearch(event.target.value);
+    if (roomList.page !== 1) roomList.setPage(1);
+  };
+
+  const rooms = roomList.items;
   const hasPanel = !!selectedPhong;
   const gridCols = hasPanel
     ? "xl:grid-cols-[240px_minmax(0,1fr)_380px]"
     : "xl:grid-cols-[240px_minmax(0,1fr)]";
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6 p-6">
+    <div className="mx-auto w-full max-w-content space-y-6 p-4 sm:p-6">
       <div>
         <p className="text-xs font-semibold uppercase tracking-wider text-primary">
           Quản lý hạ tầng
@@ -141,7 +144,7 @@ const QuanLyTienNghiPhong = () => {
                             return (
                               <button
                                 key={t.tang_stt}
-                                onClick={() => setSelectedTang(t)}
+                                onClick={() => handleSelectTang(t)}
                                 className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-sm transition ${
                                   activeTang
                                     ? "bg-primary text-white font-semibold"
@@ -162,7 +165,7 @@ const QuanLyTienNghiPhong = () => {
           </aside>
 
           {/* Cột giữa: danh sách phòng */}
-          <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
             <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <h2 className="text-lg font-semibold text-slate-900">
@@ -171,8 +174,7 @@ const QuanLyTienNghiPhong = () => {
                     : "Chưa chọn tầng"}
                 </h2>
                 <p className="text-xs text-slate-500">
-                  {phongList.length} phòng
-                  {search && ` · đang hiển thị ${filteredPhong.length}`}
+                  {roomList.total} phòng
                 </p>
               </div>
               <div className="relative sm:w-64">
@@ -181,18 +183,27 @@ const QuanLyTienNghiPhong = () => {
                 </span>
                 <input
                   value={search}
-                  onChange={(e) => setSearch(e.target.value)}
+                  onChange={handleSearchChange}
                   placeholder="Tìm tên hoặc mã phòng"
                   className="w-full rounded-xl border border-slate-200 py-2 pl-9 pr-3 text-sm focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/10"
                 />
               </div>
             </div>
 
-            {loadingPhong ? (
+            {roomList.error && (
+              <p
+                className="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600"
+                role="alert"
+              >
+                {roomList.error}
+              </p>
+            )}
+
+            {roomList.loading && rooms.length === 0 ? (
               <div className="py-12 text-center text-sm text-slate-500">
                 Đang tải phòng...
               </div>
-            ) : filteredPhong.length === 0 ? (
+            ) : rooms.length === 0 ? (
               <div className="flex flex-col items-center py-12 text-center">
                 <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-slate-100 text-slate-400">
                   <span className="material-symbols-outlined text-[28px]">
@@ -211,8 +222,15 @@ const QuanLyTienNghiPhong = () => {
                 </p>
               </div>
             ) : (
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 2xl:grid-cols-3">
-                {filteredPhong.map((p) => {
+              <div className="relative grid grid-cols-1 gap-3 sm:grid-cols-2 2xl:grid-cols-3">
+                {roomList.loading && (
+                  <div className="pointer-events-none absolute inset-0 z-10 flex items-start justify-center bg-white/60 pt-6">
+                    <span className="material-symbols-outlined animate-spin text-[24px] text-primary">
+                      progress_activity
+                    </span>
+                  </div>
+                )}
+                {rooms.map((p) => {
                   const active = selectedPhong?.phong_ma === p.phong_ma;
                   return (
                     <button
@@ -252,6 +270,16 @@ const QuanLyTienNghiPhong = () => {
                 })}
               </div>
             )}
+
+            <Pagination
+              page={roomList.page}
+              pageSize={roomList.pageSize}
+              total={roomList.total}
+              totalPages={roomList.totalPages}
+              onPageChange={roomList.setPage}
+              onPageSizeChange={roomList.setPageSize}
+              disabled={roomList.loading}
+            />
           </section>
 
           {/* Cột phải: tiện nghi của phòng đang chọn */}

@@ -1,126 +1,293 @@
-const pool = require('../../config/db');
+// src/models/khachsan/phongModel.js
+const db = require('../../config/db');
+const { likePattern } = require('../../shared/utils/search');
 
+const TABLE = 'phong';
+
+/**
+ * Phòng của khách sạn. Chỉ SQL + map row (BE-MD-01).
+ * `phong` không có `ks_ma` nên mọi truy vấn theo khách sạn đi qua `tang` → `khu`.
+ */
 const PhongModel = {
+  /** Phòng của một tầng, kèm trạng thái duyệt mới nhất. */
   getByTang: async (tangStt) => {
-    const query = `
-      SELECT p.*, tt.ttdp_ma, tt.ttdp_ten, tt.thoigian, tt.yeu_cau_ks, tt.phan_hoi_san
-      FROM phong p
-      LEFT JOIN LATERAL (
-          SELECT c.ttdp_ma, t.ttdp_ten, c.thoigian, c.yeu_cau_ks, c.phan_hoi_san
-          FROM chi_tiet_tt_duyet_phong c
-          JOIN trang_thai_duyet_phong t ON c.ttdp_ma = t.ttdp_ma
-          WHERE c.phong_ma = p.phong_ma
-        ORDER BY c.thoigian DESC, c.id DESC -- ✅ THÊM ID DESC
-          LIMIT 1
-      ) tt ON true
-      WHERE p.tang_stt = $1 
-      ORDER BY p.phong_ten ASC
-    `;
-    const result = await pool.query(query, [tangStt]);
-    return result.rows;
-  },
-
-  getAllRooms: async (ksMa) => {
-    // ĐÃ XÓA JOIN VỚI BẢNG danh_muc_phong ĐỂ TRÁNH LỖI
-    const query = `
-      SELECT p.*, 
-             t.tang_ten, 
-             k.khu_ten, 
-             k.khu_ma, 
-             tt.ttdp_ma, 
-             ts.ttdp_ten
-      FROM phong p
-      JOIN tang t ON p.tang_stt = t.tang_stt
-      JOIN khu k ON t.khu_ma = k.khu_ma
-      LEFT JOIN LATERAL (
-          SELECT c.ttdp_ma
-          FROM chi_tiet_tt_duyet_phong c
-          WHERE c.phong_ma = p.phong_ma
-        ORDER BY c.thoigian DESC, c.id DESC -- ✅ THÊM ID DESC
-          LIMIT 1
-      ) tt ON true
-      LEFT JOIN trang_thai_duyet_phong ts ON tt.ttdp_ma = ts.ttdp_ma
-      WHERE k.ks_ma = $1
-      ORDER BY p.phong_ten ASC
-    `;
-    try {
-      const result = await pool.query(query, [ksMa]);
-      return result.rows;
-    } catch (error) {
-      console.error("=== LỖI SQL getAllRooms ===");
-      console.error(error.message);
-      console.error("===========================");
-      throw error;
-    }
-  },
-
-  getById: async (id) => {
-    const result = await pool.query('SELECT * FROM phong WHERE phong_ma = $1', [id]);
-    return result.rows[0];
-  },
-
-  getLatestMa: async () => {
-    const result = await pool.query(
-      "SELECT phong_ma FROM phong WHERE phong_ma LIKE 'P%' ORDER BY phong_ma DESC LIMIT 1"
+    const { rows } = await db.query(
+      `SELECT p.*, tt.ttdp_ma, tt.ttdp_ten, tt.thoigian, tt.yeu_cau_ks, tt.phan_hoi_san
+         FROM ${TABLE} p
+         LEFT JOIN LATERAL (
+           SELECT c.ttdp_ma, t.ttdp_ten, c.thoigian, c.yeu_cau_ks, c.phan_hoi_san
+             FROM chi_tiet_tt_duyet_phong c
+             JOIN trang_thai_duyet_phong t ON t.ttdp_ma = c.ttdp_ma
+            WHERE c.phong_ma = p.phong_ma
+            ORDER BY c.thoigian DESC, c.id DESC
+            LIMIT 1
+         ) tt ON true
+        WHERE p.tang_stt = $1
+        ORDER BY p.phong_ten ASC
+        LIMIT 1000`,
+      [tangStt]
     );
-    return result.rows[0]?.phong_ma || null;
+    return rows;
   },
 
-  create: async (data) => {
-    const { phong_ma, phong_ten, phong_succhua, tang_stt, dmp_ma, lp_ma, ndv_ma, is_dai_dien, nhom_phong_ma } = data;
-    const query = `
-      INSERT INTO phong (phong_ma, phong_ten, phong_succhua, tang_stt, dmp_ma, lp_ma, ndv_ma, is_dai_dien, nhom_phong_ma)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *;
-    `;
-    const result = await pool.query(query, [phong_ma, phong_ten, phong_succhua, tang_stt, dmp_ma, lp_ma, ndv_ma, is_dai_dien, nhom_phong_ma]);
-    return result.rows[0];
+  /** Danh sách phòng của khách sạn, phân trang phía server (PERF-07). */
+  getPage: async ({ ksMa, limit, offset, q, khuMa, tangStt, dmpMa }) => {
+    const params = [ksMa];
+    const clauses = ['k.ks_ma = $1'];
+
+    const keyword = likePattern(q);
+    if (keyword) {
+      params.push(keyword);
+      clauses.push(`p.phong_ten ILIKE $${params.length}`);
+    }
+    if (khuMa) {
+      params.push(khuMa);
+      clauses.push(`k.khu_ma = $${params.length}`);
+    }
+    if (tangStt) {
+      params.push(tangStt);
+      clauses.push(`p.tang_stt = $${params.length}`);
+    }
+    if (dmpMa) {
+      params.push(dmpMa);
+      clauses.push(`p.dmp_ma = $${params.length}`);
+    }
+
+    const where = `WHERE ${clauses.join(' AND ')}`;
+
+    const [items, count] = await Promise.all([
+      db.query(
+        `SELECT p.phong_ma, p.phong_ten, p.phong_succhua, p.phong_danhgia,
+                p.phong_luotthich, p.phong_luotxem, p.phong_luotmua,
+                p.tang_stt, p.dmp_ma, p.lp_ma, p.ndv_ma, p.is_dai_dien, p.nhom_phong_ma,
+                t.tang_ten, k.khu_ten, k.khu_ma, dmp.dmp_ten,
+                tt.ttdp_ma, ts.ttdp_ten
+           FROM ${TABLE} p
+           JOIN tang t ON p.tang_stt = t.tang_stt
+           JOIN khu k ON t.khu_ma = k.khu_ma
+           LEFT JOIN danhmucphong dmp ON p.dmp_ma = dmp.dmp_ma
+           LEFT JOIN LATERAL (
+             SELECT c.ttdp_ma
+               FROM chi_tiet_tt_duyet_phong c
+              WHERE c.phong_ma = p.phong_ma
+              ORDER BY c.thoigian DESC, c.id DESC
+              LIMIT 1
+           ) tt ON true
+           LEFT JOIN trang_thai_duyet_phong ts ON tt.ttdp_ma = ts.ttdp_ma
+           ${where}
+          ORDER BY k.khu_ten ASC, t.tang_ten ASC, p.phong_ten ASC
+          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+        [...params, limit, offset]
+      ),
+      db.query(
+        `SELECT COUNT(*)::int AS total
+           FROM ${TABLE} p
+           JOIN tang t ON p.tang_stt = t.tang_stt
+           JOIN khu k ON t.khu_ma = k.khu_ma
+           ${where}`,
+        params
+      ),
+    ]);
+
+    return { items: items.rows, total: count.rows[0].total };
   },
 
-  update: async (id, data) => {
-    const { phong_ten, phong_succhua, dmp_ma, lp_ma } = data;
-    const query = `
-      UPDATE phong 
-      SET phong_ten = $1, phong_succhua = $2, dmp_ma = $3, lp_ma = $4
-      WHERE phong_ma = $5 RETURNING *;
-    `;
-    const result = await pool.query(query, [phong_ten, phong_succhua, dmp_ma, lp_ma, id]);
-    return result.rows[0];
+  /** Phòng thuộc khách sạn đang đăng nhập (BE-AUTH-10). */
+  findOwned: async (id, ksMa, client = db) => {
+    const { rows } = await client.query(
+      `SELECT p.*, k.ks_ma
+         FROM ${TABLE} p
+         JOIN tang t ON t.tang_stt = p.tang_stt
+         JOIN khu k ON k.khu_ma = t.khu_ma
+        WHERE p.phong_ma = $1 AND k.ks_ma = $2`,
+      [id, ksMa]
+    );
+    return rows[0] || null;
   },
 
-  delete: async (id) => {
-    const result = await pool.query('DELETE FROM phong WHERE phong_ma = $1 RETURNING *', [id]);
-    return result.rows[0];
+  /** Tầng thuộc khách sạn đang đăng nhập. */
+  findOwnedTang: async (tangStt, ksMa, client = db) => {
+    const { rows } = await client.query(
+      `SELECT t.tang_stt, t.tang_ten, k.khu_ma, k.ks_ma
+         FROM tang t
+         JOIN khu k ON k.khu_ma = t.khu_ma
+        WHERE t.tang_stt = $1 AND k.ks_ma = $2`,
+      [tangStt, ksMa]
+    );
+    return rows[0] || null;
   },
 
-  insertTrangThai: async (data) => {
-    const { phong_ma, ttdp_ma, yeu_cau_ks = null, phan_hoi_san = null } = data;
-    const query = `
-      INSERT INTO chi_tiet_tt_duyet_phong (phong_ma, ttdp_ma, yeu_cau_ks, phan_hoi_san)
-      VALUES ($1, $2, $3, $4) RETURNING *;
-    `;
-    const result = await pool.query(query, [phong_ma, ttdp_ma, yeu_cau_ks, phan_hoi_san]);
-    return result.rows[0];
+  getRoomGroup: async (id, client = db) => {
+    const { rows } = await client.query(
+      'SELECT phong_ma, is_dai_dien, nhom_phong_ma FROM phong WHERE phong_ma = $1',
+      [id]
+    );
+    return rows[0] || null;
   },
-  getByKhachSan: async (ksMa) => {
-    const query = `
-      SELECT p.*, t.tang_ten, k.khu_ten, 
-             tt.ttdp_ma, ts.ttdp_ten
-      FROM phong p
-      JOIN tang t ON p.tang_stt = t.tang_stt
-      JOIN khu k ON t.khu_ma = k.khu_ma
-      LEFT JOIN LATERAL (
-          SELECT c.ttdp_ma
-          FROM chi_tiet_tt_duyet_phong c
-          WHERE c.phong_ma = p.phong_ma
-          ORDER BY c.thoigian DESC, c.id DESC
-          LIMIT 1
-      ) tt ON true
-      LEFT JOIN trang_thai_duyet_phong ts ON tt.ttdp_ma = ts.ttdp_ma
-      WHERE k.ks_ma = $1
-      ORDER BY k.khu_ten ASC, t.tang_ten ASC, p.phong_ten ASC
-    `;
-    const result = await pool.query(query, [ksMa]);
-    return result.rows;
+
+  getGroupRoomIds: async (nhomPhongMa, client = db) => {
+    const { rows } = await client.query(
+      'SELECT phong_ma FROM phong WHERE nhom_phong_ma = $1 ORDER BY phong_ma ASC',
+      [nhomPhongMa]
+    );
+    return rows.map((row) => row.phong_ma);
+  },
+
+  countChildren: async (nhomPhongMa, client = db) => {
+    const { rows } = await client.query(
+      `SELECT COUNT(*)::int AS total FROM phong
+        WHERE nhom_phong_ma = $1 AND is_dai_dien = false`,
+      [nhomPhongMa]
+    );
+    return rows[0].total;
+  },
+
+  /**
+   * Tên phòng đã tồn tại trong khách sạn chưa (so khớp không phân biệt hoa thường).
+   * @param {string[]} names
+   */
+  findDuplicateNames: async (ksMa, names, excludePhongMa = null) => {
+    if (!names.length) return [];
+    const params = [ksMa, names.map((name) => name.toLowerCase())];
+    let extra = '';
+    if (excludePhongMa) {
+      params.push(excludePhongMa);
+      extra = ` AND p.phong_ma <> $3`;
+    }
+
+    const { rows } = await db.query(
+      `SELECT p.phong_ten
+         FROM phong p
+         JOIN tang t ON p.tang_stt = t.tang_stt
+         JOIN khu k ON t.khu_ma = k.khu_ma
+        WHERE k.ks_ma = $1 AND LOWER(p.phong_ten) = ANY($2)${extra}
+        ORDER BY p.phong_ten ASC`,
+      params
+    );
+    return rows.map((row) => row.phong_ten);
+  },
+
+  insert: async (data, client = db) => {
+    const { rows } = await client.query(
+      `INSERT INTO ${TABLE}
+         (phong_ma, phong_ten, phong_succhua, tang_stt, dmp_ma, lp_ma, ndv_ma, is_dai_dien, nhom_phong_ma)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+       RETURNING *`,
+      [
+        data.phong_ma,
+        data.phong_ten,
+        data.phong_succhua ?? null,
+        data.tang_stt,
+        data.dmp_ma ?? null,
+        data.lp_ma ?? null,
+        data.ndv_ma,
+        data.is_dai_dien ?? false,
+        data.nhom_phong_ma ?? null,
+      ]
+    );
+    return rows[0];
+  },
+
+  update: async (id, data, client = db) => {
+    const { rows } = await client.query(
+      `UPDATE ${TABLE}
+          SET phong_ten = $1, phong_succhua = $2, dmp_ma = $3, lp_ma = $4, ndv_ma = $5
+        WHERE phong_ma = $6
+        RETURNING *`,
+      [
+        data.phong_ten,
+        data.phong_succhua ?? null,
+        data.dmp_ma ?? null,
+        data.lp_ma ?? null,
+        data.ndv_ma,
+        id,
+      ]
+    );
+    return rows[0] || null;
+  },
+
+  /** Cập nhật thuộc tính chung cho cả nhóm phòng (dùng khi sửa phòng đại diện). */
+  updateGroup: async (nhomPhongMa, data, client = db) => {
+    const { rows } = await client.query(
+      `UPDATE ${TABLE}
+          SET phong_succhua = $1, dmp_ma = $2, lp_ma = $3, ndv_ma = $4
+        WHERE nhom_phong_ma = $5
+        RETURNING *`,
+      [data.phong_succhua ?? null, data.dmp_ma ?? null, data.lp_ma ?? null, data.ndv_ma, nhomPhongMa]
+    );
+    return rows;
+  },
+
+  updateName: async (id, ten, client = db) => {
+    await client.query('UPDATE phong SET phong_ten = $1 WHERE phong_ma = $2', [ten, id]);
+  },
+
+  /** Danh sách trạng thái duyệt đã ghi của phòng, mới nhất trước. */
+  getLatestStatus: async (id, client = db) => {
+    const { rows } = await client.query(
+      `SELECT ttdp_ma FROM chi_tiet_tt_duyet_phong
+        WHERE phong_ma = $1
+        ORDER BY thoigian DESC, id DESC
+        LIMIT 1`,
+      [id]
+    );
+    return rows[0]?.ttdp_ma || null;
+  },
+
+  insertStatus: async ({ phong_ma, ttdp_ma, yeu_cau_ks = null }, client = db) => {
+    await client.query(
+      `INSERT INTO chi_tiet_tt_duyet_phong (phong_ma, ttdp_ma, yeu_cau_ks)
+       VALUES ($1, $2, $3)`,
+      [phong_ma, ttdp_ma, yeu_cau_ks]
+    );
+  },
+
+  /** Mở rộng danh sách phòng: phòng đại diện ⇒ cả nhóm. */
+  expandRoomList: async (phongMas, client = db) => {    if (!phongMas.length) return [];
+    const { rows } = await client.query(
+      `SELECT phong_ma FROM phong
+        WHERE nhom_phong_ma IN (
+                SELECT nhom_phong_ma FROM phong
+                 WHERE phong_ma = ANY($1) AND is_dai_dien = true
+              )
+           OR phong_ma = ANY($1)`,
+      [phongMas]
+    );
+    return [...new Set(rows.map((row) => row.phong_ma))];
+  },
+
+  /** Chỉ giữ các phòng thực sự thuộc khách sạn đang đăng nhập (BE-AUTH-10). */
+  filterOwned: async (phongMas, ksMa, client = db) => {
+    if (!phongMas.length) return [];
+    const { rows } = await client.query(
+      `SELECT p.phong_ma
+         FROM phong p
+         JOIN tang t ON t.tang_stt = p.tang_stt
+         JOIN khu k ON k.khu_ma = t.khu_ma
+        WHERE p.phong_ma = ANY($1) AND k.ks_ma = $2`,
+      [phongMas, ksMa]
+    );
+    return rows.map((row) => row.phong_ma);
+  },
+
+  /** Phòng đã có tiện nghi này chưa. */
+  existsTienNghi: async (phongMa, tnMa, client = db) => {
+    const { rows } = await client.query(
+      'SELECT 1 FROM tiennghi_phong WHERE phong_ma = $1 AND tn_ma = $2 LIMIT 1',
+      [phongMa, tnMa]
+    );
+    return rows.length > 0;
+  },
+
+  deleteRelated: async (phongMas, client = db) => {
+    await client.query('DELETE FROM chi_tiet_tt_duyet_phong WHERE phong_ma = ANY($1)', [phongMas]);
+    await client.query('DELETE FROM gia_phong WHERE phong_ma = ANY($1)', [phongMas]);
+    await client.query('DELETE FROM tiennghi_phong WHERE phong_ma = ANY($1)', [phongMas]);
+  },
+
+  deleteMany: async (phongMas, client = db) => {
+    const { rowCount } = await client.query('DELETE FROM phong WHERE phong_ma = ANY($1)', [phongMas]);
+    return rowCount;
   },
 };
 

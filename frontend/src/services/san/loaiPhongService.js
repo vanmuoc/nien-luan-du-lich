@@ -11,5 +11,3 @@ export const loaiPhongService = {
   update: (id, data) => axiosClient.put(`/loai-phong/${id}`, data).then(unwrap),
   remove: (id) => axiosClient.delete(`/loai-phong/${id}`),
 };
-
-export default loaiPhongService;

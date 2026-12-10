@@ -1,10 +1,12 @@
 // src/components/hotel/BangGiaPhongModal.jsx
 import { useState, useEffect } from "react";
-import khungGioService from "../../services/san/khungGioService";
-import giaPhongService from "../../services/khachsan/giaPhongService";
+import { khungGioService } from "../../services/san/khungGioService";
+import { giaPhongService } from "../../services/khachsan/giaPhongService";
 import ToastNotification from "../common/Crud/ToastNotification";
+import { useConfirm } from "../../contexts/ConfirmContext";
 
 const BangGiaPhongModal = ({ isOpen, onClose, phong, ksMa }) => {
+  const confirm = useConfirm();
   const [activeTab, setActiveTab] = useState("mac-dinh");
   const [khungGios, setKhungGios] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -41,22 +43,22 @@ const BangGiaPhongModal = ({ isOpen, onClose, phong, ksMa }) => {
     const fetchData = async () => {
       setLoading(true);
       try {
-        const kgRes = await khungGioService.getAll(ksMa);
-        setKhungGios(kgRes.data || []);
+        const kgRows = await khungGioService.getAll();
+        setKhungGios(kgRows || []);
 
-        const giaRes = await giaPhongService.getCauHinhGia(phong.phong_ma);
+        const cauHinh = await giaPhongService.getCauHinhGia(phong.phong_ma);
 
         const macDinhObj = {};
-        (giaRes.data?.giaMacDinh || []).forEach((item) => {
+        (cauHinh?.giaMacDinh || []).forEach((item) => {
           macDinhObj[item.kg_ma] = item.gp_giathue;
         });
         setGiaMacDinh(macDinhObj);
 
         // ✅ cacDotGia giờ đã có sẵn từ BE (không cần filter)
-        setCacDotGia(giaRes.data?.cacDotGia || []);
+        setCacDotGia(cauHinh?.cacDotGia || []);
 
         const initialChiTiet = {};
-        (kgRes.data || []).forEach((kg) => (initialChiTiet[kg.kg_ma] = ""));
+        (kgRows || []).forEach((kg) => (initialChiTiet[kg.kg_ma] = ""));
         setNewDotData((prev) => ({ ...prev, chi_tiet: initialChiTiet }));
       } catch (error) {
         showToast("Lỗi tải cấu hình giá", "error");
@@ -122,15 +124,15 @@ const BangGiaPhongModal = ({ isOpen, onClose, phong, ksMa }) => {
       showToast("Thêm đợt giá thành công!");
       setIsAddDotModalOpen(false);
 
-      const giaRes = await giaPhongService.getCauHinhGia(phong.phong_ma);
-      setCacDotGia(giaRes.data?.cacDotGia || []);
+      const cauHinh = await giaPhongService.getCauHinhGia(phong.phong_ma);
+      setCacDotGia(cauHinh?.cacDotGia || []);
     } catch (e) {
       showToast(e.response?.data?.message || "Lỗi khi lưu đợt giá", "error");
     }
   };
 
   const handleDeleteDot = async (tenDot) => {
-    if (window.confirm(`Xóa đợt giá "${tenDot}"?`)) {
+    if (await confirm(`Xóa đợt giá "${tenDot}"?`, { title: "Xác nhận xoá", confirmText: "Xoá", danger: true })) {
       try {
         await giaPhongService.deleteDotGia(phong.phong_ma, tenDot);
         showToast("Đã xóa đợt giá!");

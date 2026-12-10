@@ -1,69 +1,76 @@
+// src/services/khachsan/tienNghiPhongService.js
 const crypto = require('crypto');
+const db = require('../../config/db');
 const TienNghiPhongModel = require('../../models/khachsan/tienNghiPhongModel');
-const pool = require('../../config/db');
+const { AppError } = require('../../shared/errors/AppError');
 
-// Hàm phụ trợ lấy danh sách phòng (bao gồm cả phòng con nếu là đại diện)
-const getTargetRooms = async (client, phongMa) => {
-  const pRes = await client.query('SELECT is_dai_dien, nhom_phong_ma FROM phong WHERE phong_ma = $1', [phongMa]);
-  const phong = pRes.rows[0];
-  let targetMas = [phongMa];
-  if (phong?.is_dai_dien && phong?.nhom_phong_ma) {
-    const children = await client.query('SELECT phong_ma FROM phong WHERE nhom_phong_ma = $1', [phong.nhom_phong_ma]);
-    targetMas = children.rows.map(r => r.phong_ma);
+const TTDP_CHO_DUYET = 'TTDP02';
+
+/** Mã ảnh ngẫu nhiên 10 ký tự (cột pha_ma varchar(10)). */
+const newImageCode = () => `PHA${crypto.randomBytes(4).toString('hex').slice(0, 7).toUpperCase()}`;
+
+/**
+ * Phòng đại diện thì thao tác áp cho cả nhóm phòng con, ngược lại chỉ phòng đó.
+ * @returns {Promise<string[]>}
+ */
+async function resolveTargetRooms(client, phongMa) {
+  const room = await TienNghiPhongModel.getRoomGroup(client, phongMa);
+  if (room?.is_dai_dien && room?.nhom_phong_ma) {
+    return TienNghiPhongModel.getGroupRoomIds(client, room.nhom_phong_ma);
   }
-  return targetMas;
-};
+  return [phongMa];
+}
+
+/**
+ * Cập nhật tiện nghi ⇒ phòng phải được duyệt lại (BE-BR-05).
+ * Chỉ ghi trạng thái mới khi phòng chưa ở trạng thái "chờ duyệt".
+ */
+async function requestReapproval(client, roomIds, lyDo) {
+  for (const phongMa of roomIds) {
+    const current = await TienNghiPhongModel.getLatestStatus(client, phongMa);
+    if (current !== TTDP_CHO_DUYET) {
+      await TienNghiPhongModel.insertStatus(client, phongMa, lyDo);
+    }
+  }
+}
+
 const TienNghiPhongService = {
-  getAllByPhong: async (phongMa) => {
-    if (!phongMa) throw new Error('Thiếu mã phòng.');
-    return await TienNghiPhongModel.getByPhong(phongMa);
+  getAllByPhong: async (ksMa, phongMa) => {
+    const room = await TienNghiPhongModel.findOwnedRoom(phongMa, ksMa);
+    if (!room) throw AppError.notFound('Không tìm thấy phòng');
+    return TienNghiPhongModel.getByPhong(phongMa);
   },
 
-  addImage: async (data) => {
-    if (!data.tn_ma || !data.phong_ma) throw new Error('Thiếu thông tin bắt buộc.');
-
-    const pha_ma = 'PHA' + crypto.randomBytes(4).toString('hex').slice(0, 7).toUpperCase();
-
-    const client = await pool.connect();
+  addImage: async (ksMa, payload) => {
+    const client = await db.connect();
     try {
       await client.query('BEGIN');
 
-      // 1. Thêm ảnh trực tiếp bằng client (không dùng Model để giữ transaction)
-      const queryInsert = `
-        INSERT INTO tiennghi_phong (tn_ma, phong_ma, pha_ma, pha_link, pha_anhchinh, pha_mota, pha_sothutu)
-        VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *;
-      `;
-      const result = await client.query(queryInsert, [
-        data.tn_ma, data.phong_ma, pha_ma, data.pha_link, data.pha_anhchinh, data.pha_mota, data.pha_sothutu || 1
-      ]);
+      const room = await TienNghiPhongModel.findOwnedRoom(payload.phong_ma, ksMa, client);
+      if (!room) throw AppError.notFound('Không tìm thấy phòng');
 
-      // 2. Cập nhật trạng thái sang Chờ duyệt (TTDP02)
-      const pRes = await client.query('SELECT is_dai_dien, nhom_phong_ma FROM phong WHERE phong_ma = $1', [data.phong_ma]);
-      const phong = pRes.rows[0];
+      const row = await TienNghiPhongModel.insertImage(
+        {
+          tn_ma: payload.tn_ma,
+          phong_ma: payload.phong_ma,
+          pha_ma: newImageCode(),
+          pha_link: payload.pha_link,
+          pha_anhchinh: payload.pha_anhchinh,
+          pha_mota: payload.pha_mota,
+          pha_sothutu: payload.pha_sothutu,
+        },
+        client
+      );
 
-      let targetMas = [data.phong_ma];
-      if (phong?.is_dai_dien && phong?.nhom_phong_ma) {
-        const children = await client.query('SELECT phong_ma FROM phong WHERE nhom_phong_ma = $1', [phong.nhom_phong_ma]);
-        targetMas = children.rows.map(r => r.phong_ma);
-      }
-
-      for (const phongMa of targetMas) {
-        const currentStatus = await client.query(
-          `SELECT ttdp_ma FROM chi_tiet_tt_duyet_phong WHERE phong_ma = $1 ORDER BY thoigian DESC, id DESC LIMIT 1`,
-          [phongMa]
-        );
-        
-        if (currentStatus.rows[0]?.ttdp_ma !== 'TTDP02') {
-          await client.query(
-            `INSERT INTO chi_tiet_tt_duyet_phong (phong_ma, ttdp_ma, yeu_cau_ks) 
-             VALUES ($1, 'TTDP02', 'Tự động chuyển sang chờ duyệt do có cập nhật tiện nghi.')`,
-            [phongMa]
-          );
-        }
-      }
+      const roomIds = await resolveTargetRooms(client, payload.phong_ma);
+      await requestReapproval(
+        client,
+        roomIds,
+        'Tự động chuyển sang chờ duyệt do có cập nhật tiện nghi.'
+      );
 
       await client.query('COMMIT');
-      return result.rows[0];
+      return row;
     } catch (error) {
       await client.query('ROLLBACK');
       throw error;
@@ -72,39 +79,25 @@ const TienNghiPhongService = {
     }
   },
 
-  removeTienNghi: async (phongMa, tnMa) => {
-    const client = await pool.connect();
+  removeTienNghi: async (ksMa, phongMa, tnMa) => {
+    const client = await db.connect();
     try {
       await client.query('BEGIN');
 
-      await client.query(`DELETE FROM tiennghi_phong WHERE phong_ma = $1 AND tn_ma = $2`, [phongMa, tnMa]);
+      const room = await TienNghiPhongModel.findOwnedRoom(phongMa, ksMa, client);
+      if (!room) throw AppError.notFound('Không tìm thấy phòng');
 
-      const pRes = await client.query('SELECT is_dai_dien, nhom_phong_ma FROM phong WHERE phong_ma = $1', [phongMa]);
-      const phong = pRes.rows[0];
+      const removed = await TienNghiPhongModel.removeByTienNghi(phongMa, tnMa, client);
+      if (!removed.length) throw AppError.notFound('Phòng không có tiện nghi này');
 
-      let targetMas = [phongMa];
-      if (phong?.is_dai_dien && phong?.nhom_phong_ma) {
-        const children = await client.query('SELECT phong_ma FROM phong WHERE nhom_phong_ma = $1', [phong.nhom_phong_ma]);
-        targetMas = children.rows.map(r => r.phong_ma);
-      }
-
-      for (const id of targetMas) {
-        const currentStatus = await client.query(
-          `SELECT ttdp_ma FROM chi_tiet_tt_duyet_phong WHERE phong_ma = $1 ORDER BY thoigian DESC, id DESC LIMIT 1`,
-          [id]
-        );
-        
-        if (currentStatus.rows[0]?.ttdp_ma !== 'TTDP02') {
-          await client.query(
-            `INSERT INTO chi_tiet_tt_duyet_phong (phong_ma, ttdp_ma, yeu_cau_ks) 
-             VALUES ($1, 'TTDP02', 'Tự động chuyển sang chờ duyệt do có xóa tiện nghi.')`,
-            [id]
-          );
-        }
-      }
+      const roomIds = await resolveTargetRooms(client, phongMa);
+      await requestReapproval(
+        client,
+        roomIds,
+        'Tự động chuyển sang chờ duyệt do có xóa tiện nghi.'
+      );
 
       await client.query('COMMIT');
-      return { message: 'Đã gỡ tiện nghi và chuyển phòng sang chờ duyệt.' };
     } catch (error) {
       await client.query('ROLLBACK');
       throw error;
@@ -112,20 +105,26 @@ const TienNghiPhongService = {
       client.release();
     }
   },
-  updateAmenityOrder: async (phongMa, items) => {
-    const client = await pool.connect();
+
+  updateAmenityOrder: async (ksMa, phongMa, items) => {
+    const client = await db.connect();
     try {
       await client.query('BEGIN');
-      const targetMas = await getTargetRooms(client, phongMa);
 
+      const room = await TienNghiPhongModel.findOwnedRoom(phongMa, ksMa, client);
+      if (!room) throw AppError.notFound('Không tìm thấy phòng');
+
+      const roomIds = await resolveTargetRooms(client, phongMa);
       for (const item of items) {
-        await client.query(
-          `UPDATE tiennghi_phong SET tn_sothutu = $1 WHERE phong_ma = ANY($2) AND tn_ma = $3`,
-          [item.tn_sothutu, targetMas, item.tn_ma]
+        await TienNghiPhongModel.updateAmenityOrder(
+          client,
+          roomIds,
+          item.tn_ma,
+          item.tn_sothutu
         );
       }
+
       await client.query('COMMIT');
-      return true;
     } catch (error) {
       await client.query('ROLLBACK');
       throw error;
@@ -134,31 +133,34 @@ const TienNghiPhongService = {
     }
   },
 
-  // ✅ THÊM HÀM: Cập nhật thứ tự Hình ảnh
-  updateImageOrder: async (phongMa, tnMa, items) => {
-    const client = await pool.connect();
+  updateImageOrder: async (ksMa, phongMa, tnMa, items) => {
+    const client = await db.connect();
     try {
       await client.query('BEGIN');
-      const targetMas = await getTargetRooms(client, phongMa);
 
+      const room = await TienNghiPhongModel.findOwnedRoom(phongMa, ksMa, client);
+      if (!room) throw AppError.notFound('Không tìm thấy phòng');
+
+      const roomIds = await resolveTargetRooms(client, phongMa);
       for (const item of items) {
-        // Dùng pha_link để update vì phòng con có pha_ma khác nhau nhưng link ảnh giống nhau
-        await client.query(
-          `UPDATE tiennghi_phong 
-           SET pha_sothutu = $1, pha_anhchinh = $2 
-           WHERE phong_ma = ANY($3) AND tn_ma = $4 AND pha_link = $5`,
-          [item.pha_sothutu, item.pha_anhchinh, targetMas, tnMa, item.pha_link]
+        await TienNghiPhongModel.updateImageOrder(
+          client,
+          roomIds,
+          tnMa,
+          item.pha_link,
+          item.pha_sothutu,
+          Boolean(item.pha_anhchinh)
         );
       }
+
       await client.query('COMMIT');
-      return true;
     } catch (error) {
       await client.query('ROLLBACK');
       throw error;
     } finally {
       client.release();
     }
-  }
+  },
 };
 
 module.exports = TienNghiPhongService;

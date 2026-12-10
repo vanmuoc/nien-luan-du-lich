@@ -1,28 +1,40 @@
-import { useState, useEffect } from "react";
-import phongService from "../../services/khachsan/phongService";
+import { useState, useEffect, useCallback, useRef } from "react";
+import { phongService } from "../../services/khachsan/phongService";
 import HotelProfile from "../../pages/hotel/HotelProfile";
 import { getStatusStyle } from "../hotel/phong/phongShared";
 import DuyetPhongDetailDrawer from "../san/DuyetPhongDetailDrawer"; // ✅ Import Drawer xem chi tiết
+import Pagination from "../common/Pagination";
+import { usePagedList } from "../../hooks/usePagedList";
 
 const AdminHotelDetailDrawer = ({ isOpen, onClose, hotel }) => {
   const [activeTab, setActiveTab] = useState("thong-tin");
-  const [rooms, setRooms] = useState([]);
-  const [loadingRooms, setLoadingRooms] = useState(false);
 
   // ✅ State để mở Drawer xem chi tiết phòng
   const [selectedRoom, setSelectedRoom] = useState(null);
   const [isRoomDetailOpen, setIsRoomDetailOpen] = useState(false);
 
+  // Danh sách phòng của khách sạn: phân trang phía server (FE-PAG-01)
+  const fetchRooms = useCallback(
+    (query) => phongService.getByKhachSan(hotel?.ks_ma, query),
+    [hotel?.ks_ma]
+  );
+
+  const roomList = usePagedList(fetchRooms, {
+    paramKey: "roomPage",
+    pageSizeKey: "roomPageSize",
+    enabled: isOpen && !!hotel && activeTab === "phong",
+  });
+
+  // Mở hồ sơ khách sạn khác ⇒ quay về trang 1
+  const prevKsMa = useRef(null);
   useEffect(() => {
-    if (isOpen && hotel && activeTab === "phong") {
-      setLoadingRooms(true);
-      phongService
-        .getByKhachSan(hotel.ks_ma)
-        .then((res) => setRooms(res.data || []))
-        .catch((err) => console.error(err))
-        .finally(() => setLoadingRooms(false));
+    if (!isOpen) return;
+    const current = hotel?.ks_ma ?? null;
+    if (prevKsMa.current !== null && prevKsMa.current !== current) {
+      roomList.setPage(1);
     }
-  }, [isOpen, hotel, activeTab]);
+    prevKsMa.current = current;
+  }, [hotel?.ks_ma, isOpen, roomList]);
 
   if (!isOpen || !hotel) return null;
 
@@ -76,17 +88,25 @@ const AdminHotelDetailDrawer = ({ isOpen, onClose, hotel }) => {
 
           {activeTab === "phong" && (
             <div className="p-6">
-              {loadingRooms ? (
+              {roomList.error && (
+                <p
+                  className="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600"
+                  role="alert"
+                >
+                  {roomList.error}
+                </p>
+              )}
+              {roomList.loading && roomList.items.length === 0 ? (
                 <div className="text-center py-10 text-slate-500">
                   Đang tải danh sách phòng...
                 </div>
-              ) : rooms.length === 0 ? (
+              ) : roomList.items.length === 0 ? (
                 <div className="text-center py-10 text-slate-500 italic">
                   Khách sạn này chưa có phòng nào.
                 </div>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                  {rooms.map((r) => (
+                  {roomList.items.map((r) => (
                     <div
                       key={r.phong_ma}
                       className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-col justify-between"
@@ -139,6 +159,16 @@ const AdminHotelDetailDrawer = ({ isOpen, onClose, hotel }) => {
                   ))}
                 </div>
               )}
+
+              <Pagination
+                page={roomList.page}
+                pageSize={roomList.pageSize}
+                total={roomList.total}
+                totalPages={roomList.totalPages}
+                onPageChange={roomList.setPage}
+                onPageSizeChange={roomList.setPageSize}
+                disabled={roomList.loading}
+              />
             </div>
           )}
         </div>

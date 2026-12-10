@@ -1,9 +1,19 @@
+// src/routes/khachsan/khachSanRoutes.js
 const express = require('express');
-const router = express.Router();
 const Controller = require('../../controllers/khachsan/khachSanController');
 const { verifyToken, requireRole } = require('../../middlewares/auth');
+const { validateQuery } = require('../../middlewares/validate');
+const { validateKhachSanListQuery } = require('../../validators/khachsan/khachSanValidator');
+
+const router = express.Router();
+const adminOnly = [verifyToken, requireRole('admin')];
 
 // Danh sách khách sạn chỉ dành cho admin (BE-AUTH-10)
-router.get('/all', verifyToken, requireRole('admin'), Controller.getAllForAdmin);
+router.get(
+  '/all',
+  ...adminOnly,
+  validateQuery(validateKhachSanListQuery),
+  Controller.getAllForAdmin
+);
 
 module.exports = router;

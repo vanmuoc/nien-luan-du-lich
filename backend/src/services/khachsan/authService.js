@@ -78,13 +78,13 @@ const AuthService = {
       newMa = `KS${String(currentNumber + 1).padStart(8, '0')}`;
     }
 
-    // Model hiện có hàm createSan (xem models/khachsan/khachSanModel.js)
+    // Model dùng key lowercase theo cột thật của bảng khachsan (§6.4)
     return KhachSanModel.createSan({
-      KS_Ma: newMa,
-      KS_Ten: data.ten,
-      KS_Email: data.email,
-      KS_SDT: data.sdt,
-      KS_HashPass: hashedPassword,
+      ks_ma: newMa,
+      ks_ten: data.ten,
+      ks_email: data.email,
+      ks_sdt: data.sdt,
+      ks_hashpass: hashedPassword,
     });
   },
 
@@ -94,10 +94,15 @@ const AuthService = {
    * @param {object} data
    */
   updateProfile: async (id, data) => {
+    const payload = {
+      ks_ten: data.KS_Ten,
+      ks_email: data.KS_Email,
+      ks_sdt: data.KS_SDT,
+    };
     if (data.password) {
-      data.KS_HashPass = await bcrypt.hash(data.password, 10);
+      payload.ks_hashpass = await bcrypt.hash(data.password, 10);
     }
-    return KhachSanModel.updateProfile(id, data);
+    return KhachSanModel.updateProfile(id, payload);
   },
 
   /**

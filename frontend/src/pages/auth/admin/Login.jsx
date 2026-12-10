@@ -1,5 +1,5 @@
 import { useState, useContext } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate, useLocation, Link } from "react-router-dom";
 import { AuthContext } from "../../../contexts/AuthContext";
 
 const AdminLogin = () => {
@@ -10,6 +10,9 @@ const AdminLogin = () => {
 
   const { loginAdmin } = useContext(AuthContext);
   const navigate = useNavigate();
+  const location = useLocation();
+  // Thông báo chuyển từ trang đăng ký (không dùng alert)
+  const notice = location.state?.message || "";
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -27,7 +30,7 @@ const AdminLogin = () => {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background px-4">
+    <div className="min-h-dvh flex items-center justify-center bg-background px-4">
       <Link
         to="/"
         className="absolute top-6 left-6 flex items-center gap-3 group"
@@ -63,6 +66,12 @@ const AdminLogin = () => {
 
         {/* Form Body */}
         <div className="p-8">
+          {notice && (
+            <div className="mb-6 p-3 bg-tertiary-fixed text-on-surface text-sm rounded-lg flex items-center gap-2 border border-tertiary/20">
+              <span className="material-symbols-outlined text-lg">check_circle</span>
+              {notice}
+            </div>
+          )}
           {error && (
             <div className="mb-6 p-3 bg-error-container text-on-error-container text-sm rounded-lg flex items-center gap-2 border border-error/20">
               <span className="material-symbols-outlined text-lg">error</span>

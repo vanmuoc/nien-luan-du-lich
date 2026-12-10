@@ -1,22 +1,20 @@
-import axiosClient from "../../config/axiosClient";
+// src/services/khachsan/tienNghiPhongService.js
+import axiosClient from '../../config/axiosClient';
+import { unwrap } from '../../config/http';
 
-const tienNghiPhongService = {
-  // Lấy danh sách toàn bộ ảnh/chi tiết tiện nghi của 1 phòng
-  getByPhong: (phongMa) => 
-    axiosClient.get('/tien-nghi-phong', { params: { phongMa } }),
-  
-  // Thêm ảnh/chi tiết (Dùng FormData để gửi file)
-  addImage: (formData) => 
-    axiosClient.post('/tien-nghi-phong', formData),
-  
-  // Xóa toàn bộ tiện nghi khỏi phòng
-  removeTienNghi: (phongMa, tnMa) => 
+/** Tiện nghi gắn với phòng của khách sạn đang đăng nhập (BE-AUTH-10). */
+export const tienNghiPhongService = {
+  getByPhong: (phongMa) =>
+    axiosClient.get('/tien-nghi-phong', { params: { phongMa } }).then(unwrap),
+
+  addImage: (formData) => axiosClient.post('/tien-nghi-phong', formData).then(unwrap),
+
+  removeTienNghi: (phongMa, tnMa) =>
     axiosClient.delete('/tien-nghi-phong', { params: { phongMa, tnMa } }),
-  updateAmenityOrder: (data) => 
-    axiosClient.put('/tien-nghi-phong/order-amenity', data),
 
-  updateImageOrder: (data) => 
-    axiosClient.put('/tien-nghi-phong/order-image', data),
+  updateAmenityOrder: (data) =>
+    axiosClient.put('/tien-nghi-phong/order-amenity', data).then(unwrap),
+
+  updateImageOrder: (data) =>
+    axiosClient.put('/tien-nghi-phong/order-image', data).then(unwrap),
 };
-
-export default tienNghiPhongService;

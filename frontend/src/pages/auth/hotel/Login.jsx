@@ -1,5 +1,5 @@
 import { useState, useContext } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate, useLocation, Link } from "react-router-dom";
 import { AuthContext } from "../../../contexts/AuthContext";
 
 const HotelLogin = () => {
@@ -10,6 +10,9 @@ const HotelLogin = () => {
 
   const { loginHotel } = useContext(AuthContext);
   const navigate = useNavigate();
+  const location = useLocation();
+  // Thông báo chuyển từ trang đăng ký (không dùng alert)
+  const notice = location.state?.message || "";
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -20,11 +23,8 @@ const HotelLogin = () => {
       await loginHotel(email, password);
       navigate("/hotel");
     } catch (err) {
-      console.log("Lỗi đăng nhập Hotel:", err);
       setError(
-        err.response?.data?.message ||
-          err.message ||
-          "Sai email hoặc mật khẩu!",
+        err.response?.data?.message || err.message || "Sai email hoặc mật khẩu!",
       );
     } finally {
       setLoading(false);
@@ -33,7 +33,7 @@ const HotelLogin = () => {
 
   return (
     // Thêm class 'relative' để định vị logo ở góc màn hình
-    <div className="relative min-h-screen flex items-center justify-center bg-background px-4">
+    <div className="relative min-h-dvh flex items-center justify-center bg-background px-4">
       {/* NÚT QUAY VỀ TRANG CHỦ (LOGO) */}
       <Link
         to="/"
@@ -72,6 +72,12 @@ const HotelLogin = () => {
 
         {/* Form Body */}
         <div className="p-8">
+          {notice && (
+            <div className="mb-6 p-3 bg-tertiary-fixed text-on-surface text-sm rounded-lg flex items-center gap-2 border border-tertiary/20">
+              <span className="material-symbols-outlined text-lg">check_circle</span>
+              {notice}
+            </div>
+          )}
           {error && (
             <div className="mb-6 p-3 bg-error-container text-on-error-container text-sm rounded-lg flex items-center gap-2 border border-error/20">
               <span className="material-symbols-outlined text-lg">error</span>

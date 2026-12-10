@@ -1,20 +1,14 @@
 import { useState, useEffect } from "react";
-import tienNghiPhongService from "../../services/khachsan/tienNghiPhongService";
-import tienNghiService from "../../services/san/tienNghiService";
+import { tienNghiPhongService } from "../../services/khachsan/tienNghiPhongService";
+import { tienNghiService } from "../../services/san/tienNghiService";
 import ToastNotification from "../common/Crud/ToastNotification";
+import { useConfirm } from "../../contexts/ConfirmContext";
+import { getImageUrl } from "./phong/phongShared";
 
 const EMPTY_FORM = { tn_ma: "", pha_mota: "", pha_anhchinh: false };
 
-const getImageUrl = (path) => {
-  if (!path) return null;
-  if (path.startsWith("http") || path.startsWith("blob:")) return path;
-  const baseUrl = import.meta.env.VITE_API_URL
-    ? import.meta.env.VITE_API_URL.replace("/api", "")
-    : "http://localhost:8080";
-  return `${baseUrl}${path.startsWith("/") ? "" : "/"}${path}`;
-};
-
 const TienNghiPhongDrawer = ({ isOpen, onClose, phong }) => {
+  const confirm = useConfirm();
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -39,8 +33,8 @@ const TienNghiPhongDrawer = ({ isOpen, onClose, phong }) => {
     if (!phong || !phong.phong_ma) return;
     try {
       setLoading(true);
-      const res = await tienNghiPhongService.getByPhong(phong.phong_ma);
-      setData(res.data || []);
+      const rows = await tienNghiPhongService.getByPhong(phong.phong_ma);
+      setData(rows || []);
     } catch (e) {
       showToast("Lỗi tải dữ liệu", "error");
     } finally {
@@ -103,9 +97,7 @@ const TienNghiPhongDrawer = ({ isOpen, onClose, phong }) => {
   };
 
   const handleRemove = async (tn_ma) => {
-    if (
-      window.confirm("Bạn có chắc chắn muốn gỡ bỏ tiện nghi này khỏi phòng?")
-    ) {
+    if ((await confirm("Bạn có chắc chắn muốn gỡ bỏ tiện nghi này khỏi phòng?", { title: "Xác nhận xoá", confirmText: "Xoá", danger: true }))) {
       try {
         await tienNghiPhongService.removeTienNghi(phong.phong_ma, tn_ma);
         showToast("Đã gỡ tiện nghi!");

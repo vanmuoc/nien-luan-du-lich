@@ -1,41 +1,26 @@
-// backend/src/routes/khachsan/danhMucDichVuKSRoutes.js
+// src/routes/khachsan/danhMucDichVuKSRoutes.js
 const express = require('express');
-const router = express.Router();
-const multer = require('multer');
-const path = require('path');
-const fs = require('fs');
-
-const UPLOAD_DIR = path.join(__dirname, '../../../public/uploads/icons');
-if (!fs.existsSync(UPLOAD_DIR)) {
-  fs.mkdirSync(UPLOAD_DIR, { recursive: true });
-}
-
-const storage = multer.diskStorage({
-  destination: (_req, _file, cb) => cb(null, UPLOAD_DIR),
-  filename: (_req, file, cb) => {
-    const uniqueName = `icon-${Date.now()}-${Math.round(Math.random() * 1e9)}${path.extname(file.originalname)}`;
-    cb(null, uniqueName);
-  },
-});
-
-const upload = multer({
-  storage,
-  limits: { fileSize: 2 * 1024 * 1024 },
-  fileFilter: (_req, file, cb) => {
-    const allowedExt = /jpeg|jpg|png|gif|webp|svg/;
-    const extOk = allowedExt.test(path.extname(file.originalname).toLowerCase());
-    const mimeOk = allowedExt.test(file.mimetype);
-    if (extOk && mimeOk) return cb(null, true);
-    cb(new Error('Chỉ chấp nhận file ảnh (jpg, png, gif, webp, svg)'));
-  },
-});
-
-const Controller = require('../../controllers/khachsan/danhMucDichVuKSController');
+const DanhMucDichVuKSController = require('../../controllers/khachsan/danhMucDichVuKSController');
 const { verifyToken, requireRole } = require('../../middlewares/auth');
+const { createImageUpload, attachUploadedFile } = require('../../middlewares/upload');
+const { validate, validateQuery, validateParam } = require('../../middlewares/validate');
+const {
+  validateDanhMucDichVuKSId,
+  validateDanhMucDichVuKSListQuery,
+  validateDanhMucDichVuKSBody,
+} = require('../../validators/khachsan/danhMucDichVuKSValidator');
 
-router.get('/', verifyToken, requireRole('hotel'), Controller.getAllDanhMucDichVuKS);
-router.post('/', verifyToken, requireRole('hotel'), upload.single('iconFile'), Controller.createDanhMucDichVuKS);
-router.put('/:id', verifyToken, requireRole('hotel'), upload.single('iconFile'), Controller.updateDanhMucDichVuKS);
-router.delete('/:id', verifyToken, requireRole('hotel'), Controller.deleteDanhMucDichVuKS);
+const router = express.Router();
+const hotelOnly = [verifyToken, requireRole('hotel')];
+const idParam = validateParam('id', validateDanhMucDichVuKSId);
+const uploadIcon = createImageUpload('icons', 'icon').single('iconFile');
+const attachIcon = attachUploadedFile('icons', 'dmdvks_icon');
+
+// Danh mục dịch vụ thuộc khách sạn đang đăng nhập (BE-AUTH-10)
+router.get('/page', ...hotelOnly, validateQuery(validateDanhMucDichVuKSListQuery), DanhMucDichVuKSController.getPage);
+router.get('/', ...hotelOnly, DanhMucDichVuKSController.getAll);
+router.post('/', ...hotelOnly, uploadIcon, attachIcon, validate(validateDanhMucDichVuKSBody), DanhMucDichVuKSController.create);
+router.put('/:id', ...hotelOnly, idParam, uploadIcon, attachIcon, validate(validateDanhMucDichVuKSBody), DanhMucDichVuKSController.update);
+router.delete('/:id', ...hotelOnly, idParam, DanhMucDichVuKSController.delete);
 
 module.exports = router;

@@ -1,29 +1,32 @@
 // src/routes/AppRoutes.jsx
+import { lazy } from "react";
 import { Routes, Route } from "react-router-dom";
 import AuthRoutes from "./AuthRoutes";
 import AdminRoutes from "./AdminRoutes";
 import HotelRoutes from "./HotelRoutes";
+import { lazyPage } from "./lazyPage";
 
-import Home from "../pages/Home"; // Đảm bảo đường dẫn này đúng tới file Home.jsx của bạn
-import NotFound from "../pages/NotFound";
+// Trang công khai: tách chunk riêng (FE-LZY-01)
+const Home = lazy(() => import("../pages/Home"));
+const NotFound = lazy(() => import("../pages/NotFound"));
 
 const AppRoutes = () => {
   return (
     <Routes>
-      {/* 1. Khai báo route cho trang chủ (Cả gốc / và /home đều vào trang chủ) */}
-      <Route path="/" element={<Home />} />
-      <Route path="/home" element={<Home />} />
+      {/* 1. Trang chủ (cả / và /home) */}
+      <Route path="/" element={lazyPage(Home)} />
+      <Route path="/home" element={lazyPage(Home)} />
 
-      {/* 2. Nạp các route Đăng nhập / Đăng ký */}
-      {/* LƯU Ý: Dùng {AuthRoutes()} thay vì <AuthRoutes /> */}
+      {/* 2. Đăng nhập / Đăng ký */}
+      {/* LƯU Ý: gọi hàm vì các file này trả về <Route>, không phải component */}
       {AuthRoutes()}
 
-      {/* 3. Nạp các route bên trong trang Admin */}
-      {/* LƯU Ý: Dùng {AdminRoutes()} thay vì <AdminRoutes /> */}
+      {/* 3. Khu vực quản trị */}
       {AdminRoutes()}
       {HotelRoutes()}
+
       {/* 4. Bắt lỗi 404 (để cuối cùng) */}
-      <Route path="*" element={<NotFound />} />
+      <Route path="*" element={lazyPage(NotFound)} />
     </Routes>
   );
 };

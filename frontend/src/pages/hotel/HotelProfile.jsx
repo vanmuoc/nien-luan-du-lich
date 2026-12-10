@@ -1,6 +1,6 @@
 import { useState, useEffect, useContext } from "react";
 import { AuthContext } from "../../contexts/AuthContext";
-import profileService from "../../services/khachsan/profileService";
+import { profileService } from "../../services/khachsan/profileService";
 import ToastNotification from "../../components/common/Crud/ToastNotification";
 import HotelAddress from "./HotelAddress";
 
@@ -41,8 +41,7 @@ const HotelProfile = ({ isReadOnly = false, ksId = null }) => {
   const fetchProfile = async (id) => {
     try {
       setLoading(true);
-      const res = await profileService.getProfile(id);
-      const data = res.data;
+      const data = await profileService.getProfile(id);
       setProfile(data);
 
       // Đổ dữ liệu vào form
