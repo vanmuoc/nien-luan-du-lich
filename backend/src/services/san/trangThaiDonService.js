@@ -1,68 +1,64 @@
+// src/services/san/trangThaiDonService.js
+const db = require('../../config/db');
 const TrangThaiDonModel = require('../../models/san/trangThaiDonModel');
+const { AppError } = require('../../shared/errors/AppError');
+const { isForeignKeyError } = require('../../shared/errors/codes');
+const { buildMeta } = require('../../shared/utils/paging');
+const { nextCodeWithLock } = require('../../shared/utils/codeGenerator');
+
+const TABLE = 'trangthaidon';
+const COLUMN = 'ttd_ma';
+const PREFIX = 'TTD';
+const PAD = 2;
 
 const TrangThaiDonService = {
-    getAll: async () => {
-        return await TrangThaiDonModel.getAll();
-    },
+  /** Danh sách phân trang phía server (FE-PAG-01). */
+  getPage: async (query) => {
+    const { items, total } = await TrangThaiDonModel.getPage(query);
+    return { items, meta: buildMeta(query, total) };
+  },
 
-    getById: async (id) => {
-        const item = await TrangThaiDonModel.getById(id);
-        if (!item) throw new Error('Không tìm thấy trạng thái đơn này!');
-        return item;
-    },
+  /** Tra cứu cho dropdown — không phân trang (§6.5). */
+  getAll: async () => TrangThaiDonModel.getAllForLookup(),
 
-    // [XỬ LÝ CHÍNH] Tự động sinh mã khi thêm mới
-    create: async (data) => {
-        // 1. Lấy tất cả danh sách hiện tại
-        const allItems = await TrangThaiDonModel.getAll();
-        
-        // 2. Mặc định mã ban đầu nếu danh sách trống
-        let newMa = 'TTD01'; 
+  getById: async (id) => {
+    const item = await TrangThaiDonModel.getById(id);
+    if (!item) throw AppError.notFound('Không tìm thấy trạng thái đơn');
+    return item;
+  },
 
-        if (allItems.length > 0) {
-            let maxNumber = 0;
-
-            // 3. Quét qua danh sách để tìm con số lớn nhất
-            allItems.forEach(item => {
-                // Hỗ trợ cả trường hợp Postgres trả về chữ hoa hoặc chữ thường
-                const idString = item.TTD_Ma || item.ttd_ma; 
-                
-                if (idString) {
-                    // Tách lấy phần số (VD: "TTD05" -> 5)
-                    const numberPart = parseInt(idString.replace(/\D/g, ''), 10);
-                    
-                    // Cập nhật nếu tìm thấy số lớn hơn
-                    if (!isNaN(numberPart) && numberPart > maxNumber) {
-                        maxNumber = numberPart;
-                    }
-                }
-            });
-
-            // 4. Tính toán mã tiếp theo (VD: max là 5 -> 6 -> "TTD06")
-            const nextNumber = maxNumber + 1;
-            newMa = `TTD${nextNumber.toString().padStart(2, '0')}`;
-        }
-
-        // 5. Gắn mã mới vào dữ liệu và gửi xuống Model để lưu
-        const newData = {
-            ...data,
-            TTD_Ma: newMa
-        };
-
-        return await TrangThaiDonModel.create(newData);
-    },
-
-    update: async (id, data) => {
-        const existing = await TrangThaiDonModel.getById(id);
-        if (!existing) throw new Error('Không tìm thấy trạng thái đơn để cập nhật!');
-        return await TrangThaiDonModel.update(id, data);
-    },
-
-    delete: async (id) => {
-        const existing = await TrangThaiDonModel.getById(id);
-        if (!existing) throw new Error('Không tìm thấy trạng thái đơn để xóa!');
-        return await TrangThaiDonModel.delete(id);
+  create: async (payload) => {
+    const client = await db.connect();
+    try {
+      await client.query('BEGIN');
+      const ma = await nextCodeWithLock(client, PREFIX, TABLE, COLUMN, PAD);
+      const row = await TrangThaiDonModel.insert({ ...payload, ttd_ma: ma }, client);
+      await client.query('COMMIT');
+      return row;
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
     }
+  },
+
+  update: async (id, payload) => {
+    await TrangThaiDonService.getById(id);
+    return TrangThaiDonModel.update(id, payload);
+  },
+
+  delete: async (id) => {
+    await TrangThaiDonService.getById(id);
+    try {
+      return await TrangThaiDonModel.remove(id);
+    } catch (error) {
+      if (isForeignKeyError(error)) {
+        throw new AppError('FK_CONSTRAINT', 409, 'Không thể xóa vì trạng thái đang được hóa đơn sử dụng');
+      }
+      throw error;
+    }
+  },
 };
 
 module.exports = TrangThaiDonService;

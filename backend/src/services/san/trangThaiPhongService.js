@@ -1,71 +1,64 @@
-
-
-
+// src/services/san/trangThaiPhongService.js
+const db = require('../../config/db');
 const TrangThaiPhongModel = require('../../models/san/trangThaiPhongModel');
+const { AppError } = require('../../shared/errors/AppError');
+const { isForeignKeyError } = require('../../shared/errors/codes');
+const { buildMeta } = require('../../shared/utils/paging');
+const { nextCodeWithLock } = require('../../shared/utils/codeGenerator');
 
-const trangThaiPhongService = {
-    getAll: async () => {
-        return await TrangThaiPhongModel.getAll();
-    },
+const TABLE = 'trang_thai_phong';
+const COLUMN = 'ttp_ma';
+const PREFIX = 'TTP';
+const PAD = 2;
 
-    getById: async (id) => {
-        const item = await TrangThaiPhongModel.getById(id);
-        if (!item) throw new Error('Không tìm thấy trạng thái phòng này!');
-        return item;
-    },
+const TrangThaiPhongService = {
+  /** Danh sách phân trang phía server (FE-PAG-01). */
+  getPage: async (query) => {
+    const { items, total } = await TrangThaiPhongModel.getPage(query);
+    return { items, meta: buildMeta(query, total) };
+  },
 
-    // [XỬ LÝ CHÍNH] Tự động sinh mã khi thêm mới
-    create: async (data) => {
-        // 1. Lấy tất cả danh sách hiện tại
-        const allItems = await TrangThaiPhongModel.getAll();
-        
-        // 2. Mặc định mã ban đầu nếu danh sách trống
-        let newMa = 'TTP01'; 
+  /** Tra cứu cho dropdown — không phân trang (§6.5). */
+  getAll: async () => TrangThaiPhongModel.getAllForLookup(),
 
-        if (allItems.length > 0) {
-            let maxNumber = 0;
+  getById: async (id) => {
+    const item = await TrangThaiPhongModel.getById(id);
+    if (!item) throw AppError.notFound('Không tìm thấy trạng thái phòng');
+    return item;
+  },
 
-            // 3. Quét qua danh sách để tìm con số lớn nhất
-            allItems.forEach(item => {
-                // Hỗ trợ cả trường hợp Postgres trả về chữ hoa hoặc chữ thường
-                const idString = item.ttp_ma || item.ttp_ma; 
-                
-                if (idString) {
-                    // Tách lấy phần số (VD: "TTD05" -> 5)
-                    const numberPart = parseInt(idString.replace(/\D/g, ''), 10);
-                    
-                    // Cập nhật nếu tìm thấy số lớn hơn
-                    if (!isNaN(numberPart) && numberPart > maxNumber) {
-                        maxNumber = numberPart;
-                    }
-                }
-            });
-
-            // 4. Tính toán mã tiếp theo (VD: max là 5 -> 6 -> "TTD06")
-            const nextNumber = maxNumber + 1;
-            newMa = `TTP${nextNumber.toString().padStart(2, '0')}`;
-        }
-
-        // 5. Gắn mã mới vào dữ liệu và gửi xuống Model để lưu
-        const newData = {
-            ...data,
-            ttp_ma: newMa
-        };
-
-        return await TrangThaiPhongModel.create(newData);
-    },
-
-    update: async (id, data) => {
-        const existing = await TrangThaiPhongModel.getById(id);
-        if (!existing) throw new Error('Không tìm thấy trạng thái phòng để cập nhật!');
-        return await TrangThaiPhongModel.update(id, data);
-    },
-
-    delete: async (id) => {
-        const existing = await TrangThaiPhongModel.getById(id);
-        if (!existing) throw new Error('Không tìm thấy trạng thái phòng để xóa!');
-        return await TrangThaiPhongModel.delete(id);
+  create: async (payload) => {
+    const client = await db.connect();
+    try {
+      await client.query('BEGIN');
+      const ma = await nextCodeWithLock(client, PREFIX, TABLE, COLUMN, PAD);
+      const row = await TrangThaiPhongModel.insert({ ...payload, ttp_ma: ma }, client);
+      await client.query('COMMIT');
+      return row;
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
     }
+  },
+
+  update: async (id, payload) => {
+    await TrangThaiPhongService.getById(id);
+    return TrangThaiPhongModel.update(id, payload);
+  },
+
+  delete: async (id) => {
+    await TrangThaiPhongService.getById(id);
+    try {
+      return await TrangThaiPhongModel.remove(id);
+    } catch (error) {
+      if (isForeignKeyError(error)) {
+        throw new AppError('FK_CONSTRAINT', 409, 'Không thể xóa vì trạng thái đang được chi tiết phòng sử dụng');
+      }
+      throw error;
+    }
+  },
 };
 
-module.exports = trangThaiPhongService;
+module.exports = TrangThaiPhongService;

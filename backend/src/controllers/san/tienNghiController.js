@@ -1,48 +1,60 @@
-const TienNghiModel = require('../../models/san/tienNghiModel');
+// src/controllers/san/tienNghiController.js
+const TienNghiService = require('../../services/san/tienNghiService');
+const { ok, created, paginated, noContent } = require('../../shared/http/respond');
 
-const Controller = {
-  getAllTienNghi: async (req, res) => {
+const TienNghiController = {
+  getAll: async (req, res, next) => {
     try {
-      res.json(await TienNghiModel.getAll());
+      const { items, meta } = await TienNghiService.getPage(req.validatedQuery);
+      return paginated(res, items, meta);
     } catch (error) {
-      res.status(500).json({ message: error.message });
+      return next(error);
     }
   },
 
-  // ✅ FIX #7: Dùng sequence TN0000001 (không còn Math.random collide)
-  createTienNghi: async (req, res) => {
+  /** Danh mục tra cứu cho dropdown (§6.5). */
+  lookup: async (req, res, next) => {
     try {
-      const latest = await TienNghiModel.getLatestMa();
-      let nextNum = 1;
-      if (latest) {
-        const numPart = latest.replace(/\D/g, '');
-        nextNum = (parseInt(numPart, 10) || 0) + 1;
-      }
-      const newId = 'TN' + nextNum.toString().padStart(7, '0');
-
-      const data = { ...req.body, TN_MA: newId };
-      res.status(201).json(await TienNghiModel.create(data));
+      return ok(res, await TienNghiService.getAll());
     } catch (error) {
-      res.status(500).json({ message: error.message });
+      return next(error);
     }
   },
 
-  updateTienNghi: async (req, res) => {
+  getById: async (req, res, next) => {
     try {
-      res.json(await TienNghiModel.update(req.params.id, req.body));
+      return ok(res, await TienNghiService.getById(req.params.id));
     } catch (error) {
-      res.status(500).json({ message: error.message });
+      return next(error);
     }
   },
 
-  deleteTienNghi: async (req, res) => {
+  create: async (req, res, next) => {
     try {
-      await TienNghiModel.delete(req.params.id);
-      res.json({ message: 'Đã xóa' });
+      const data = await TienNghiService.create(req.body);
+      return created(res, data, 'Thêm tiện nghi thành công');
     } catch (error) {
-      res.status(500).json({ message: error.message });
+      return next(error);
+    }
+  },
+
+  update: async (req, res, next) => {
+    try {
+      const data = await TienNghiService.update(req.params.id, req.body);
+      return ok(res, data, 'Cập nhật tiện nghi thành công');
+    } catch (error) {
+      return next(error);
+    }
+  },
+
+  delete: async (req, res, next) => {
+    try {
+      await TienNghiService.delete(req.params.id);
+      return noContent(res);
+    } catch (error) {
+      return next(error);
     }
   },
 };
 
-module.exports = Controller;
+module.exports = TienNghiController;

@@ -1,58 +1,64 @@
+// src/services/san/loaiDichVuKSService.js
+const db = require('../../config/db');
 const LoaiDichVuKSModel = require('../../models/san/loaiDichVuKSModel');
+const { AppError } = require('../../shared/errors/AppError');
+const { isForeignKeyError } = require('../../shared/errors/codes');
+const { buildMeta } = require('../../shared/utils/paging');
+const { nextCodeWithLock } = require('../../shared/utils/codeGenerator');
 
-const loaiDichVuKSService = {
-    getAll: async () => {
-        return await LoaiDichVuKSModel.getAll();
-    },
+const TABLE = 'loaidichvuks';
+const COLUMN = 'ldvks_ma';
+const PREFIX = 'LDVKS';
+const PAD = 2;
 
-    create: async (data) => {
-        const allItems = await LoaiDichVuKSModel.getAll();
-        
-        // Mã mặc định nếu danh sách trống
-        let newMa = 'LDVKS01'; 
+const LoaiDichVuKSService = {
+  /** Danh sách phân trang phía server (FE-PAG-01). */
+  getPage: async (query) => {
+    const { items, total } = await LoaiDichVuKSModel.getPage(query);
+    return { items, meta: buildMeta(query, total) };
+  },
 
-        if (allItems.length > 0) {
-            let maxNumber = 0;
+  /** Tra cứu cho dropdown — không phân trang (§6.5). */
+  getAll: async () => LoaiDichVuKSModel.getAllForLookup(),
 
-            allItems.forEach(item => {
-                // Hỗ trợ cả chữ hoa và chữ thường
-                const idString = item.ldvks_ma || item.LDVKS_Ma; 
-                
-                if (idString) {
-                    // Tách lấy phần số
-                    const numberPart = parseInt(idString.replace(/\D/g, ''), 10);
-                    
-                    if (!isNaN(numberPart) && numberPart > maxNumber) {
-                        maxNumber = numberPart;
-                    }
-                }
-            });
+  getById: async (id) => {
+    const item = await LoaiDichVuKSModel.getById(id);
+    if (!item) throw AppError.notFound('Không tìm thấy loại dịch vụ');
+    return item;
+  },
 
-            // Tính toán mã tiếp theo
-            const nextNumber = maxNumber + 1;
-            newMa = `LDVKS${nextNumber.toString().padStart(2, '0')}`;
-        }
-
-        // Gắn mã mới vào dữ liệu
-        const newData = {
-            ...data,
-            ldvks_ma: newMa
-        };
-
-        return await LoaiDichVuKSModel.create(newData);
-    },
-
-    update: async (id, data) => {
-        const existing = await LoaiDichVuKSModel.getById(id);
-        if (!existing) throw new Error('Không tìm thấy loại dịch vụ này!');
-        return await LoaiDichVuKSModel.update(id, data);
-    },
-
-    delete: async (id) => {
-        const existing = await LoaiDichVuKSModel.getById(id);
-        if (!existing) throw new Error('Không tìm thấy loại dịch vụ để xóa!');
-        return await LoaiDichVuKSModel.delete(id);
+  create: async (payload) => {
+    const client = await db.connect();
+    try {
+      await client.query('BEGIN');
+      const ma = await nextCodeWithLock(client, PREFIX, TABLE, COLUMN, PAD);
+      const row = await LoaiDichVuKSModel.insert({ ...payload, ldvks_ma: ma }, client);
+      await client.query('COMMIT');
+      return row;
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
     }
+  },
+
+  update: async (id, payload) => {
+    await LoaiDichVuKSService.getById(id);
+    return LoaiDichVuKSModel.update(id, payload);
+  },
+
+  delete: async (id) => {
+    await LoaiDichVuKSService.getById(id);
+    try {
+      return await LoaiDichVuKSModel.remove(id);
+    } catch (error) {
+      if (isForeignKeyError(error)) {
+        throw new AppError('FK_CONSTRAINT', 409, 'Không thể xóa vì loại dịch vụ đang được dùng bởi dịch vụ khách sạn');
+      }
+      throw error;
+    }
+  },
 };
 
-module.exports = loaiDichVuKSService;
+module.exports = LoaiDichVuKSService;

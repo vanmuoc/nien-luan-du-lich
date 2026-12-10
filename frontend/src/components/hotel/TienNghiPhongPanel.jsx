@@ -60,8 +60,8 @@ const TienNghiPhongPanel = ({ phong, onClose }) => {
 
   useEffect(() => {
     tienNghiService
-      .getAll()
-      .then((res) => setOptions(res.data || []))
+      .lookup()
+      .then(setOptions)
       .catch((e) => console.error(e));
   }, []);
 

@@ -49,8 +49,8 @@ const PhongTienNghiSection = ({
   useEffect(() => {
     if (!addOpen || options.length > 0) return;
     tienNghiService
-      .getAll()
-      .then((res) => setOptions(res.data || []))
+      .lookup()
+      .then(setOptions)
       .catch((e) => console.error(e));
   }, [addOpen, options.length]);
 

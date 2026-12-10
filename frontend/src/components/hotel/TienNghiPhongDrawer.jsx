@@ -50,8 +50,7 @@ const TienNghiPhongDrawer = ({ isOpen, onClose, phong }) => {
 
   const fetchOptions = async () => {
     try {
-      const res = await tienNghiService.getAll();
-      setOptions(res.data || []);
+      setOptions(await tienNghiService.lookup());
     } catch (e) {
       console.error(e);
     }

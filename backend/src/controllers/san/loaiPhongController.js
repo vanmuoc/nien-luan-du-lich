@@ -1,41 +1,60 @@
-// backend/src/controllers/san/tienNghiController.js
-const LoaiPhongModel = require('../../models/san/loaiPhongModel');
+// src/controllers/san/loaiPhongController.js
+const LoaiPhongService = require('../../services/san/loaiPhongService');
+const { ok, created, paginated, noContent } = require('../../shared/http/respond');
 
-const Controller = {
-  getAllLoaiPhong: async (req, res) => {
-    try { 
-      res.json(await LoaiPhongModel.getAll()); 
-    } catch (error) { 
-      res.status(500).json({ message: error.message }); 
+const LoaiPhongController = {
+  getAll: async (req, res, next) => {
+    try {
+      const { items, meta } = await LoaiPhongService.getPage(req.validatedQuery);
+      return paginated(res, items, meta);
+    } catch (error) {
+      return next(error);
     }
   },
-  
-  createLoaiPhong: async (req, res) => {
-    try { 
-      const newId = "LP_" + Math.floor(Math.random() * 10000);
-      const data = { ...req.body, LP_Ma: newId };
-      res.status(201).json(await LoaiPhongModel.create(data)); 
-    } catch (error) { 
-      res.status(500).json({ message: error.message }); 
+
+  /** Danh mục tra cứu cho dropdown (§6.5). */
+  lookup: async (req, res, next) => {
+    try {
+      return ok(res, await LoaiPhongService.getAll());
+    } catch (error) {
+      return next(error);
     }
   },
-  
-  updateLoaiPhong: async (req, res) => {
-    try { 
-      res.json(await LoaiPhongModel.update(req.params.id, req.body)); 
-    } catch (error) { 
-      res.status(500).json({ message: error.message }); 
+
+  getById: async (req, res, next) => {
+    try {
+      return ok(res, await LoaiPhongService.getById(req.params.id));
+    } catch (error) {
+      return next(error);
     }
   },
-  
-  deleteLoaiPhong: async (req, res) => {
-    try { 
-      await LoaiPhongModel.delete(req.params.id); 
-      res.json({ message: "Đã xóa" }); 
-    } catch (error) { 
-      res.status(500).json({ message: error.message }); 
+
+  create: async (req, res, next) => {
+    try {
+      const data = await LoaiPhongService.create(req.body);
+      return created(res, data, 'Thêm loại phòng thành công');
+    } catch (error) {
+      return next(error);
     }
-  }
+  },
+
+  update: async (req, res, next) => {
+    try {
+      const data = await LoaiPhongService.update(req.params.id, req.body);
+      return ok(res, data, 'Cập nhật loại phòng thành công');
+    } catch (error) {
+      return next(error);
+    }
+  },
+
+  delete: async (req, res, next) => {
+    try {
+      await LoaiPhongService.delete(req.params.id);
+      return noContent(res);
+    } catch (error) {
+      return next(error);
+    }
+  },
 };
 
-module.exports = Controller;
+module.exports = LoaiPhongController;

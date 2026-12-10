@@ -1,37 +1,71 @@
+// src/models/san/loaiDichVuKSModel.js
 const db = require('../../config/db');
+const { likePattern } = require('../../shared/utils/search');
+
+const TABLE = 'loaidichvuks';
+const COLUMNS = 'ldvks_ma, ldvks_ten, ldvks_mota';
+
+const buildWhere = (keyword) =>
+  keyword ? ' WHERE (ldvks_ten ILIKE $1 OR ldvks_ma ILIKE $1)' : '';
 
 const LoaiDichVuKSModel = {
-    getAll: async () => {
-        const result = await db.query('SELECT * FROM LoaiDichVuKS ORDER BY ldvks_ma ASC');
-        return result.rows;
-    },
+  /** Danh sách phân trang phía server (PERF-07). */
+  getPage: async ({ limit, offset, q }) => {
+    const keyword = likePattern(q);
+    const params = keyword ? [keyword] : [];
+    const where = buildWhere(keyword);
 
-    getById: async (id) => {
-        const result = await db.query('SELECT * FROM LoaiDichVuKS WHERE ldvks_ma = $1', [id]);
-        return result.rows[0];
-    },
+    const [items, count] = await Promise.all([
+      db.query(
+        `SELECT ${COLUMNS} FROM ${TABLE}${where}
+          ORDER BY ldvks_ma ASC
+          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+        [...params, limit, offset]
+      ),
+      db.query(`SELECT COUNT(*)::int AS total FROM ${TABLE}${where}`, params),
+    ]);
 
-    create: async (data) => {
-        const query = 'INSERT INTO LoaiDichVuKS (ldvks_ma, ldvks_ten, ldvks_mota) VALUES ($1, $2, $3) RETURNING *';
-        // data.ldvks_ma đã được sinh tự động từ Service
-        const values = [data.ldvks_ma, data.ldvks_ten, data.ldvks_mota || null];
-        const result = await db.query(query, values);
-        return result.rows[0];
-    },
+    return { items: items.rows, total: count.rows[0].total };
+  },
 
-    update: async (id, data) => {
-        const query = 'UPDATE LoaiDichVuKS SET ldvks_ten = $1, ldvks_mota = $2 WHERE ldvks_ma = $3 RETURNING *';
-        // Đảm bảo đúng thứ tự: Tên, Mô tả, ID
-        const values = [data.ldvks_ten, data.ldvks_mota || null, id];
-        const result = await db.query(query, values);
-        return result.rows[0];
-    },
+  /** Bảng tra cứu cho dropdown — không phân trang, có trần 1000 dòng (§6.5). */
+  getAllForLookup: async () => {
+    const { rows } = await db.query(
+      `SELECT ${COLUMNS} FROM ${TABLE} ORDER BY ldvks_ma ASC LIMIT 1000`
+    );
+    return rows;
+  },
 
-    delete: async (id) => {
-        const query = 'DELETE FROM LoaiDichVuKS WHERE ldvks_ma = $1 RETURNING *';
-        const result = await db.query(query, [id]);
-        return result.rows[0];
-    }
+  getById: async (id) => {
+    const { rows } = await db.query(`SELECT ${COLUMNS} FROM ${TABLE} WHERE ldvks_ma = $1`, [id]);
+    return rows[0] || null;
+  },
+
+  insert: async (data, client = db) => {
+    const { rows } = await client.query(
+      `INSERT INTO ${TABLE} (ldvks_ma, ldvks_ten, ldvks_mota)
+       VALUES ($1, $2, $3) RETURNING ${COLUMNS}`,
+      [data.ldvks_ma, data.ldvks_ten, data.ldvks_mota ?? null]
+    );
+    return rows[0];
+  },
+
+  update: async (id, data) => {
+    const { rows } = await db.query(
+      `UPDATE ${TABLE} SET ldvks_ten = $1, ldvks_mota = $2
+        WHERE ldvks_ma = $3 RETURNING ${COLUMNS}`,
+      [data.ldvks_ten, data.ldvks_mota ?? null, id]
+    );
+    return rows[0] || null;
+  },
+
+  remove: async (id) => {
+    const { rows } = await db.query(
+      `DELETE FROM ${TABLE} WHERE ldvks_ma = $1 RETURNING ldvks_ma`,
+      [id]
+    );
+    return rows[0] || null;
+  },
 };
 
 module.exports = LoaiDichVuKSModel;

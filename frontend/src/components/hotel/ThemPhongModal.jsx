@@ -34,12 +34,12 @@ const ThemPhongModal = ({ isOpen, onClose, onSubmit, tangStt, ksMa }) => {
       try {
         const [dmpRes, lpRes, ndvRes] = await Promise.all([
           danhMucPhongService.getAllByKs(ksMa),
-          loaiPhongService.getAll(),
+          loaiPhongService.lookup(),
           nganhDichVuService.getLeafNodes(),
         ]);
         setOptions({
           dmp: dmpRes.data || [],
-          lp: lpRes.data || [],
+          lp: lpRes || [],
           ndv: ndvRes.data || [],
         });
       } catch (err) {

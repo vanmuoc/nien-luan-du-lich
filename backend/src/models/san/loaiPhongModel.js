@@ -1,35 +1,71 @@
-const pool = require('../../config/db');
+// src/models/san/loaiPhongModel.js
+const db = require('../../config/db');
+const { likePattern } = require('../../shared/utils/search');
+
+const TABLE = 'loaiphong';
+const COLUMNS = 'lp_ma, lp_ten, lp_mota';
+
+const buildWhere = (keyword) =>
+  keyword ? ' WHERE (lp_ten ILIKE $1 OR lp_ma ILIKE $1)' : '';
 
 const LoaiPhongModel = {
-  getAll: async () => {
-    const result = await pool.query('SELECT * FROM LOAIPHONG ORDER BY LP_Ma ASC');
-    return result.rows;
+  /** Danh sách phân trang phía server (PERF-07). */
+  getPage: async ({ limit, offset, q }) => {
+    const keyword = likePattern(q);
+    const params = keyword ? [keyword] : [];
+    const where = buildWhere(keyword);
+
+    const [items, count] = await Promise.all([
+      db.query(
+        `SELECT ${COLUMNS} FROM ${TABLE}${where}
+          ORDER BY lp_ma ASC
+          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+        [...params, limit, offset]
+      ),
+      db.query(`SELECT COUNT(*)::int AS total FROM ${TABLE}${where}`, params),
+    ]);
+
+    return { items: items.rows, total: count.rows[0].total };
   },
 
-  create: async (data) => {
-    const { LP_Ma, lp_ten, lp_mota } = data;
-    const query = `
-      INSERT INTO LOAIPHONG (LP_Ma, lp_ten, lp_mota)
-      VALUES ($1, $2, $3) RETURNING *;
-    `;
-    const result = await pool.query(query, [LP_Ma, lp_ten, lp_mota]);
-    return result.rows[0];
+  /** Bảng tra cứu cho dropdown — không phân trang, có trần 1000 dòng (§6.5). */
+  getAllForLookup: async () => {
+    const { rows } = await db.query(
+      `SELECT ${COLUMNS} FROM ${TABLE} ORDER BY lp_ma ASC LIMIT 1000`
+    );
+    return rows;
+  },
+
+  getById: async (id) => {
+    const { rows } = await db.query(`SELECT ${COLUMNS} FROM ${TABLE} WHERE lp_ma = $1`, [id]);
+    return rows[0] || null;
+  },
+
+  insert: async (data, client = db) => {
+    const { rows } = await client.query(
+      `INSERT INTO ${TABLE} (lp_ma, lp_ten, lp_mota)
+       VALUES ($1, $2, $3) RETURNING ${COLUMNS}`,
+      [data.lp_ma, data.lp_ten, data.lp_mota ?? null]
+    );
+    return rows[0];
   },
 
   update: async (id, data) => {
-    const { lp_ten, lp_mota} = data;
-    const query = `
-      UPDATE LOAIPHONG SET lp_ten = $1, lp_mota = $2
-      WHERE LP_Ma = $3 RETURNING *;
-    `;
-    const result = await pool.query(query, [lp_ten, lp_mota, id]);
-    return result.rows[0];
+    const { rows } = await db.query(
+      `UPDATE ${TABLE} SET lp_ten = $1, lp_mota = $2
+        WHERE lp_ma = $3 RETURNING ${COLUMNS}`,
+      [data.lp_ten, data.lp_mota ?? null, id]
+    );
+    return rows[0] || null;
   },
 
-  delete: async (id) => {
-    const result = await pool.query('DELETE FROM LOAIPHONG WHERE LP_Ma = $1 RETURNING *', [id]);
-    return result.rows[0];
-  }
+  remove: async (id) => {
+    const { rows } = await db.query(
+      `DELETE FROM ${TABLE} WHERE lp_ma = $1 RETURNING lp_ma`,
+      [id]
+    );
+    return rows[0] || null;
+  },
 };
 
 module.exports = LoaiPhongModel;

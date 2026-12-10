@@ -1,35 +1,60 @@
-const loaiDichVuKSService = require('../../services/san/loaiDichVuKSService');
+// src/controllers/san/loaiDichVuKSController.js
+const LoaiDichVuKSService = require('../../services/san/loaiDichVuKSService');
+const { ok, created, paginated, noContent } = require('../../shared/http/respond');
 
-const Controller = {
-    getAll: async (req, res) => {
-        try {
-            res.json(await loaiDichVuKSService.getAll());
-        } catch (error) {
-            res.status(500).json({ message: error.message });
-        }
-    },
-    create: async (req, res) => {
-        try {
-            res.status(201).json(await loaiDichVuKSService.create(req.body));
-        } catch (error) {
-            res.status(500).json({ message: error.message });
-        }
-    },
-    update: async (req, res) => {
-        try {
-            res.json(await loaiDichVuKSService.update(req.params.id, req.body));
-        } catch (error) {
-            res.status(500).json({ message: error.message });
-        }
-    },
-    delete: async (req, res) => {
-        try {
-            await loaiDichVuKSService.delete(req.params.id);
-            res.json({ message: "Xóa thành công" });
-        } catch (error) {
-            res.status(500).json({ message: error.message });
-        }
+const LoaiDichVuKSController = {
+  getAll: async (req, res, next) => {
+    try {
+      const { items, meta } = await LoaiDichVuKSService.getPage(req.validatedQuery);
+      return paginated(res, items, meta);
+    } catch (error) {
+      return next(error);
     }
+  },
+
+  /** Danh mục tra cứu cho dropdown (§6.5). */
+  lookup: async (req, res, next) => {
+    try {
+      return ok(res, await LoaiDichVuKSService.getAll());
+    } catch (error) {
+      return next(error);
+    }
+  },
+
+  getById: async (req, res, next) => {
+    try {
+      return ok(res, await LoaiDichVuKSService.getById(req.params.id));
+    } catch (error) {
+      return next(error);
+    }
+  },
+
+  create: async (req, res, next) => {
+    try {
+      const data = await LoaiDichVuKSService.create(req.body);
+      return created(res, data, 'Thêm loại dịch vụ thành công');
+    } catch (error) {
+      return next(error);
+    }
+  },
+
+  update: async (req, res, next) => {
+    try {
+      const data = await LoaiDichVuKSService.update(req.params.id, req.body);
+      return ok(res, data, 'Cập nhật loại dịch vụ thành công');
+    } catch (error) {
+      return next(error);
+    }
+  },
+
+  delete: async (req, res, next) => {
+    try {
+      await LoaiDichVuKSService.delete(req.params.id);
+      return noContent(res);
+    } catch (error) {
+      return next(error);
+    }
+  },
 };
 
-module.exports = Controller;
+module.exports = LoaiDichVuKSController;

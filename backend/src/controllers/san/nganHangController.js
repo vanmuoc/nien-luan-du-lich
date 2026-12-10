@@ -1,55 +1,60 @@
+// src/controllers/san/nganHangController.js
 const NganHangService = require('../../services/san/nganHangService');
+const { ok, created, paginated, noContent } = require('../../shared/http/respond');
 
 const NganHangController = {
-    getAll: async (req, res) => {
-        try {
-            const data = await NganHangService.getAll();
-            res.status(200).json(data);
-        } catch (error) {
-            res.status(500).json({ message: error.message });
-        }
-    },
-
-    create: async (req, res) => {
-        try {
-            const data = { ...req.body };
-
-            // BẮT BUỘC PHẢI CÓ ĐOẠN NÀY ĐỂ LƯU ĐƯỜNG DẪN ẢNH
-            if (req.file) {
-                data.NHG_Logo = `/uploads/logos/${req.file.filename}`;
-            }
-
-            const result = await NganHangService.create(data);
-            res.status(201).json({ message: 'Thêm thành công!', data: result });
-        } catch (error) {
-            res.status(400).json({ message: error.message });
-        }
-    },
-
-    update: async (req, res) => {
-        try {
-            const data = { ...req.body };
-            
-            // Tương tự khi cập nhật
-            if (req.file) {
-                data.NHG_Logo = `/uploads/logos/${req.file.filename}`;
-            }
-
-            const result = await NganHangService.update(req.params.id, data);
-            res.status(200).json({ message: 'Cập nhật thành công!', data: result });
-        } catch (error) {
-            res.status(400).json({ message: error.message });
-        }
-    },
-
-    delete: async (req, res) => {
-        try {
-            await NganHangService.delete(req.params.id);
-            res.status(200).json({ message: 'Xóa thành công!' });
-        } catch (error) {
-            res.status(400).json({ message: error.message });
-        }
+  getAll: async (req, res, next) => {
+    try {
+      const { items, meta } = await NganHangService.getPage(req.validatedQuery);
+      return paginated(res, items, meta);
+    } catch (error) {
+      return next(error);
     }
+  },
+
+  /** Danh mục tra cứu cho dropdown (§6.5). */
+  lookup: async (req, res, next) => {
+    try {
+      return ok(res, await NganHangService.getAll());
+    } catch (error) {
+      return next(error);
+    }
+  },
+
+  getById: async (req, res, next) => {
+    try {
+      return ok(res, await NganHangService.getById(req.params.id));
+    } catch (error) {
+      return next(error);
+    }
+  },
+
+  create: async (req, res, next) => {
+    try {
+      const data = await NganHangService.create(req.body);
+      return created(res, data, 'Thêm ngân hàng thành công');
+    } catch (error) {
+      return next(error);
+    }
+  },
+
+  update: async (req, res, next) => {
+    try {
+      const data = await NganHangService.update(req.params.id, req.body);
+      return ok(res, data, 'Cập nhật ngân hàng thành công');
+    } catch (error) {
+      return next(error);
+    }
+  },
+
+  delete: async (req, res, next) => {
+    try {
+      await NganHangService.delete(req.params.id);
+      return noContent(res);
+    } catch (error) {
+      return next(error);
+    }
+  },
 };
 
 module.exports = NganHangController;

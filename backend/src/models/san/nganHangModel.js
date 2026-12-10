@@ -1,40 +1,72 @@
+// src/models/san/nganHangModel.js
 const db = require('../../config/db');
+const { likePattern } = require('../../shared/utils/search');
+
+const TABLE = 'nganhang';
+const COLUMNS = 'nhg_ma, nhg_ten, nhg_logo';
+
+/** Điều kiện tìm kiếm dùng chung cho câu đếm và câu lấy dữ liệu. */
+const buildWhere = (keyword) =>
+  keyword ? ' WHERE (nhg_ten ILIKE $1 OR nhg_ma ILIKE $1)' : '';
 
 const NganHangModel = {
-    // 1. Lấy tất cả
-    getAll: async () => {
-        const result = await db.query('SELECT * FROM nganhang ORDER BY NHG_Ma ASC');
-        return result.rows;
-    },
+  /** Danh sách phân trang phía server (PERF-07). */
+  getPage: async ({ limit, offset, q }) => {
+    const keyword = likePattern(q);
+    const params = keyword ? [keyword] : [];
+    const where = buildWhere(keyword);
 
-    // 2. Lấy 1 theo mã
-    getById: async (id) => {
-        const result = await db.query('SELECT * FROM nganhang WHERE NHG_Ma = $1', [id]);
-        return result.rows[0];
-    },
+    const [items, count] = await Promise.all([
+      db.query(
+        `SELECT ${COLUMNS} FROM ${TABLE}${where}
+          ORDER BY nhg_ma ASC
+          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+        [...params, limit, offset]
+      ),
+      db.query(`SELECT COUNT(*)::int AS total FROM ${TABLE}${where}`, params),
+    ]);
 
-    // 3. Thêm mới (Nhận mã đã được tính toán t`ừ Service)
-    create: async (data) => {
-        const query = 'INSERT INTO nganhang (NHG_Ma, NHG_Ten) VALUES ($1, $2, $3) RETURNING *';
-        const values = [data.NHG_Ma, data.NHG_Ten, data.TTD_MoTa];
-        const result = await db.query(query, values);
-        return result.rows[0];
-    },
+    return { items: items.rows, total: count.rows[0].total };
+  },
 
-    // 4. Cập nhật (Không sửa mã)
-    update: async (id, data) => {
-        const query = 'UPDATE nganhang SET NHG_Ten = $1 WHERE NHG_Ma = $2 RETURNING *';
-        const values = [data.NHG_Ten, id];
-        const result = await db.query(query, values);
-        return result.rows[0];
-    },
+  /** Bảng tra cứu cho dropdown — không phân trang, có trần 1000 dòng (§6.5). */
+  getAllForLookup: async () => {
+    const { rows } = await db.query(
+      `SELECT ${COLUMNS} FROM ${TABLE} ORDER BY nhg_ma ASC LIMIT 1000`
+    );
+    return rows;
+  },
 
-    // 5. Xóa
-    delete: async (id) => {
-        const query = 'DELETE FROM nganhang WHERE NHG_Ma = $1 RETURNING *';
-        const result = await db.query(query, [id]);
-        return result.rows[0];
-    }
+  getById: async (id) => {
+    const { rows } = await db.query(`SELECT ${COLUMNS} FROM ${TABLE} WHERE nhg_ma = $1`, [id]);
+    return rows[0] || null;
+  },
+
+  insert: async (data, client = db) => {
+    const { rows } = await client.query(
+      `INSERT INTO ${TABLE} (nhg_ma, nhg_ten, nhg_logo)
+       VALUES ($1, $2, $3) RETURNING ${COLUMNS}`,
+      [data.nhg_ma, data.nhg_ten, data.nhg_logo ?? null]
+    );
+    return rows[0];
+  },
+
+  update: async (id, data) => {
+    const { rows } = await db.query(
+      `UPDATE ${TABLE} SET nhg_ten = $1, nhg_logo = COALESCE($2, nhg_logo)
+        WHERE nhg_ma = $3 RETURNING ${COLUMNS}`,
+      [data.nhg_ten, data.nhg_logo ?? null, id]
+    );
+    return rows[0] || null;
+  },
+
+  remove: async (id) => {
+    const { rows } = await db.query(
+      `DELETE FROM ${TABLE} WHERE nhg_ma = $1 RETURNING nhg_ma, nhg_logo`,
+      [id]
+    );
+    return rows[0] || null;
+  },
 };
 
 module.exports = NganHangModel;

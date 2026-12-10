@@ -13,7 +13,7 @@ const BulkTienNghiModal = ({ isOpen, onClose, selectedMas, onSuccess }) => {
 
   useEffect(() => {
     if (isOpen) {
-      tienNghiService.getAll().then((res) => setOptions(res.data || []));
+      tienNghiService.lookup().then(setOptions);
       setTnMa("");
       setMota("");
       setAnhchinh(false);

@@ -1,45 +1,70 @@
-const pool = require('../../config/db');
+// src/models/san/tienNghiModel.js
+const db = require('../../config/db');
+const { likePattern } = require('../../shared/utils/search');
+
+const TABLE = 'tien_nghi';
+const COLUMNS = 'tn_ma, tn_ten, tn_mota, tn_danhgia';
+
+const buildWhere = (keyword) =>
+  keyword ? ' WHERE (tn_ten ILIKE $1 OR tn_ma ILIKE $1)' : '';
 
 const TienNghiModel = {
-  getAll: async () => {
-    const result = await pool.query('SELECT * FROM TIEN_NGHI ORDER BY tn_ma ASC');
-    return result.rows;
+  /** Danh sách phân trang phía server (PERF-07). */
+  getPage: async ({ limit, offset, q }) => {
+    const keyword = likePattern(q);
+    const params = keyword ? [keyword] : [];
+    const where = buildWhere(keyword);
+
+    const [items, count] = await Promise.all([
+      db.query(
+        `SELECT ${COLUMNS} FROM ${TABLE}${where}
+          ORDER BY tn_ma ASC
+          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+        [...params, limit, offset]
+      ),
+      db.query(`SELECT COUNT(*)::int AS total FROM ${TABLE}${where}`, params),
+    ]);
+
+    return { items: items.rows, total: count.rows[0].total };
   },
 
-  // ✅ FIX #7: Thêm method này để sinh mã tự động (thay vì Math.random)
-  getLatestMa: async () => {
-    const result = await pool.query(`
-      SELECT tn_ma FROM TIEN_NGHI
-      WHERE tn_ma LIKE 'TN%' AND tn_ma ~ '[0-9]'
-      ORDER BY CAST(REGEXP_REPLACE(tn_ma, '\\D', '', 'g') AS INTEGER) DESC
-      LIMIT 1
-    `);
-    return result.rows[0]?.tn_ma || null;
+  /** Bảng tra cứu cho dropdown — không phân trang, có trần 1000 dòng (§6.5). */
+  getAllForLookup: async () => {
+    const { rows } = await db.query(
+      `SELECT ${COLUMNS} FROM ${TABLE} ORDER BY tn_ma ASC LIMIT 1000`
+    );
+    return rows;
   },
 
-  create: async (data) => {
-    const { TN_MA, TN_Ten, TN_MoTa, TN_DanhGia } = data;
-    const query = `
-      INSERT INTO TIEN_NGHI (tn_ma, tn_ten, tn_mota, tn_danhgia)
-      VALUES ($1, $2, $3, $4) RETURNING *;
-    `;
-    const result = await pool.query(query, [TN_MA, TN_Ten, TN_MoTa || null, TN_DanhGia || null]);
-    return result.rows[0];
+  getById: async (id) => {
+    const { rows } = await db.query(`SELECT ${COLUMNS} FROM ${TABLE} WHERE tn_ma = $1`, [id]);
+    return rows[0] || null;
+  },
+
+  insert: async (data, client = db) => {
+    const { rows } = await client.query(
+      `INSERT INTO ${TABLE} (tn_ma, tn_ten, tn_mota)
+       VALUES ($1, $2, $3) RETURNING ${COLUMNS}`,
+      [data.tn_ma, data.tn_ten, data.tn_mota ?? null]
+    );
+    return rows[0];
   },
 
   update: async (id, data) => {
-    const { TN_Ten, TN_MoTa, TN_DanhGia } = data;
-    const query = `
-      UPDATE TIEN_NGHI SET tn_ten = $1, tn_mota = $2, tn_danhgia = $3
-      WHERE tn_ma = $4 RETURNING *;
-    `;
-    const result = await pool.query(query, [TN_Ten, TN_MoTa || null, TN_DanhGia || null, id]);
-    return result.rows[0];
+    const { rows } = await db.query(
+      `UPDATE ${TABLE} SET tn_ten = $1, tn_mota = $2
+        WHERE tn_ma = $3 RETURNING ${COLUMNS}`,
+      [data.tn_ten, data.tn_mota ?? null, id]
+    );
+    return rows[0] || null;
   },
 
-  delete: async (id) => {
-    const result = await pool.query('DELETE FROM TIEN_NGHI WHERE tn_ma = $1 RETURNING *', [id]);
-    return result.rows[0];
+  remove: async (id) => {
+    const { rows } = await db.query(
+      `DELETE FROM ${TABLE} WHERE tn_ma = $1 RETURNING tn_ma`,
+      [id]
+    );
+    return rows[0] || null;
   },
 };
 

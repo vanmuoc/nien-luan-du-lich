@@ -1,9 +1,18 @@
+// src/services/san/nganHangService.js
 import axiosClient from '../../config/axiosClient';
+import { unwrap, unwrapPage } from '../../config/http';
 
-export const NganHangService = {
-    getAll: () => axiosClient.get('/ngan-hang'),
-    // Chỉ cần truyền FormData vào, không cần cấu hình gì thêm
-    create: (formData) => axiosClient.post('/ngan-hang', formData),
-    update: (id, formData) => axiosClient.put(`/ngan-hang/${id}`, formData),
-    delete: (id) => axiosClient.delete(`/ngan-hang/${id}`)
+/**
+ * Ngân hàng thanh toán (§6.6). `data` có thể là FormData khi kèm logo.
+ * Service luôn trả payload đã bóc vỏ cho hook (FE-SV-03).
+ */
+export const nganHangService = {
+  getPage: (query) => axiosClient.get('/ngan-hang', { params: query }).then(unwrapPage),
+  lookup: () => axiosClient.get('/ngan-hang/lookup').then(unwrap),
+  getById: (id) => axiosClient.get(`/ngan-hang/${id}`).then(unwrap),
+  create: (data) => axiosClient.post('/ngan-hang', data).then(unwrap),
+  update: (id, data) => axiosClient.put(`/ngan-hang/${id}`, data).then(unwrap),
+  remove: (id) => axiosClient.delete(`/ngan-hang/${id}`),
 };
+
+export default nganHangService;

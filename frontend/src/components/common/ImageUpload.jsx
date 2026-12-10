@@ -1,5 +1,6 @@
 // frontend/src/components/common/ImageUpload.jsx
 import { useState, useRef, useEffect } from "react";
+import { assetUrl } from "../../config/assets";
 
 const ImageUpload = ({
   onFileSelect,
@@ -13,19 +14,8 @@ const ImageUpload = ({
 
   useEffect(() => {
     if (currentImage) {
-      // Kiểm tra nếu là link web, blob (xem trước), hoặc base64
-      if (
-        currentImage.startsWith("http") ||
-        currentImage.startsWith("blob:") ||
-        currentImage.startsWith("data:image")
-      ) {
-        setPreview(currentImage);
-      } else {
-        // Nếu là đường dẫn nội bộ từ backend (VD: /uploads/anh.jpg) thì mới ghép domain
-        setPreview(
-          `http://localhost:8080${currentImage.startsWith("/") ? "" : "/"}${currentImage}`,
-        );
-      }
+      // assetUrl xử lý cả link web, blob, base64 và đường dẫn nội bộ `/uploads/...`
+      setPreview(assetUrl(currentImage));
     } else {
       setPreview(null);
     }

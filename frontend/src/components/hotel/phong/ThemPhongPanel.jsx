@@ -41,13 +41,13 @@ const ThemPhongPanel = ({
   useEffect(() => {
     Promise.all([
       danhMucPhongService.getAllByKs(ksMa),
-      loaiPhongService.getAll(),
+      loaiPhongService.lookup(),
       nganhDichVuService.getLeafNodes(),
     ])
       .then(([dmpRes, lpRes, ndvRes]) => {
         setOptions({
           dmp: dmpRes.data || [],
-          lp: lpRes.data || [],
+          lp: lpRes || [],
           ndv: ndvRes.data || [],
         });
       })

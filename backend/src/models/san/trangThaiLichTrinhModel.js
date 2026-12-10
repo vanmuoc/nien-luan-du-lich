@@ -1,60 +1,71 @@
+// src/models/san/trangThaiLichTrinhModel.js
 const db = require('../../config/db');
+const { likePattern } = require('../../shared/utils/search');
+
+const TABLE = 'trangthailichtrinh';
+const COLUMNS = 'ttlt_ma, ttlt_ten, ttlt_mota, ttlt_icon';
+
+const buildWhere = (keyword) =>
+  keyword ? ' WHERE (ttlt_ten ILIKE $1 OR ttlt_ma ILIKE $1)' : '';
 
 const TrangThaiLichTrinhModel = {
-    // 1. Lấy tất cả
-    getAll: async () => {
-        const result = await db.query('SELECT * FROM trangthailichtrinh ORDER BY TTLT_Ma ASC');
-        return result.rows;
-    },
+  /** Danh sách phân trang phía server (PERF-07). */
+  getPage: async ({ limit, offset, q }) => {
+    const keyword = likePattern(q);
+    const params = keyword ? [keyword] : [];
+    const where = buildWhere(keyword);
 
-    // 2. Lấy 1 theo mã
-    getById: async (id) => {
-        const result = await db.query('SELECT * FROM trangthailichtrinh WHERE TTLT_Ma = $1', [id]);
-        return result.rows[0];
-    },
+    const [items, count] = await Promise.all([
+      db.query(
+        `SELECT ${COLUMNS} FROM ${TABLE}${where}
+          ORDER BY ttlt_ma ASC
+          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+        [...params, limit, offset]
+      ),
+      db.query(`SELECT COUNT(*)::int AS total FROM ${TABLE}${where}`, params),
+    ]);
 
-    // 3. Thêm mới
-    create: async (data) => {
-        const query = `
-            INSERT INTO trangthailichtrinh (TTLT_Ma, TTLT_Ten, TTLT_MoTa, TTLT_Icon) 
-            VALUES ($1, $2, $3, $4) 
-            RETURNING *
-        `;
-        // Dùng || null để nếu không có ảnh, nó sẽ lưu là null thay vì undefined
-        const values = [
-            data.TTLT_Ma, 
-            data.TTLT_Ten, 
-            data.TTLT_MoTa || null, 
-            data.TTLT_Icon || null 
-        ];
-        const result = await db.query(query, values);
-        return result.rows[0];
-    },
+    return { items: items.rows, total: count.rows[0].total };
+  },
 
-    // 4. Cập nhật (Không sửa mã)
-    update: async (id, data) => {
-        const query = `
-            UPDATE trangthailichtrinh 
-            SET TTLT_Ten = $1, TTLT_MoTa = $2, TTLT_Icon = $3 
-            WHERE TTLT_Ma = $4 
-            RETURNING *
-        `;
-        const values = [
-            data.TTLT_Ten, 
-            data.TTLT_MoTa || null, 
-            data.TTLT_Icon || null, 
-            id
-        ];
-        const result = await db.query(query, values);
-        return result.rows[0];
-    },
+  /** Bảng tra cứu cho dropdown — không phân trang, có trần 1000 dòng (§6.5). */
+  getAllForLookup: async () => {
+    const { rows } = await db.query(
+      `SELECT ${COLUMNS} FROM ${TABLE} ORDER BY ttlt_ma ASC LIMIT 1000`
+    );
+    return rows;
+  },
 
-    // 5. Xóa
-    delete: async (id) => {
-        const query = 'DELETE FROM trangthailichtrinh WHERE TTLT_Ma = $1 RETURNING *';
-        const result = await db.query(query, [id]);
-        return result.rows[0];
-    }
+  getById: async (id) => {
+    const { rows } = await db.query(`SELECT ${COLUMNS} FROM ${TABLE} WHERE ttlt_ma = $1`, [id]);
+    return rows[0] || null;
+  },
+
+  insert: async (data, client = db) => {
+    const { rows } = await client.query(
+      `INSERT INTO ${TABLE} (ttlt_ma, ttlt_ten, ttlt_mota, ttlt_icon)
+       VALUES ($1, $2, $3, $4) RETURNING ${COLUMNS}`,
+      [data.ttlt_ma, data.ttlt_ten, data.ttlt_mota ?? null, data.ttlt_icon ?? null]
+    );
+    return rows[0];
+  },
+
+  update: async (id, data) => {
+    const { rows } = await db.query(
+      `UPDATE ${TABLE} SET ttlt_ten = $1, ttlt_mota = $2, ttlt_icon = COALESCE($3, ttlt_icon)
+        WHERE ttlt_ma = $4 RETURNING ${COLUMNS}`,
+      [data.ttlt_ten, data.ttlt_mota ?? null, data.ttlt_icon ?? null, id]
+    );
+    return rows[0] || null;
+  },
+
+  remove: async (id) => {
+    const { rows } = await db.query(
+      `DELETE FROM ${TABLE} WHERE ttlt_ma = $1 RETURNING ttlt_ma, ttlt_icon`,
+      [id]
+    );
+    return rows[0] || null;
+  },
 };
 
 module.exports = TrangThaiLichTrinhModel;
