@@ -5,12 +5,14 @@ const CrudToolbar = ({
   onAdd,
   addButtonText = "Thêm mới",
   searchPlaceholder = "Tìm kiếm...",
+  searchValue = "",
+  onSearchChange,
 }) => {
   return (
-    <section className="bg-surface-container-lowest border border-outline-variant/60 rounded-xl p-6 shadow-sm mb-6">
+    <section className="bg-surface-container-lowest border border-outline-variant/60 rounded-xl p-4 shadow-sm mb-6 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-4 mb-4">
-        <div className="space-y-1">
-          <div className="flex items-center gap-3">
+        <div className="min-w-0 space-y-1">
+          <div className="flex flex-wrap items-center gap-3">
             <h1 className="text-headline-lg font-headline-lg text-on-surface">
               {title}
             </h1>
@@ -25,7 +27,7 @@ const CrudToolbar = ({
         <div className="flex items-center gap-2.5">
           <button
             onClick={onAdd}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-primary-container hover:bg-primary text-on-primary text-label-md font-label-md font-semibold transition-all shadow-sm"
+            className="inline-flex min-h-11 items-center gap-2 px-4 py-2 rounded-lg bg-primary-container hover:bg-primary text-on-primary text-label-md font-label-md font-semibold transition-all shadow-sm"
           >
             <span className="material-symbols-outlined text-[18px]">add</span>
             <span>{addButtonText}</span>
@@ -39,9 +41,12 @@ const CrudToolbar = ({
             search
           </span>
           <input
-            className="w-full pl-9 pr-4 py-2 bg-surface-container-lowest border border-outline-variant rounded-lg text-body-sm font-body-sm text-on-surface placeholder:text-outline focus:outline-none focus:ring-2 focus:ring-primary-container transition-all"
+            className="w-full min-h-11 pl-9 pr-4 py-2 bg-surface-container-lowest border border-outline-variant rounded-lg text-body-sm font-body-sm text-on-surface placeholder:text-outline focus:outline-none focus:ring-2 focus:ring-primary-container transition-all"
             placeholder={searchPlaceholder}
-            type="text"
+            aria-label={searchPlaceholder}
+            type="search"
+            value={searchValue}
+            onChange={(event) => onSearchChange?.(event.target.value)}
           />
         </div>
       </div>

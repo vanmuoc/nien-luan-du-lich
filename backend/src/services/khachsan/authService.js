@@ -123,7 +123,7 @@ const AuthService = {
       throw AppError.notFound('Không tìm thấy khách sạn');
     }
     if (!khachsan.dc_ma) return null;
-    return (await DiaChiModel.getById(khachsan.dc_ma)) || null;
+    return (await DiaChiModel.getByIdWithTinh(khachsan.dc_ma)) || null;
   },
 
   /**

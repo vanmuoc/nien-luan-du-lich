@@ -2,7 +2,8 @@
 const db = require('../../config/db');
 
 const IDENTIFIER = /^[a-z_][a-z0-9_]*$/;
-const PREFIX = /^[A-Za-z0-9_]+$/;
+// Prefix rỗng cho phép bảng dùng mã thuần số (tỉnh: "01", xã: "32248")
+const PREFIX = /^[A-Za-z0-9_]*$/;
 
 function assertIdentifier(value, label) {
   if (!IDENTIFIER.test(String(value))) {

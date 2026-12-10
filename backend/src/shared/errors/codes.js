@@ -19,6 +19,7 @@ const ERROR_CODES = {
 
 /** Mã lỗi PostgreSQL → code nghiệp vụ (BE-SV-05). */
 const PG_ERROR_MAP = {
+  23001: 'FK_CONSTRAINT',      // restrict_violation (FK đang là RESTRICT)
   23503: 'FK_CONSTRAINT',      // foreign_key_violation
   23505: 'DUPLICATE_RESOURCE', // unique_violation
   23514: 'VALIDATION_ERROR',   // check_violation
@@ -27,4 +28,10 @@ const PG_ERROR_MAP = {
   22001: 'VALIDATION_ERROR',   // string_data_right_truncation
 };
 
-module.exports = { ERROR_CODES, PG_ERROR_MAP };
+/** Hai mã PostgreSQL đều là vi phạm khoá ngoại: 23001 = RESTRICT, 23503 = FK. */
+const FK_ERROR_CODES = ['23001', '23503'];
+
+/** Kiểm tra lỗi PostgreSQL có phải vi phạm khoá ngoại không (BE-SV-05). */
+const isForeignKeyError = (error) => FK_ERROR_CODES.includes(error?.code);
+
+module.exports = { ERROR_CODES, PG_ERROR_MAP, FK_ERROR_CODES, isForeignKeyError };

@@ -6,6 +6,18 @@ const DiaChiModel = {
         const result = await db.query('SELECT * FROM DIA_CHI WHERE DC_Ma = $1', [id]);
         return result.rows[0];
     },
+    /** Địa chỉ kèm mã tỉnh của xã, để FE chọn sẵn Tỉnh/Xã trên form. */
+    getByIdWithTinh: async (id) => {
+        if (!id) return null;
+        const result = await db.query(
+            `SELECT dc.dc_ma, dc.dc_mota, dc.dc_gps, dc.xa_ma, xa.th_ma
+               FROM dia_chi dc
+               JOIN xa ON xa.xa_ma = dc.xa_ma
+              WHERE dc.dc_ma = $1`,
+            [id]
+        );
+        return result.rows[0];
+    },
     create: async (data) => {
         const newId = "DC_" + Math.floor(Math.random() * 1000000); // Sinh mã DC_xxx
         const query = 'INSERT INTO DIA_CHI (DC_Ma, DC_MoTa, DC_GPS, XA_Ma) VALUES ($1, $2, $3, $4) RETURNING *';

@@ -1,8 +1,9 @@
 import { useState, useEffect, useContext } from "react";
 import { AuthContext } from "../../contexts/AuthContext";
 import profileService from "../../services/khachsan/profileService";
-import { tinhService } from "../../services/san/tinhService";
-import { xaService } from "../../services/san/xaService";
+import { useTinhOptions } from "../../hooks/useTinhOptions";
+import { useXaOptions } from "../../hooks/useXaOptions";
+import { toApiError } from "../../config/http";
 import ToastNotification from "../../components/common/Crud/ToastNotification";
 
 const HotelAddress = () => {
@@ -10,20 +11,14 @@ const HotelAddress = () => {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
-  // State dữ liệu gốc
-  const [tinhList, setTinhList] = useState([]);
-  const [xaList, setXaList] = useState([]);
-  const [filteredXaList, setFilteredXaList] = useState([]);
-
-  // State Form
+  // Form địa chỉ
   const [formData, setFormData] = useState({
     DC_Ma: "",
     DC_MoTa: "",
     DC_GPS: "",
     XA_Ma: "",
-    TH_Ma: "", // Dùng để filter Xã
+    TH_Ma: "", // Dùng để lọc Xã
   });
-
   const [formError, setFormError] = useState("");
   const [toast, setToast] = useState({
     show: false,
@@ -31,68 +26,50 @@ const HotelAddress = () => {
     type: "success",
   });
 
+  // Danh mục tra cứu: tỉnh (1 lần) + xã theo tỉnh đang chọn
+  const tinhOptions = useTinhOptions();
+  const xaOptions = useXaOptions(formData.TH_Ma);
+
   const showToast = (message, type = "success") => {
     setToast({ show: true, message, type });
     setTimeout(() => setToast((prev) => ({ ...prev, show: false })), 3000);
   };
 
-  // 1. Tải dữ liệu Tỉnh, Xã và Địa chỉ hiện tại
+  // Tải địa chỉ hiện tại của khách sạn (kèm mã tỉnh của xã)
   useEffect(() => {
-    const fetchData = async () => {
-      if (!user || !(user.KS_Ma || user.ks_ma)) return;
-      const id = user.KS_Ma || user.ks_ma;
+    const fetchAddress = async () => {
+      const id = user?.KS_Ma || user?.ks_ma;
+      if (!id) {
+        setLoading(false);
+        return;
+      }
 
+      setLoading(true);
       try {
-        setLoading(true);
-
-        // 1. Lấy Tỉnh và Xã trước (để dropdown luôn có dữ liệu)
-        const [tinhRes, xaRes] = await Promise.all([
-          tinhService.getAll(),
-          xaService.getAll(),
-        ]);
-
-        setTinhList(tinhRes.data || []);
-        setXaList(xaRes.data || []);
-
-        // 2. Lấy địa chỉ (bọc trong try/catch riêng)
-        try {
-          const addressRes = await profileService.getAddress(id);
-          if (addressRes.data) {
-            const addr = addressRes.data;
-            const currentXa = xaRes.data.find((x) => x.xa_ma === addr.xa_ma);
-
-            setFormData({
-              DC_Ma: addr.dc_ma,
-              DC_MoTa: addr.dc_mota || "",
-              DC_GPS: addr.dc_gps || "",
-              XA_Ma: addr.xa_ma || "",
-              TH_Ma: currentXa ? currentXa.th_ma : "",
-            });
-          }
-        } catch (addrError) {
-          console.log("Khách sạn chưa có địa chỉ:", addrError);
+        const response = await profileService.getAddress(id);
+        const address = response?.data;
+        if (address) {
+          setFormData({
+            DC_Ma: address.dc_ma || "",
+            DC_MoTa: address.dc_mota || "",
+            DC_GPS: address.dc_gps || "",
+            XA_Ma: address.xa_ma || "",
+            TH_Ma: address.th_ma || "",
+          });
         }
       } catch (error) {
-        showToast("Lỗi tải dữ liệu Tỉnh/Xã", "error");
+        const apiError = toApiError(error);
+        // 404 = khách sạn chưa khai báo địa chỉ, không phải lỗi
+        if (apiError.status !== 404) showToast(apiError.message, "error");
       } finally {
         setLoading(false);
       }
     };
-    fetchData();
+    fetchAddress();
   }, [user]);
 
-  // 2. Khi thay đổi Tỉnh, cập nhật danh sách Xã
-  useEffect(() => {
-    if (formData.TH_Ma) {
-      const filtered = xaList.filter((xa) => xa.th_ma === formData.TH_Ma);
-      setFilteredXaList(filtered);
-    } else {
-      setFilteredXaList([]);
-    }
-  }, [formData.TH_Ma, xaList]);
-
-  const handleInputChange = (e) => {
-    const { name, value } = e.target;
+  const handleInputChange = (event) => {
+    const { name, value } = event.target;
 
     // Nếu đổi Tỉnh, reset lại Xã đã chọn
     if (name === "TH_Ma") {
@@ -102,11 +79,10 @@ const HotelAddress = () => {
     }
   };
 
-  const handleSave = async (e) => {
-    e.preventDefault();
+  const handleSave = async (event) => {
+    event.preventDefault();
     setFormError("");
 
-    // THÊM DÒNG NÀY: Kiểm tra user trước khi làm gì tiếp theo
     if (!user) {
       return showToast(
         "Lỗi: Không tìm thấy thông tin đăng nhập. Vui lòng đăng nhập lại!",
@@ -120,35 +96,28 @@ const HotelAddress = () => {
 
     setSaving(true);
     try {
-      // Lấy ID an toàn (hỗ trợ cả chữ Hoa và chữ Thường từ Postgres)
       const id = user.KS_Ma || user.ks_ma;
-
-      const dataToSend = {
+      await profileService.updateAddress(id, {
         DC_MoTa: formData.DC_MoTa,
         DC_GPS: formData.DC_GPS,
         XA_Ma: formData.XA_Ma,
-      };
-
-      // Thêm log để kiểm tra xem có chạy tới đây không
-      console.log("Đang gửi API lưu địa chỉ:", id, dataToSend);
-
-      await profileService.updateAddress(id, dataToSend);
+      });
 
       showToast("Cập nhật địa chỉ thành công!");
     } catch (error) {
-      console.error("Lỗi API địa chỉ:", error);
-      setFormError(error.response?.data?.message || "Lỗi khi lưu địa chỉ");
+      setFormError(toApiError(error).message);
     } finally {
       setSaving(false);
     }
   };
 
-  if (loading)
+  if (loading) {
     return <div className="p-6 text-center">Đang tải thông tin địa chỉ...</div>;
+  }
 
   return (
-    <div className="bg-surface-container-lowest border border-outline-variant rounded-xl p-6 shadow-sm">
-      <h3 className="font-semibold text-on-surface border-b border-outline-variant/60 pb-3 mb-4 flex items-center gap-2">
+    <div className="rounded-xl border border-outline-variant bg-surface-container-lowest p-4 shadow-sm sm:p-6">
+      <h3 className="mb-4 flex items-center gap-2 border-b border-outline-variant/60 pb-3 font-semibold text-on-surface">
         <span className="material-symbols-outlined text-primary">
           location_on
         </span>
@@ -156,26 +125,43 @@ const HotelAddress = () => {
       </h3>
 
       {formError && (
-        <div className="mb-4 p-3 bg-error-container text-on-error-container rounded-lg text-sm">
+        <div className="mb-4 rounded-lg bg-error-container p-3 text-sm text-on-error-container">
           {formError}
+        </div>
+      )}
+
+      {(tinhOptions.error || xaOptions.error) && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-error-container p-3 text-sm text-on-error-container">
+          <span>{tinhOptions.error || xaOptions.error}</span>
+          <button
+            type="button"
+            className="min-h-11 rounded-lg border border-on-error-container/40 px-3 font-semibold sm:min-h-9"
+            onClick={() => {
+              tinhOptions.reload();
+              xaOptions.reload();
+            }}
+          >
+            Thử lại
+          </button>
         </div>
       )}
 
       <form onSubmit={handleSave} className="space-y-4">
         {/* Chọn Tỉnh / Thành phố */}
         <div>
-          <label className="text-label-md block mb-1.5">
+          <label className="mb-1.5 block text-label-md" htmlFor="dia-chi-tinh">
             Tỉnh / Thành phố <span className="text-error">*</span>
           </label>
           <select
+            id="dia-chi-tinh"
             name="TH_Ma"
             value={formData.TH_Ma}
             onChange={handleInputChange}
-            className="w-full bg-surface-container-low border border-outline-variant rounded-lg px-3 py-2 focus:ring-2 focus:ring-primary"
+            className="min-h-11 w-full rounded-lg border border-outline-variant bg-surface-container-low px-3 py-2 focus:ring-2 focus:ring-primary"
             required
           >
             <option value="">-- Chọn Tỉnh / Thành phố --</option>
-            {tinhList.map((tinh) => (
+            {tinhOptions.items.map((tinh) => (
               <option key={tinh.th_ma} value={tinh.th_ma}>
                 {tinh.th_ten}
               </option>
@@ -185,42 +171,44 @@ const HotelAddress = () => {
 
         {/* Chọn Xã / Phường */}
         <div>
-          <label className="text-label-md block mb-1.5">
+          <label className="mb-1.5 block text-label-md" htmlFor="dia-chi-xa">
             Xã / Phường <span className="text-error">*</span>
           </label>
           <select
+            id="dia-chi-xa"
             name="XA_Ma"
             value={formData.XA_Ma}
             onChange={handleInputChange}
-            className="w-full bg-surface-container-low border border-outline-variant rounded-lg px-3 py-2 focus:ring-2 focus:ring-primary disabled:opacity-50"
-            disabled={!formData.TH_Ma}
+            className="min-h-11 w-full rounded-lg border border-outline-variant bg-surface-container-low px-3 py-2 focus:ring-2 focus:ring-primary disabled:opacity-50"
+            disabled={!formData.TH_Ma || xaOptions.loading}
             required
           >
-            <option value="">-- Chọn Xã / Phường --</option>
-            {filteredXaList.map((xa) => (
+            <option value="">
+              {xaOptions.loading ? "Đang tải Xã / Phường..." : "-- Chọn Xã / Phường --"}
+            </option>
+            {xaOptions.items.map((xa) => (
               <option key={xa.xa_ma} value={xa.xa_ma}>
                 {xa.xa_ten}
               </option>
             ))}
           </select>
           {!formData.TH_Ma && (
-            <p className="text-xs text-outline mt-1">
-              Vui lòng chọn Tỉnh trước.
-            </p>
+            <p className="mt-1 text-xs text-outline">Vui lòng chọn Tỉnh trước.</p>
           )}
         </div>
 
         {/* Địa chỉ chi tiết */}
         <div>
-          <label className="text-label-md block mb-1.5">
+          <label className="mb-1.5 block text-label-md" htmlFor="dia-chi-mo-ta">
             Địa chỉ chi tiết (Số nhà, đường...){" "}
             <span className="text-error">*</span>
           </label>
           <input
+            id="dia-chi-mo-ta"
             name="DC_MoTa"
             value={formData.DC_MoTa}
             onChange={handleInputChange}
-            className="w-full bg-surface-container-low border border-outline-variant rounded-lg px-3 py-2 focus:ring-2 focus:ring-primary"
+            className="min-h-11 w-full rounded-lg border border-outline-variant bg-surface-container-low px-3 py-2 focus:ring-2 focus:ring-primary"
             placeholder="VD: 123 Đường Lê Lợi"
             required
           />
@@ -228,14 +216,15 @@ const HotelAddress = () => {
 
         {/* Tọa độ GPS */}
         <div>
-          <label className="text-label-md block mb-1.5">
+          <label className="mb-1.5 block text-label-md" htmlFor="dia-chi-gps">
             Tọa độ GPS (Tùy chọn)
           </label>
           <input
+            id="dia-chi-gps"
             name="DC_GPS"
             value={formData.DC_GPS}
             onChange={handleInputChange}
-            className="w-full bg-surface-container-low border border-outline-variant rounded-lg px-3 py-2 focus:ring-2 focus:ring-primary"
+            className="min-h-11 w-full rounded-lg border border-outline-variant bg-surface-container-low px-3 py-2 focus:ring-2 focus:ring-primary"
             placeholder="VD: 10.762622, 106.660172"
           />
         </div>
@@ -244,16 +233,14 @@ const HotelAddress = () => {
           <button
             type="submit"
             disabled={saving}
-            className="px-6 py-2.5 bg-primary text-on-primary rounded-lg font-semibold hover:bg-primary-container transition-colors shadow-sm flex items-center gap-2"
+            className="flex min-h-11 items-center gap-2 rounded-lg bg-primary px-6 py-2.5 font-semibold text-on-primary shadow-sm transition-colors hover:bg-primary-container disabled:cursor-not-allowed disabled:opacity-60"
           >
             {saving ? (
               <span className="material-symbols-outlined animate-spin text-[18px]">
                 progress_activity
               </span>
             ) : (
-              <span className="material-symbols-outlined text-[18px]">
-                save
-              </span>
+              <span className="material-symbols-outlined text-[18px]">save</span>
             )}
             {saving ? "Đang lưu..." : "Lưu Địa Chỉ"}
           </button>

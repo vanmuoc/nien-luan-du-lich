@@ -1,62 +1,78 @@
+// src/services/san/xaService.js
+const db = require('../../config/db');
 const XaModel = require('../../models/san/xaModel');
+const TinhModel = require('../../models/san/tinhModel');
+const { AppError } = require('../../shared/errors/AppError');
+const { isForeignKeyError } = require('../../shared/errors/codes');
+const { buildMeta } = require('../../shared/utils/paging');
+const { nextCodeWithLock } = require('../../shared/utils/codeGenerator');
 
 const XaService = {
-    getAll: async () => {
-        return await XaModel.getAll();
-    },
+  /** Danh sách phân trang phía server, lọc theo tỉnh + tên (FE-PAG-01). */
+  getPage: async (query) => {
+    const { items, total } = await XaModel.getPage(query);
+    return { items, meta: buildMeta(query, total) };
+  },
 
-    getById: async (id) => {
-        const item = await XaModel.getById(id);
-        if (!item) throw new Error('Không tìm thấy Xã này!');
-        return item;
-    },
+  /** Tra cứu xã của một tỉnh cho dropdown — không phân trang (§6.5). */
+  getAll: async (thMa) => XaModel.getAllByTinh(thMa),
 
-    create: async (data) => {
-        const allItems = await XaModel.getAll();
-        
-        // Sửa lại mã mặc định thành XA01
-        let newMa = 'XA01'; 
+  getById: async (id) => {
+    const item = await XaModel.getById(id);
+    if (!item) throw AppError.notFound('Không tìm thấy xã');
+    return item;
+  },
 
-        if (allItems.length > 0) {
-            let maxNumber = 0;
-            allItems.forEach(item => {
-                // Quét đúng trường XA_Ma của bảng Xã
-                const idString = item.XA_Ma || item.xa_ma; 
-                
-                if (idString) {
-                    const numberPart = parseInt(idString.replace(/\D/g, ''), 10);
-                    if (!isNaN(numberPart) && numberPart > maxNumber) {
-                        maxNumber = numberPart;
-                    }
-                }
-            });
-            const nextNumber = maxNumber + 1;
-            // Ghép thành XA01, XA02...
-            newMa = `XA${nextNumber.toString().padStart(2, '0')}`;
-        }
-
-        // Gắn mã mới, đồng thời giữ nguyên TH_Ma do Frontend gửi lên
-        const newData = {
-            ...data,
-            XA_Ma: newMa
-        };
-
-        return await XaModel.create(newData);
-    },
-
-    update: async (id, data) => {
-        const existing = await XaModel.getById(id);
-        // Sửa lại thông báo lỗi thành Xã
-        if (!existing) throw new Error('Không tìm thấy Xã để cập nhật!');
-        return await XaModel.update(id, data);
-    },
-
-    delete: async (id) => {
-        const existing = await XaModel.getById(id);
-        // Sửa lại thông báo lỗi thành Xã
-        if (!existing) throw new Error('Không tìm thấy Xã để xóa!');
-        return await XaModel.delete(id);
+  create: async (payload) => {
+    const tinh = await TinhModel.getById(payload.th_ma);
+    if (!tinh) {
+      throw AppError.validation([{ field: 'th_ma', message: 'Tỉnh không tồn tại' }]);
     }
+
+    const client = await db.connect();
+    try {
+      await client.query('BEGIN');
+
+      let ma = payload.xa_ma;
+      if (ma) {
+        const existed = await XaModel.getById(ma);
+        if (existed) throw AppError.duplicate('Mã xã đã tồn tại');
+      } else {
+        // Mã xã giữ đúng quy ước dữ liệu hiện có: 5 chữ số ("32248")
+        ma = await nextCodeWithLock(client, '', 'xa', 'xa_ma', 5);
+      }
+
+      const row = await XaModel.insert({ ...payload, xa_ma: ma }, client);
+      await client.query('COMMIT');
+      return row;
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  },
+
+  update: async (id, payload) => {
+    await XaService.getById(id);
+    const tinh = await TinhModel.getById(payload.th_ma);
+    if (!tinh) {
+      throw AppError.validation([{ field: 'th_ma', message: 'Tỉnh không tồn tại' }]);
+    }
+    return XaModel.update(id, payload);
+  },
+
+  delete: async (id) => {
+    await XaService.getById(id);
+    try {
+      return await XaModel.remove(id);
+    } catch (error) {
+      if (isForeignKeyError(error)) {
+        throw new AppError('FK_CONSTRAINT', 409, 'Không thể xóa vì xã đang được địa chỉ khách sạn sử dụng');
+      }
+      throw error;
+    }
+  },
 };
 
 module.exports = XaService;

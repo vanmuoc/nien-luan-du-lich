@@ -7,6 +7,15 @@ export default {
   ],
   theme: {
     extend: {
+      // Mốc responsive bắt buộc — §8.14.4 (FE-RSP-01)
+      screens: {
+        "3xl": "1920px",
+        "4xl": "2560px",
+      },
+      maxWidth: {
+        content: "1600px",
+        reading: "72ch",
+      },
       colors: {
         "on-background": "#131b2e",
         "on-tertiary-container": "#67f4b7",

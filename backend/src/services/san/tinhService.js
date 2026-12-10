@@ -1,68 +1,68 @@
+// src/services/san/tinhService.js
+const db = require('../../config/db');
 const TinhModel = require('../../models/san/tinhModel');
+const { AppError } = require('../../shared/errors/AppError');
+const { isForeignKeyError } = require('../../shared/errors/codes');
+const { buildMeta } = require('../../shared/utils/paging');
+const { nextCodeWithLock } = require('../../shared/utils/codeGenerator');
 
 const TinhService = {
-    getAll: async () => {
-        return await TinhModel.getAll();
-    },
+  /** Danh sách phân trang phía server (FE-PAG-01, PERF-07). */
+  getPage: async (query) => {
+    const { items, total } = await TinhModel.getPage(query);
+    return { items, meta: buildMeta(query, total) };
+  },
 
-    getById: async (id) => {
-        const item = await TinhModel.getById(id);
-        if (!item) throw new Error('Không tìm thấy tỉnh này!');
-        return item;
-    },
+  /** Bảng tra cứu cho dropdown — không phân trang (§6.5). */
+  getAll: async () => TinhModel.getAllForLookup(),
 
-    // [XỬ LÝ CHÍNH] Tự động sinh mã khi thêm mới
-    create: async (data) => {
-        // 1. Lấy tất cả danh sách hiện tại
-        const allItems = await TinhModel.getAll();
-        
-        // 2. Mặc định mã ban đầu nếu danh sách trống
-        let newMa = 'TINH01'; 
+  getById: async (id) => {
+    const item = await TinhModel.getById(id);
+    if (!item) throw AppError.notFound('Không tìm thấy tỉnh');
+    return item;
+  },
 
-        if (allItems.length > 0) {
-            let maxNumber = 0;
+  create: async (payload) => {
+    const client = await db.connect();
+    try {
+      await client.query('BEGIN');
 
-            // 3. Quét qua danh sách để tìm con số lớn nhất
-            allItems.forEach(item => {
-                // Hỗ trợ cả trường hợp Postgres trả về chữ hoa hoặc chữ thường
-                const idString = item.TH_Ma || item.th_ma; 
-                
-                if (idString) {
-                    // Tách lấy phần số (VD: "TTD05" -> 5)
-                    const numberPart = parseInt(idString.replace(/\D/g, ''), 10);
-                    
-                    // Cập nhật nếu tìm thấy số lớn hơn
-                    if (!isNaN(numberPart) && numberPart > maxNumber) {
-                        maxNumber = numberPart;
-                    }
-                }
-            });
+      let ma = payload.th_ma;
+      if (ma) {
+        const existed = await TinhModel.getById(ma);
+        if (existed) throw AppError.duplicate('Mã tỉnh đã tồn tại');
+      } else {
+        // Mã tỉnh giữ đúng quy ước dữ liệu hiện có: 2 chữ số ("01".."96")
+        ma = await nextCodeWithLock(client, '', 'tinh', 'th_ma', 2);
+      }
 
-            // 4. Tính toán mã tiếp theo (VD: max là 5 -> 6 -> "TTD06")
-            const nextNumber = maxNumber + 1;
-            newMa = `TINH${nextNumber.toString().padStart(2, '0')}`;
-        }
-
-        // 5. Gắn mã mới vào dữ liệu và gửi xuống Model để lưu
-        const newData = {
-            ...data,
-            TH_Ma: newMa
-        };
-
-        return await TinhModel.create(newData);
-    },
-
-    update: async (id, data) => {
-        const existing = await TinhModel.getById(id);
-        if (!existing) throw new Error('Không tìm thấy tỉnh để cập nhật!');
-        return await TinhModel.update(id, data);
-    },
-
-    delete: async (id) => {
-        const existing = await TinhModel.getById(id);
-        if (!existing) throw new Error('Không tìm thấy tỉnh để xóa!');
-        return await TinhModel.delete(id);
+      const row = await TinhModel.insert({ ...payload, th_ma: ma }, client);
+      await client.query('COMMIT');
+      return row;
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
     }
+  },
+
+  update: async (id, payload) => {
+    await TinhService.getById(id);
+    return TinhModel.update(id, payload);
+  },
+
+  delete: async (id) => {
+    await TinhService.getById(id);
+    try {
+      return await TinhModel.remove(id);
+    } catch (error) {
+      if (isForeignKeyError(error)) {
+        throw new AppError('FK_CONSTRAINT', 409, 'Không thể xóa vì tỉnh đang có xã trực thuộc');
+      }
+      throw error;
+    }
+  },
 };
 
 module.exports = TinhService;

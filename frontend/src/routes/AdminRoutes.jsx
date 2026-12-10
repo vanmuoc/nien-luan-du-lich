@@ -1,10 +1,11 @@
 // src/routes/AdminRoutes.jsx
+import { lazy, Suspense } from "react";
 import { Route } from "react-router-dom";
 import ProtectedRoute from "./ProtectedRoute";
+import PageSkeleton from "../components/common/PageSkeleton";
 import AdminDashboard from "../pages/admin/Dashboard";
 import TrangThaiDonCRUD from "../pages/admin/TrangThaiDonCRUD";
 import TrangThaiLichTrinhCRUD from "../pages/admin/TrangThaiLichTrinhCRUD";
-import TinhXaCRUD from "../pages/admin/TinhXaCRUD";
 import NganHangCRUD from "../pages/admin/nganhangCRUD";
 import MaGiamGiaSanCRUD from "../pages/admin/MaGiamGiaSanCRUD";
 import PhiChiecKhauCRUD from "../pages/admin/PhiChiecKhauCRUD";
@@ -16,6 +17,9 @@ import LoaiDichVuKSCRUD from "../pages/admin/LoaiDichVuKSCRUD";
 import DuyetPhongCRUD from "../pages/admin/DuyetPhongCRUD";
 // ... (Các import cũ)
 import AdminHotelManagement from "../pages/admin/AdminHotelManagement"; // ✅ Import
+
+// Route ít dùng: tách chunk riêng (FE-LZY-01/08)
+const TinhXaCRUD = lazy(() => import("../pages/admin/TinhXaCRUD"));
 
 // ... trong phần return:
 // Thêm vào trong khối <Route path="/admin" ...>
@@ -48,7 +52,14 @@ const AdminRoutes = () => {
           element={<TrangThaiLichTrinhCRUD />}
         />
         <Route path="thong-bao" element={<ThongBao />} />
-        <Route path="quan-ly-thong-tin-dia-ly" element={<TinhXaCRUD />} />
+        <Route
+          path="quan-ly-thong-tin-dia-ly"
+          element={
+            <Suspense fallback={<PageSkeleton rows={8} />}>
+              <TinhXaCRUD />
+            </Suspense>
+          }
+        />
         <Route path="ngan-hang" element={<NganHangCRUD />} />
         <Route path="ma-giam-gia-san" element={<MaGiamGiaSanCRUD />} />
         <Route path="phi-chiec-khau" element={<PhiChiecKhauCRUD />} />

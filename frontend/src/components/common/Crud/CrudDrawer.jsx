@@ -7,48 +7,50 @@ const CrudDrawer = ({
   isEditing,
   children,
   error,
+  submitting = false,
 }) => {
   return (
-    <>
+    // Khung cố định + overflow-hidden: panel trượt ra ngoài không tạo cuộn ngang (FE-RSP-02)
+    <div
+      className={`fixed inset-0 z-40 overflow-hidden ${isOpen ? "" : "pointer-events-none"}`}
+      inert={!isOpen}
+    >
       {/* Backdrop */}
       <div
-        className={`fixed inset-0 bg-[#0F172A]/40 backdrop-blur-[2px] z-40 transition-opacity duration-300 ${
-          isOpen
-            ? "opacity-100 pointer-events-auto"
-            : "opacity-0 pointer-events-none"
+        className={`absolute inset-0 bg-[#0F172A]/40 backdrop-blur-[2px] transition-opacity duration-300 ${
+          isOpen ? "opacity-100 pointer-events-auto" : "opacity-0 pointer-events-none"
         }`}
         onClick={onClose}
-      ></div>
+      />
 
       {/* Panel */}
       <aside
-        className={`fixed top-0 right-0 h-full w-full max-w-[500px] bg-surface-container-lowest border-l border-outline-variant shadow-2xl z-50 flex flex-col transition-transform duration-300 transform ${
+        className={`absolute top-0 right-0 flex h-dvh w-full max-w-[90vw] flex-col border-l border-outline-variant bg-surface-container-lowest shadow-2xl transition-transform duration-300 sm:max-w-[500px] ${
           isOpen ? "translate-x-0" : "translate-x-full"
         }`}
       >
-        <div className="p-6 border-b border-outline-variant/60 flex items-center justify-between bg-surface-container-lowest">
-          <div>
+        <div className="flex items-center justify-between border-b border-outline-variant/60 bg-surface-container-lowest p-4 sm:p-6">
+          <div className="min-w-0">
             <h2 className="text-headline-md font-headline-md font-bold text-on-surface">
               {title}
             </h2>
-            <p className="text-body-sm font-body-sm text-outline mt-0.5">
+            <p className="mt-0.5 text-body-sm font-body-sm text-outline">
               {description}
             </p>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="w-8 h-8 rounded-lg hover:bg-surface-container-low text-outline hover:text-on-surface flex items-center justify-center transition-colors"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-outline transition-colors hover:bg-surface-container-low hover:text-on-surface sm:h-8 sm:w-8"
+            aria-label="Đóng"
           >
             <span className="material-symbols-outlined text-[20px]">close</span>
           </button>
         </div>
 
-        <form
-          className="flex-1 overflow-y-auto p-6 space-y-5"
-          onSubmit={onSubmit}
-        >
+        <form className="flex-1 space-y-5 overflow-y-auto p-4 sm:p-6" onSubmit={onSubmit}>
           {error && (
-            <div className="p-3 bg-error-container text-on-error-container text-sm rounded-lg">
+            <div className="rounded-lg bg-error-container p-3 text-on-error-container text-sm">
               {error}
             </div>
           )}
@@ -56,24 +58,25 @@ const CrudDrawer = ({
           {children}
         </form>
 
-        <div className="p-4 px-6 border-t border-outline-variant/60 bg-surface-container-lowest flex items-center justify-end gap-3">
+        <div className="flex items-center justify-end gap-3 border-t border-outline-variant/60 bg-surface-container-lowest p-4 sm:px-6">
           <button
             onClick={onClose}
-            className="px-4 py-2 rounded-lg border border-outline-variant hover:bg-surface-container-low text-on-surface text-label-md font-label-md transition-colors"
+            className="min-h-11 rounded-lg border border-outline-variant px-4 py-2 text-label-md font-label-md text-on-surface transition-colors hover:bg-surface-container-low"
             type="button"
           >
             Hủy bỏ
           </button>
           <button
             onClick={onSubmit}
-            className="px-5 py-2 rounded-lg bg-primary-container hover:bg-primary text-on-primary text-label-md font-label-md font-semibold transition-all shadow-sm"
+            disabled={submitting}
+            className="min-h-11 rounded-lg bg-primary-container px-5 py-2 text-label-md font-label-md font-semibold text-on-primary shadow-sm transition-all hover:bg-primary disabled:cursor-not-allowed disabled:opacity-60"
             type="button"
           >
-            {isEditing ? "Lưu thay đổi" : "Thêm mới"}
+            {submitting ? "Đang lưu..." : isEditing ? "Lưu thay đổi" : "Thêm mới"}
           </button>
         </div>
       </aside>
-    </>
+    </div>
   );
 };
 

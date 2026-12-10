@@ -10,8 +10,12 @@ const pool = new Pool({
   password: env.db.password,
 });
 
+let connected = false;
+
 pool.on('connect', () => {
-  // Chỉ báo trạng thái, KHÔNG log tên user/mật khẩu (P0-#2, CFG-06)
+  // Chỉ báo trạng thái một lần, KHÔNG log tên user/mật khẩu (P0-#2, CFG-06)
+  if (connected) return;
+  connected = true;
   console.log('PostgreSQL: kết nối thành công');
 });
 
