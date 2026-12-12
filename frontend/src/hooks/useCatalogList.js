@@ -6,10 +6,10 @@ import { usePagedList } from './usePagedList';
  * `service` phải là object ổn định (import từ services/san), không tạo mới mỗi render.
  *
  * @param {{getPage:Function, create:Function, update:Function, remove:Function}} service
- * @param {{q?:string}} options
+ * @param {{q?:string, params?:object}} options
  */
-export function useCatalogList(service, { q = '' } = {}) {
-  const list = usePagedList(service.getPage, { q, removeItem: service.remove });
+export function useCatalogList(service, { q = '', params } = {}) {
+  const list = usePagedList(service.getPage, { q, params, removeItem: service.remove });
 
   /** Thêm mới (không có id) hoặc cập nhật, sau đó tải lại đúng trang hiện tại. */
   const save = async (id, payload) => {

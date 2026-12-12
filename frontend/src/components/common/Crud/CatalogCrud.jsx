@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import CrudToolbar from "./CrudToolbar";
 import CrudDataTable from "./CrudDataTable";
 import CrudDrawer from "./CrudDrawer";
@@ -30,6 +30,8 @@ const inputClass =
  * @param {string} props.nameField
  * @param {Record<string,string>} props.emptyForm
  * @param {{currentKey:string,bodyKey:string,label:string,hint?:string}} [props.imageField]
+ * @param {Record<string,string>} [props.filters] tham số lọc thêm gửi lên API
+ * @param {import("react").ReactNode} [props.filterPanel] khối lọc hiển thị dưới thanh công cụ
  */
 const CatalogCrud = ({
   title,
@@ -46,11 +48,23 @@ const CatalogCrud = ({
   searchPlaceholder = "Tìm kiếm...",
   emptyText = "Chưa có dữ liệu.",
   layoutClass = "p-4 sm:p-6",
+  filters = null,
+  filterPanel = null,
 }) => {
   const [search, setSearch] = useState("");
   const q = useDebouncedValue(search);
-  const list = useCatalogList(service, { q });
+  const list = useCatalogList(service, { q, params: filters || undefined });
   const confirm = useConfirm();
+
+  // Đổi bộ lọc ⇒ về trang 1, không để người dùng kẹt ở trang rỗng (FE-PAG-05).
+  const filterKey = JSON.stringify(filters || {});
+  const lastFilterKey = useRef(filterKey);
+  const { page: listPage, setPage } = list;
+  useEffect(() => {
+    if (lastFilterKey.current === filterKey) return;
+    lastFilterKey.current = filterKey;
+    if (listPage !== 1) setPage(1);
+  }, [filterKey, listPage, setPage]);
 
   const [drawer, setDrawer] = useState({
     open: false,
@@ -185,6 +199,8 @@ const CatalogCrud = ({
         searchValue={search}
         onSearchChange={handleSearch}
       />
+
+      {filterPanel && <div className="mb-6">{filterPanel}</div>}
 
       <CrudDataTable
         columns={columns}

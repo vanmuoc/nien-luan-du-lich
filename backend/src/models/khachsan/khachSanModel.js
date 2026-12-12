@@ -7,6 +7,8 @@ const PROFILE_COLUMNS = `
   ks_danhgia, ks_theodoi, dc_ma
 `;
 
+const LOOKUP_LIMIT = 500;
+
 const KhachSanModel = {
   findByEmail: async (email) => {
     const { rows } = await db.query('SELECT * FROM khachsan WHERE ks_email = $1', [email]);
@@ -79,15 +81,44 @@ const KhachSanModel = {
   },
 
   /** Danh sách khách sạn cho admin, phân trang phía server (PERF-07). */
-  getPageForAdmin: async ({ limit, offset, q }) => {
+  getPageForAdmin: async ({ limit, offset, q, th_ma: thMa, xa_ma: xaMa }) => {
     const params = [];
-    let where = '';
+    const clauses = [];
 
     const keyword = likePattern(q);
     if (keyword) {
       params.push(keyword);
-      where = `WHERE (k.ks_ten ILIKE $1 OR k.ks_ma ILIKE $1 OR k.ks_email ILIKE $1)`;
+      clauses.push(
+        `(k.ks_ten ILIKE $${params.length} OR k.ks_ma ILIKE $${params.length} OR k.ks_email ILIKE $${params.length})`
+      );
     }
+
+    // Lọc địa lý: khachsan.dc_ma -> dia_chi.xa_ma -> xa.th_ma
+    if (thMa) {
+      params.push(thMa);
+      clauses.push(
+        `EXISTS (
+           SELECT 1
+             FROM dia_chi dc
+             JOIN xa x ON x.xa_ma = dc.xa_ma
+            WHERE dc.dc_ma = k.dc_ma
+              AND x.th_ma = $${params.length}
+         )`
+      );
+    }
+    if (xaMa) {
+      params.push(xaMa);
+      clauses.push(
+        `EXISTS (
+           SELECT 1
+             FROM dia_chi dc
+            WHERE dc.dc_ma = k.dc_ma
+              AND dc.xa_ma = $${params.length}
+         )`
+      );
+    }
+
+    const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
 
     const [items, count] = await Promise.all([
       db.query(
@@ -107,6 +138,20 @@ const KhachSanModel = {
     ]);
 
     return { items: items.rows, total: count.rows[0].total };
+  },
+
+  /** Bảng tra cứu khách sạn theo xã cho dropdown - luôn có LIMIT cứng (§6.5). */
+  getAllForLookup: async ({ xa_ma: xaMa }) => {
+    const { rows } = await db.query(
+      `SELECT k.ks_ma, k.ks_ten, d.xa_ma
+         FROM khachsan k
+         JOIN dia_chi d ON d.dc_ma = k.dc_ma
+        WHERE d.xa_ma = $1
+        ORDER BY k.ks_ten ASC, k.ks_ma ASC
+        LIMIT $2`,
+      [xaMa, LOOKUP_LIMIT]
+    );
+    return rows;
   },
 };
 

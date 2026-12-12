@@ -5,15 +5,64 @@ const { likePattern } = require('../../shared/utils/search');
 const TABLE = 'tien_nghi';
 const COLUMNS = 'tn_ma, tn_ten, tn_mota, tn_danhgia';
 
-const buildWhere = (keyword) =>
-  keyword ? ' WHERE (tn_ten ILIKE $1 OR tn_ma ILIKE $1)' : '';
+/**
+ * Lọc theo khu vực sử dụng: tiện nghi đang gắn cho phòng hoặc sảnh của khách sạn
+ * thuộc tỉnh / xã / khách sạn đã chọn.
+ */
+const buildLocationClause = ({ th_ma: thMa, xa_ma: xaMa, ks_ma: ksMa } = {}, params) => {
+  if (!thMa && !xaMa && !ksMa) return '';
+
+  const conditions = [];
+  if (thMa) {
+    params.push(thMa);
+    conditions.push(`x.th_ma = $${params.length}`);
+  }
+  if (xaMa) {
+    params.push(xaMa);
+    conditions.push(`dc.xa_ma = $${params.length}`);
+  }
+  if (ksMa) {
+    params.push(ksMa);
+    conditions.push(`ks.ks_ma = $${params.length}`);
+  }
+
+  return `EXISTS (
+    SELECT 1
+      FROM (
+        SELECT tp.tn_ma, p.tang_stt
+          FROM tiennghi_phong tp
+          JOIN phong p ON p.phong_ma = tp.phong_ma
+        UNION ALL
+        SELECT ts.tn_ma, s.tang_stt
+          FROM tiennghi_sanh ts
+          JOIN sanh s ON s.sanh_ma = ts.sanh_ma
+      ) used
+      JOIN tang tg ON tg.tang_stt = used.tang_stt
+      JOIN khu k ON k.khu_ma = tg.khu_ma
+      JOIN khachsan ks ON ks.ks_ma = k.ks_ma
+      JOIN dia_chi dc ON dc.dc_ma = ks.dc_ma
+      JOIN xa x ON x.xa_ma = dc.xa_ma
+     WHERE used.tn_ma = tien_nghi.tn_ma
+       AND ${conditions.join(' AND ')}
+  )`;
+};
 
 const TienNghiModel = {
   /** Danh sách phân trang phía server (PERF-07). */
-  getPage: async ({ limit, offset, q }) => {
+  getPage: async ({ limit, offset, q, th_ma, xa_ma, ks_ma }) => {
     const keyword = likePattern(q);
-    const params = keyword ? [keyword] : [];
-    const where = buildWhere(keyword);
+    const params = [];
+    const clauses = [];
+
+    if (keyword) {
+      params.push(keyword);
+      clauses.push(`(tn_ten ILIKE $${params.length} OR tn_ma ILIKE $${params.length})`);
+    }
+
+    const location = buildLocationClause({ th_ma, xa_ma, ks_ma }, params);
+    if (location) clauses.push(location);
+
+    const where = clauses.length ? ` WHERE ${clauses.join(' AND ')}` : '';
 
     const [items, count] = await Promise.all([
       db.query(

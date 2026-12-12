@@ -21,6 +21,9 @@ function validateDuyetPhongListQuery(query = {}) {
   const errors = [];
   const q = optionalStr(query.q);
   const status = optionalStr(query.status);
+  const thMa = optionalStr(query.th_ma);
+  const xaMa = optionalStr(query.xa_ma);
+  const ksMa = optionalStr(query.ks_ma);
 
   if (q && q.length > MAX_SEARCH) {
     errors.push({ field: 'q', message: `Từ khoá tìm kiếm tối đa ${MAX_SEARCH} ký tự` });
@@ -28,9 +31,18 @@ function validateDuyetPhongListQuery(query = {}) {
   if (status && status.length > 10) {
     errors.push({ field: 'status', message: 'Mã trạng thái tối đa 10 ký tự' });
   }
+  if (thMa && thMa.length > 10) {
+    errors.push({ field: 'th_ma', message: 'Mã tỉnh tối đa 10 ký tự' });
+  }
+  if (xaMa && xaMa.length > 10) {
+    errors.push({ field: 'xa_ma', message: 'Mã xã tối đa 10 ký tự' });
+  }
+  if (ksMa && ksMa.length > 10) {
+    errors.push({ field: 'ks_ma', message: 'Mã khách sạn tối đa 10 ký tự' });
+  }
   if (errors.length) fail(errors);
 
-  return { ...parsePaging(query), q, status };
+  return { ...parsePaging(query), q, status, th_ma: thMa, xa_ma: xaMa, ks_ma: ksMa };
 }
 
 function validateDuyetPhongBody(body = {}) {

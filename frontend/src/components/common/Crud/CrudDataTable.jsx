@@ -13,7 +13,9 @@ const CrudDataTable = ({
   selectedRowId,
 }) => {
   const hasData = data.length > 0;
-  const colSpan = columns.length + 1;
+  // Chỉ vẽ cột thao tác khi trang thực sự dùng onEdit/onDelete (tránh cột rỗng trùng header).
+  const showActions = Boolean(onEdit || onDelete);
+  const colSpan = columns.length + (showActions ? 1 : 0);
 
   return (
     <section className="relative bg-surface-container-lowest border border-outline-variant/60 rounded-xl shadow-sm overflow-hidden">
@@ -56,7 +58,9 @@ const CrudDataTable = ({
                   {col.label}
                 </th>
               ))}
-              <th className="px-4 py-2 font-semibold text-center w-36 sm:px-6">Thao tác</th>
+              {showActions && (
+                <th className="px-4 py-2 font-semibold text-center w-36 sm:px-6">Thao tác</th>
+              )}
             </tr>
           </thead>
           <tbody className="divide-y divide-outline-variant/30 text-body-md font-body-md">
@@ -98,33 +102,35 @@ const CrudDataTable = ({
                         {col.render ? col.render(item) : item[col.key]}
                       </td>
                     ))}
-                    <td className="px-4 py-4 text-center sm:px-6">
-                      <div className="flex items-center justify-center gap-1">
-                        <button
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            onEdit(item);
-                          }}
-                          className="flex h-11 w-11 items-center justify-center rounded-lg text-on-surface-variant transition-colors hover:bg-surface-container-low hover:text-primary sm:h-9 sm:w-9"
-                          title="Chỉnh sửa"
-                          aria-label="Chỉnh sửa"
-                        >
-                          <span className="material-symbols-outlined text-[18px]">edit</span>
-                        </button>
-                        <button
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            const displayName = item[nameField] || item[columns[0].key];
-                            onDelete(item[keyField], displayName);
-                          }}
-                          className="flex h-11 w-11 items-center justify-center rounded-lg text-error transition-colors hover:bg-error-container/40 sm:h-9 sm:w-9"
-                          title="Xóa"
-                          aria-label="Xóa"
-                        >
-                          <span className="material-symbols-outlined text-[18px]">delete</span>
-                        </button>
-                      </div>
-                    </td>
+                    {showActions && (
+                      <td className="px-4 py-4 text-center sm:px-6">
+                        <div className="flex items-center justify-center gap-1">
+                          <button
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              onEdit(item);
+                            }}
+                            className="flex h-11 w-11 items-center justify-center rounded-lg text-on-surface-variant transition-colors hover:bg-surface-container-low hover:text-primary sm:h-9 sm:w-9"
+                            title="Chỉnh sửa"
+                            aria-label="Chỉnh sửa"
+                          >
+                            <span className="material-symbols-outlined text-[18px]">edit</span>
+                          </button>
+                          <button
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              const displayName = item[nameField] || item[columns[0].key];
+                              onDelete(item[keyField], displayName);
+                            }}
+                            className="flex h-11 w-11 items-center justify-center rounded-lg text-error transition-colors hover:bg-error-container/40 sm:h-9 sm:w-9"
+                            title="Xóa"
+                            aria-label="Xóa"
+                          >
+                            <span className="material-symbols-outlined text-[18px]">delete</span>
+                          </button>
+                        </div>
+                      </td>
+                    )}
                   </tr>
                 );
               })

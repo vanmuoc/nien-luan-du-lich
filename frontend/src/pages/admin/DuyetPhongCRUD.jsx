@@ -4,6 +4,8 @@ import CrudDataTable from "../../components/common/Crud/CrudDataTable";
 import ToastNotification from "../../components/common/Crud/ToastNotification";
 import Pagination from "../../components/common/Pagination";
 import DuyetPhongDetailDrawer from "../../components/san/DuyetPhongDetailDrawer";
+import DuyetPhongStatusModal from "../../components/san/DuyetPhongStatusModal";
+import LocationHotelFilter from "../../components/san/LocationHotelFilter";
 import { usePagedList } from "../../hooks/usePagedList";
 import { useDebouncedValue } from "../../hooks/useDebouncedValue";
 import { toApiError } from "../../config/http";
@@ -21,10 +23,11 @@ const DuyetPhongCRUD = () => {
   const [search, setSearch] = useState("");
   const q = useDebouncedValue(search);
   const [statusFilter, setStatusFilter] = useState("");
+  const [filters, setFilters] = useState({ th_ma: "", xa_ma: "", ks_ma: "" });
 
   const list = usePagedList(duyetPhongService.getPage, {
     q,
-    params: { status: statusFilter },
+    params: { status: statusFilter, ...filters },
   });
 
   const [toast, setToast] = useState(EMPTY_TOAST);
@@ -46,6 +49,11 @@ const DuyetPhongCRUD = () => {
 
   const handleStatusFilter = (value) => {
     setStatusFilter(value);
+    if (list.page !== 1) list.setPage(1);
+  };
+
+  const handleFilterChange = (next) => {
+    setFilters(next);
     if (list.page !== 1) list.setPage(1);
   };
 
@@ -193,7 +201,7 @@ const DuyetPhongCRUD = () => {
           value={search}
           onChange={(e) => handleSearch(e.target.value)}
           placeholder="Tìm mã phòng, tên phòng hoặc khách sạn..."
-          className="w-full md:max-w-md min-h-11 px-3.5 py-2 bg-surface-container-lowest border border-outline-variant rounded-lg text-body-md focus:outline-none focus:ring-2 focus:ring-primary-container"
+          className="w-full md:flex-1 md:min-w-0 min-h-11 px-3.5 py-2 bg-surface-container-lowest border border-outline-variant rounded-lg text-body-md focus:outline-none focus:ring-2 focus:ring-primary-container"
         />
         <div className="flex flex-wrap gap-2">
           {STATUS_FILTERS.map((status) => (
@@ -215,6 +223,8 @@ const DuyetPhongCRUD = () => {
           Tổng: {list.total} phòng
         </span>
       </div>
+
+      <LocationHotelFilter value={filters} onChange={handleFilterChange} />
 
       <CrudDataTable
         columns={columns}
@@ -243,47 +253,15 @@ const DuyetPhongCRUD = () => {
         onReject={() => openActionModal(selectedPhong, "TTDP04")}
       />
 
-      {selectedPhong && !isDetailOpen && (
-        <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
-          <div className="bg-surface-container-lowest rounded-xl p-6 w-full max-w-md max-h-[90dvh] overflow-y-auto shadow-2xl animate-fade-in">
-            <h3 className="font-bold text-lg mb-2">
-              {actionType === "TTDP03" ? "Phê duyệt" : "Đình chỉ"}:{" "}
-              <span className="text-blue-600">{selectedPhong.phong_ten}</span>
-            </h3>
-            <p className="text-sm text-outline mb-4">
-              Nhập phản hồi cho Khách sạn (không bắt buộc):
-            </p>
-            <textarea
-              className="w-full border rounded-lg p-3 text-sm mb-4 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
-              rows="3"
-              maxLength={2000}
-              placeholder="VD: Đã duyệt / Hình ảnh chưa đạt yêu cầu..."
-              value={phanHoi}
-              onChange={(e) => setPhanHoi(e.target.value)}
-            />
-            <div className="flex justify-end gap-2">
-              <button
-                onClick={() => setSelectedPhong(null)}
-                disabled={submitting}
-                className="min-h-11 px-4 py-2 border rounded-lg hover:bg-surface-container font-medium"
-              >
-                Hủy
-              </button>
-              <button
-                onClick={handleAction}
-                disabled={submitting}
-                className={`min-h-11 px-4 py-2 text-white rounded-lg font-medium shadow-sm transition-colors disabled:opacity-60 ${
-                  actionType === "TTDP03"
-                    ? "bg-green-500 hover:bg-green-600"
-                    : "bg-red-500 hover:bg-red-600"
-                }`}
-              >
-                {submitting ? "Đang xử lý..." : "Xác nhận"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <DuyetPhongStatusModal
+        phong={isDetailOpen ? null : selectedPhong}
+        actionType={actionType}
+        phanHoi={phanHoi}
+        submitting={submitting}
+        onClose={() => setSelectedPhong(null)}
+        onFeedbackChange={setPhanHoi}
+        onSubmit={handleAction}
+      />
 
       <ToastNotification toast={toast} />
     </div>

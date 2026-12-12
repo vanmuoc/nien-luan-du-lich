@@ -262,7 +262,7 @@ const MaGiamGiaSanCRUD = () => {
           value={search}
           onChange={(e) => handleSearch(e.target.value)}
           placeholder="Tìm theo mã hoặc tên chương trình..."
-          className="w-full sm:max-w-md min-h-11 px-3.5 py-2 bg-surface-container-lowest border border-outline-variant rounded-lg text-body-md text-on-surface placeholder:text-outline focus:outline-none focus:ring-2 focus:ring-primary-container"
+          className="w-full sm:flex-1 sm:min-w-0 min-h-11 px-3.5 py-2 bg-surface-container-lowest border border-outline-variant rounded-lg text-body-md text-on-surface placeholder:text-outline focus:outline-none focus:ring-2 focus:ring-primary-container"
         />
         <span className="text-body-sm text-on-surface-variant">
           Tổng: {list.total} mã

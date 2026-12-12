@@ -3,6 +3,7 @@ import { khachSanService } from "../../services/san/khachSanService";
 import ToastNotification from "../../components/common/Crud/ToastNotification";
 import Pagination from "../../components/common/Pagination";
 import AdminHotelDetailDrawer from "../../components/san/AdminHotelDetailDrawer";
+import LocationHotelFilter from "../../components/san/LocationHotelFilter";
 import { usePagedList } from "../../hooks/usePagedList";
 import { useDebouncedValue } from "../../hooks/useDebouncedValue";
 
@@ -11,7 +12,11 @@ const EMPTY_TOAST = { show: false, message: "", type: "success" };
 const AdminHotelManagement = () => {
   const [search, setSearch] = useState("");
   const q = useDebouncedValue(search);
-  const list = usePagedList(khachSanService.getPage, { q });
+  const [filters, setFilters] = useState({ th_ma: "", xa_ma: "", ks_ma: "" });
+  const list = usePagedList(khachSanService.getPage, {
+    q,
+    params: { th_ma: filters.th_ma, xa_ma: filters.xa_ma },
+  });
 
   const [selectedKs, setSelectedKs] = useState(null);
   const [isDetailOpen, setIsDetailOpen] = useState(false);
@@ -24,6 +29,11 @@ const AdminHotelManagement = () => {
 
   const handleSearch = (value) => {
     setSearch(value);
+    if (list.page !== 1) list.setPage(1);
+  };
+
+  const handleFilterChange = (next) => {
+    setFilters(next);
     if (list.page !== 1) list.setPage(1);
   };
 
@@ -41,13 +51,18 @@ const AdminHotelManagement = () => {
         </span>
       </div>
 
-      <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+      <div className="space-y-3">
         <input
           type="text"
           placeholder="Tìm mã, tên hoặc email khách sạn..."
           value={search}
           onChange={(e) => handleSearch(e.target.value)}
-          className="w-full max-w-md min-h-11 border border-slate-200 rounded-lg px-3 py-2 text-sm focus:border-blue-500 outline-none"
+          className="w-full min-h-11 bg-white border border-slate-200 rounded-lg px-3 py-2 text-sm shadow-sm focus:border-blue-500 outline-none"
+        />
+        <LocationHotelFilter
+          value={filters}
+          onChange={handleFilterChange}
+          showHotel={false}
         />
       </div>
 
@@ -75,7 +90,7 @@ const AdminHotelManagement = () => {
           Không có khách sạn nào phù hợp.
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 3xl:grid-cols-4 gap-5">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 3xl:grid-cols-4 4xl:grid-cols-5 gap-5">
           {list.items.map((h) => (
             <div
               key={h.ks_ma}

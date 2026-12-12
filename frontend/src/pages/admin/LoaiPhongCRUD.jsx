@@ -1,4 +1,6 @@
+import { useState } from "react";
 import CatalogCrud from "../../components/common/Crud/CatalogCrud";
+import LocationHotelFilter from "../../components/san/LocationHotelFilter";
 import { loaiPhongService } from "../../services/san/loaiPhongService";
 
 const columns = [
@@ -42,20 +44,32 @@ const fields = [
   },
 ];
 
-const LoaiPhongCRUD = () => (
-  <CatalogCrud
-    title="Quản lý Loại phòng"
-    subtitle="Danh mục loại phòng dùng khi tạo phòng cho khách sạn."
-    entityLabel="loại phòng"
-    service={loaiPhongService}
-    columns={columns}
-    fields={fields}
-    keyField="lp_ma"
-    nameField="lp_ten"
-    emptyForm={{ lp_ten: "", lp_mota: "" }}
-    emptyText="Chưa có loại phòng nào."
-    searchPlaceholder="Tìm theo mã hoặc tên loại phòng..."
-  />
-);
+const EMPTY_FILTER = { th_ma: "", xa_ma: "", ks_ma: "" };
+
+const LoaiPhongCRUD = () => {
+  const [filters, setFilters] = useState(EMPTY_FILTER);
+
+  return (
+    <CatalogCrud
+      title="Quản lý Loại phòng"
+      subtitle="Danh mục loại phòng dùng khi tạo phòng cho khách sạn."
+      entityLabel="loại phòng"
+      service={loaiPhongService}
+      columns={columns}
+      fields={fields}
+      keyField="lp_ma"
+      nameField="lp_ten"
+      emptyForm={{ lp_ten: "", lp_mota: "" }}
+      emptyText={
+        filters.th_ma || filters.xa_ma || filters.ks_ma
+          ? "Không có loại phòng nào đang được dùng trong khu vực đã chọn."
+          : "Chưa có loại phòng nào."
+      }
+      searchPlaceholder="Tìm theo mã hoặc tên loại phòng..."
+      filters={filters}
+      filterPanel={<LocationHotelFilter value={filters} onChange={setFilters} />}
+    />
+  );
+};
 
 export default LoaiPhongCRUD;

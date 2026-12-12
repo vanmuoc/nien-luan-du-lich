@@ -38,7 +38,7 @@ const Pagination = ({
           <span>Số dòng</span>
           <select
             aria-label="Số dòng mỗi trang"
-            className="h-11 rounded-lg border border-outline-variant bg-surface-container-lowest px-2 text-on-surface sm:h-9"
+            className="h-11 min-w-[4.5rem] rounded-lg border border-outline-variant bg-surface-container-lowest pl-2 pr-8 text-on-surface sm:h-9"
             value={pageSize}
             onChange={(event) => onPageSizeChange?.(Number(event.target.value))}
             disabled={disabled}

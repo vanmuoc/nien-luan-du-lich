@@ -6,7 +6,7 @@ const STATUS_APPROVED = 'TTDP03';
 const STATUS_REJECTED = 'TTDP04';
 
 /** Điều kiện lọc dùng chung cho câu đếm và câu lấy dữ liệu. */
-function buildFilter({ q, status }) {
+function buildFilter({ q, status, th_ma: thMa, xa_ma: xaMa, ks_ma: ksMa }) {
   const params = [];
   const clauses = ["tt.ttdp_ma <> 'TTDP01'", '(p.is_dai_dien = TRUE OR p.nhom_phong_ma IS NULL)'];
 
@@ -23,13 +23,42 @@ function buildFilter({ q, status }) {
     clauses.push(`tt.ttdp_ma = $${params.length}`);
   }
 
+  // Lọc địa lý: khachsan.dc_ma -> dia_chi.xa_ma -> xa.th_ma
+  if (thMa) {
+    params.push(thMa);
+    clauses.push(
+      `EXISTS (
+         SELECT 1
+           FROM dia_chi dc
+           JOIN xa x ON x.xa_ma = dc.xa_ma
+          WHERE dc.dc_ma = ks.dc_ma
+            AND x.th_ma = $${params.length}
+       )`
+    );
+  }
+  if (xaMa) {
+    params.push(xaMa);
+    clauses.push(
+      `EXISTS (
+         SELECT 1
+           FROM dia_chi dc
+          WHERE dc.dc_ma = ks.dc_ma
+            AND dc.xa_ma = $${params.length}
+       )`
+    );
+  }
+  if (ksMa) {
+    params.push(ksMa);
+    clauses.push(`ks.ks_ma = $${params.length}`);
+  }
+
   return { params, where: `WHERE ${clauses.join(' AND ')}` };
 }
 
 const DuyetPhongModel = {
   /** Danh sách phòng cần duyệt, phân trang phía server (PERF-07). */
-  getPage: async ({ limit, offset, q, status }) => {
-    const { params, where } = buildFilter({ q, status });
+  getPage: async ({ limit, offset, q, status, th_ma, xa_ma, ks_ma }) => {
+    const { params, where } = buildFilter({ q, status, th_ma, xa_ma, ks_ma });
     const baseFrom = `
       FROM phong p
       JOIN tang t ON p.tang_stt = t.tang_stt
