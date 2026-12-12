@@ -33,6 +33,8 @@
 - [14. Checklist cho AI code](#14-checklist-cho-ai-code)
 - [15. Phụ lục: mẫu code chuẩn](#15-phụ-lục-mẫu-code-chuẩn)
 - [16. Tra cứu nhanh](#16-tra-cứu-nhanh)
+- [17. Use case — hợp đồng task](#17-use-case--hợp-đồng-task)
+- [18. Đọc sơ đồ CDM](#18-đọc-sơ-đồ-cdm)
 
 ---
 
@@ -1177,6 +1179,7 @@ export function useTinhList() {
 | FE-CP-06 | Không dùng `index` làm `key` cho danh sách có thao tác xóa/sửa. |
 | FE-CP-07 | Component > 150 dòng ⇒ tách nhỏ. |
 | FE-CP-08 | Không style bằng inline object trừ giá trị động. |
+| FE-CP-09 | Bảng dùng chung (`CrudDataTable`) chỉ render cột "Thao tác" khi có `onEdit` hoặc `onDelete`; trang tự khai báo cột hành động riêng thì **không** truyền 2 prop này. **Cấm** 2 header/cột "Thao tác" trong cùng bảng. |
 
 ### 8.6. Pages
 
@@ -1320,7 +1323,7 @@ Mỗi màn hình danh sách/chi tiết MUST có:
 |---|---|
 | FE-RSP-01 | **Mobile-first**: style gốc cho màn nhỏ, mở rộng bằng `sm: md: lg: xl: 2xl: 3xl: 4xl:`. |
 | FE-RSP-02 | Không có thanh cuộn ngang ở mọi bề rộng ≥ 320px. |
-| FE-RSP-03 | Nội dung chính bọc trong container `mx-auto max-w-content` (1600px); **không** để chữ giãn hết 3440px. |
+| FE-RSP-03 | Nội dung chính dùng `w-full` + padding ngang, **co giãn 100%** tới 3440px — **không** đặt trần px cố định. Đoạn văn dài vẫn giới hạn `max-w-reading` (FE-RSP-04). |
 | FE-RSP-04 | Đoạn văn dài giới hạn 60–80ch (`max-w-reading`). |
 | FE-RSP-05 | Bảng dữ liệu: `overflow-x-auto` + sticky cột đầu; không ép cột co lại làm mất chữ. |
 | FE-RSP-06 | Sidebar: cố định ở `lg+`, drawer ở `<lg`; không đổi width theo `vw`. |
@@ -1336,6 +1339,9 @@ Mỗi màn hình danh sách/chi tiết MUST có:
 | FE-RSP-16 | Test ở 100/125/150% OS scaling, không chỉ zoom trình duyệt. |
 | FE-RSP-17 | Không ẩn chức năng quan trọng chỉ vì màn nhỏ; dùng menu gọn/drawer. |
 | FE-RSP-18 | Không dùng `position: fixed` cho khối cao hơn viewport. |
+| FE-RSP-19 | Khung nội dung MUST dùng `w-full` + padding ngang, **co giãn liên tục 320 → 3440px**; **cấm** đặt trần px (`max-w-[1600px]`, `max-w-7xl`...) cho khung chính. Không được có khoảng trắng chết hai bên ở màn ≥ 1536px. |
+| FE-RSP-20 | Bộ lọc nhiều cấp: lưới từ `lg` có **đúng số cột bằng số cấp** (2 cấp → 2 cột, 3 cấp → 3 cột); **cấm** 4 cột khi chỉ có ≤ 3 cấp. Gợi ý dưới ô lọc chỉ hiện khi danh mục rỗng; hướng dẫn thường trực dùng `placeholder`. |
+| FE-RSP-21 | Ô lọc (tỉnh/xã/khách sạn, ô lọc của trang danh sách…) và **ô tìm kiếm** MUST chiếm trọn không gian còn lại của hàng (`w-full`, `flex-1 min-w-0`) và **co giãn liên tục theo màn hình**; **cấm** đặt trần px cho các ô này (kể cả `max-w-md` = 448px). Không có "mức chặn" cố định cho nhóm lọc / tìm kiếm ở bất kỳ bề rộng nào. |
 
 #### 8.14.3. Mẫu bố cục theo bề rộng
 
@@ -1345,7 +1351,7 @@ Mỗi màn hình danh sách/chi tiết MUST có:
 | 640–1023px | 1–2 cột, sidebar vẫn drawer |
 | 1024–1535px | sidebar cố định + nội dung 1 cột rộng |
 | 1536–1919px | sidebar + nội dung 2 cột (danh sách + chi tiết) |
-| ≥ 1920px (27" 16:9) | sidebar + 12-col grid, KPI 4 cột, container 1600px |
+| ≥ 1920px (27" 16:9) | sidebar + 12-col grid, KPI 4 cột, nội dung co giãn 100% |
 | ≥ 2560px (29"/34" 21:9) | **master–detail 2 panel**, panel trái 380–420px, panel phải flex; không kéo giãn text |
 
 #### 8.14.4. Cấu hình Tailwind bắt buộc
@@ -1360,7 +1366,9 @@ export default {
         '4xl': '2560px',
       },
       maxWidth: {
-        content: '1600px',
+        // FE-RSP-03: nội dung co giãn 100% theo màn hình, không đặt trần 1600px.
+        // Chỉ đoạn văn dài bị giới hạn bằng `max-w-reading`.
+        content: '100%',
         reading: '72ch',
       },
     },
@@ -1376,10 +1384,10 @@ export default {
 | 2 | 375×812 | iPhone X | Form 1 cột, drawer mở/đóng |
 | 3 | 768×1024 | iPad dọc | Bảng cuộn, menu gọn |
 | 4 | 1366×768 | Laptop phổ thông | Không cắt nội dung, sidebar |
-| 5 | 1920×1080 | Desktop 24" | Container 1600px căn giữa |
+| 5 | 1920×1080 | Desktop 24" | Nội dung co giãn 100%, không trần |
 | 6 | 2560×1440 | **27" 16:9** | KPI 4 cột, không giãn chữ |
 | 7 | 2560×1080 | **29" 21:9** | Master–detail, không khoảng trắng chết |
-| 8 | 3440×1440 | 34" ultrawide | Layout 2 panel, container không vượt 1600px |
+| 8 | 3440×1440 | 34" ultrawide | Layout 2 panel, nội dung co giãn 100% |
 
 #### 8.14.6. Lỗi responsive thường gặp (cấm)
 
@@ -1387,7 +1395,7 @@ export default {
 |---|---|
 | Bảng rộng làm tràn trang | Bọc `overflow-x-auto`, sticky cột đầu |
 | `w-screen` gây scroll ngang | Dùng `w-full` |
-| Chữ giãn hết màn 34" | `max-w-content` + `max-w-reading` |
+| Đoạn văn giãn hết màn 34" | `max-w-reading` (60–80ch) |
 | Sidebar đè nội dung | `lg:ml-64` hoặc flex layout |
 | Modal cao hơn màn hình | `max-h-[90dvh] overflow-y-auto` |
 | Ảnh méo | `object-cover` + `aspect-ratio` |
@@ -1418,6 +1426,8 @@ Nguyên tắc gốc: **phân trang ở server, không phân trang ở client.** 
 | FE-PAG-12 | Sau thêm/sửa/xoá: gọi lại đúng trang hiện tại, không tự nhảy về trang 1 (trừ khi thêm mới). |
 | FE-PAG-13 | Cấm nút "Xem tất cả" tải hết bản ghi; nếu cần xuất thì dùng endpoint export riêng. |
 | FE-PAG-14 | Backend tương ứng MUST có `LIMIT/OFFSET` + `meta` (§6.5) — thiếu thì bổ sung trước khi làm UI. |
+| FE-PAG-15 | Ô chọn `pageSize` MUST đủ rộng cho cả số và caret: `min-w-[4.5rem] pl-2 pr-8` (plugin forms vẽ caret 24px); **cấm** `px-2` làm caret đè lên chữ số. |
+| FE-PAG-16 | Thanh phân trang và ô `pageSize` luôn hiển thị, kể cả khi danh sách rỗng (`0–0 / 0`); nút không dùng được chỉ `disabled`, không ẩn thanh. |
 
 Mẫu hook chuẩn:
 
@@ -1661,9 +1671,10 @@ flowchart LR
   H --> P[Page]
   P --> RT[Route FE + Menu]
   RT --> T[Kiểm thử tay/E2E]
+  T --> RPT[Báo cáo bàn giao]
 ```
 
-Không làm ngược: **không** bắt đầu từ UI rồi mới thiết kế DB.
+Không làm ngược: **không** bắt đầu từ UI rồi mới thiết kế DB. Không dừng ở `Route`/`FE Service`: tính năng có màn hình MUST đi tới `Page` + route FE + menu rồi mới báo xong (§10.5).
 
 ### 10.4. Quy tắc đặt tên khi mở rộng
 
@@ -1675,6 +1686,20 @@ Không làm ngược: **không** bắt đầu từ UI rồi mới thiết kế D
 | Service FE | camelCase: `loaiTourService.js` |
 | Page | PascalCase: `LoaiTourCRUD.jsx` |
 | Menu | tiếng Việt có dấu, không viết tắt |
+
+### 10.5. Bàn giao trọn gói backend + frontend (MUST)
+
+> Mỗi lần viết chức năng là viết **một mạch từ DB/API tới giao diện** rồi bàn giao, không dừng ở nửa đường.
+
+| Mã | Quy tắc (MUST) |
+|---|---|
+| E2E-01 | Chức năng có màn hình MUST triển khai đủ chuỗi: `Model → Service → Validator → Controller → Route → FE Service → Hook → Page/Component → Route FE + Menu` (bảng B1–B7/F1–F4 §10.1). |
+| E2E-02 | Page/Component MUST đủ 3 trạng thái loading / rỗng / lỗi; danh sách MUST phân trang phía server + lazy route + responsive theo §8.14/§8.15. |
+| E2E-03 | Chức năng thuần backend (job, webhook, endpoint nội bộ) được phép không có UI, nhưng MUST ghi rõ **"không có UI"** + lý do ở UC §1/§9 và trong báo cáo; cấm tạo trang giả để "cho đủ". |
+| E2E-04 | Đổi hợp đồng API (trường, mã lỗi, hình dạng response) MUST sửa đồng thời FE service/hook/page trong cùng lần; cấm để FE gọi endpoint cũ hoặc đọc sai key. |
+| E2E-05 | Trước khi báo xong MUST chạy test backend + build frontend (và lint file đã sửa nếu có); chỉ ghi "đã kiểm" khi có output thật (`NOFAB-02`). Không chạy được thì nói rõ lý do. |
+| E2E-06 | Báo cáo bàn giao MUST có: file BE + FE đã đổi, cách chạy thử (lệnh/URL/tài khoản nếu có), output kiểm thật, phần chưa kiểm. Cấm tự commit — chỉ đề xuất (`GIT-07..12`). |
+| E2E-07 | Cấm bàn giao kiểu "backend xong, frontend tự làm", trừ khi người dùng yêu cầu rõ ràng bằng văn bản; khi đó ghi rõ phần FE còn thiếu trong báo cáo. |
 
 ---
 
@@ -1993,7 +2018,7 @@ Task chỉ được coi là xong khi:
 | 18 | Không có ESLint backend | Thêm cấu hình ESLint (cần duyệt dependency) |
 | 19 | Không có `.env.example` frontend | Đã tạo `frontend/.env.example` |
 | 20 | Không có `GET /api/health` | Đã có `GET /api/health` |
-| 21 | `DashboardLayout` dùng `max-w-7xl` (1280px) | Đã nâng `max-w-content` (1600px) + mốc `3xl`/`4xl` |
+| 21 | `DashboardLayout` dùng `max-w-7xl` (1280px) | Đã bỏ trần cố định: `max-w-content` = 100% + mốc `3xl`/`4xl` |
 
 ---
 
@@ -2030,8 +2055,13 @@ KHI VIẾT FRONTEND
 [ ] Toast thay alert
 [ ] Không hard-code URL
 [ ] Mobile-first: base → sm → md → lg → xl → 2xl → 3xl → 4xl
-[ ] Container max-w-content (1600px) + max-w-reading cho đoạn văn
+[ ] Nội dung co giãn 100% (không trần px), không khoảng trắng chết ở 27"/34"; max-w-reading cho đoạn văn
 [ ] Bảng có overflow-x-auto, không tràn ngang
+[ ] Bảng chỉ có một cột "Thao tác" (cột phụ chỉ khi có onEdit/onDelete)
+[ ] Ô chọn số dòng đủ rộng (min-w-[4.5rem] pl-2 pr-8), caret không đè số
+[ ] Lưới lọc = số cấp (2→2, 3→3 cột); gợi ý chỉ hiện khi danh mục rỗng
+[ ] Ô lọc chiếm trọn cột, co giãn theo màn hình — không đặt trần px (kể cả 448px)
+[ ] Ô tìm kiếm co giãn theo hàng (w-full / flex-1 min-w-0), không max-w-md
 [ ] Danh sách phân trang server-side (?page&pageSize), không slice() mảng
 [ ] Route mới bọc React.lazy + Suspense + skeleton
 
@@ -2039,6 +2069,8 @@ SAU KHI VIẾT
 [ ] Đọc lại file vừa sửa
 [ ] Không còn console.log debug
 [ ] Đã tick hết §10 (nghiệm thu) của UC
+[ ] Chức năng có màn hình đã đi tới Page + route FE + menu, không dừng ở API (E2E-01..07)
+[ ] Chạy test backend + build frontend, ghi output thật (E2E-05)
 [ ] Chạy npm run dev cả hai phía
 [ ] Thử luồng tạo/sửa/xóa
 [ ] Thử 401 và 403
@@ -2276,11 +2308,12 @@ export default function ProtectedRoute({ allowedRoles = [] }) {
 | Đổi màu/font | `tailwind.config.js` |
 | Đổi menu | file layout của actor (`AdminRoutes`/`HotelRoutes`) |
 | Commit / push code | **Không tự làm** — AI đề xuất file + message + lệnh; người dùng tự chạy (§12.6.1) |
-| Sửa responsive | `tailwind.config.js` (screens 3xl/4xl) + layout + `max-w-content` |
+| Sửa responsive | `tailwind.config.js` (screens 3xl/4xl) + layout (`w-full`, không trần px) |
 | Thêm breakpoint | `tailwind.config.js` → mục `screens` |
-| Giới hạn bề rộng nội dung | class `max-w-content mx-auto` |
+| Giới hạn bề rộng nội dung | `w-full` + padding ngang; chỉ đoạn văn dùng `max-w-reading` |
 | Code một chức năng | UC tương ứng trong `docs/use-cases/` (§17) |
 | Thêm chức năng chưa có UC | Tạo UC từ `docs/use-cases/_TEMPLATE.md` → chốt → mới code |
+| Đọc khóa chính / đối chiếu sơ đồ CDM | §18 + bản đánh dấu `TaiLieu/nienluannghanh_danh_dau.cdm` |
 
 ### 16.1. Bảng tra lỗi thường gặp
 
@@ -2295,7 +2328,9 @@ export default function ProtectedRoute({ allowedRoles = [] }) {
 | `CORS` error | Thiếu origin trong allowlist | Thêm vào `CORS_ORIGIN` |
 | Ảnh không hiển thị | Sai đường dẫn `/uploads` | Kiểm tra static + tên file |
 | Scroll ngang trên mobile | Phần tử có width cố định | `w-full`, `overflow-x-auto`, bỏ `w-[...px]` |
-| Nội dung dồn góc trên 27"/29" | Thiếu container + grid | `max-w-content mx-auto` + grid 12 cột |
+| Nội dung dồn góc trên 27"/29" | Thiếu grid + padding | Grid 12 cột + `w-full` + padding ngang |
+| Hai cột "Thao tác" trong bảng | Trang khai báo cột actions + bảng tự thêm cột | Chỉ dùng một: bỏ prop thừa hoặc để `CrudDataTable` tự vẽ (§FE-CP-09) |
+| Caret đè số ở ô "Số dòng" | `px-2` đè `padding-right` của plugin forms | `min-w-[4.5rem] pl-2 pr-8` (§FE-PAG-15) |
 | Chữ quá nhỏ trên màn lớn | Font dùng `px` cứng | Dùng `rem`, không scale theo `vw` |
 | Layout vỡ khi zoom 150% | Kích thước tuyệt đối | Dùng `rem`/`%`/`flex`, test lại |
 
@@ -2360,6 +2395,61 @@ Mỗi file UC có 13 mục cố định:
 ```
 
 UC **không thay thế** tài liệu này; UC chỉ gắn luật chung vào một chức năng cụ thể.
+
+---
+
+## 18. Đọc sơ đồ CDM
+
+Sơ đồ khái niệm (PowerDesigner 16): `TaiLieu/NienLuanNghanh.cdm` — **nguồn, cấm sửa**. Bản đánh dấu đối chiếu: `TaiLieu/nienluannghanh_danh_dau.cdm` (đi kèm `TaiLieu/nienluannghanh_danh_dau.cdb`) — chỉ sửa bản này.
+
+### 18.1. Khóa chính của entity
+
+| Mã | Quy tắc |
+|---|---|
+| CDM-01 | `PK(entity) = PK riêng ∪ PK của các cha`, **chỉ qua quan hệ có dấu phụ thuộc**; quan hệ thường (kể cả 1-1) không cộng PK. |
+| CDM-02 | Xác định con theo `DependentRole`: `B` → `Object1` là con, `A` → `Object2` là con. Cấm đoán theo tên quan hệ hay kiểu mũi tên. |
+| CDM-03 | PK riêng = `PrimaryIdentifier` → identifier được trỏ tới → các `Identifier.Attributes`. Entity không có `PrimaryIdentifier` thì PK riêng rỗng. |
+| CDM-04 | Cộng PK đệ quy nhiều cấp (cha của cha), chặn vòng lặp; mỗi cột chỉ lấy một lần. |
+| CDM-05 | So với DB: đổi mã CDM sang cột SQL qua dòng `• Khác tên` của bản đánh dấu, so ở dạng lowercase; PK thật đọc từ `ALTER TABLE … ADD CONSTRAINT … PRIMARY KEY (…)` trong `TaiLieu/backup_cautruc_cacbang.sql`. |
+| CDM-06 | Không sửa `TaiLieu/NienLuanNghanh.cdm` và DB. Bản đánh dấu được đồng bộ **cột và kiểu dữ liệu** theo SQL (thêm/xóa/đổi tên cột, đổi kiểu, độ dài, độ chính xác); **không** đổi bảng, quan hệ hay khóa chính. |
+| CDM-07 | Cột khóa ngoại do quan hệ sinh ra (kể cả quan hệ thường, không có `DependentRole`) được tính là thuộc tính hiệu dụng của entity con: không báo thiếu cột, không cần khai báo lại thành `EntityAttribute` (ví dụ `MAGIAMGIAKHACHSAN.ks_ma` qua quan hệ `1,1` tới `KHACHSAN`). |
+| CDM-08 | Entity không có `PrimaryIdentifier` và không có PK kế thừa: nếu **mọi cột PK của SQL** đều có trong tập thuộc tính hiệu dụng thì ghi `KHỚP` kèm chú thích "CDM chưa đánh dấu identifier — PK suy theo cột"; nếu thiếu cột PK thì ghi `LỆCH — CDM chưa khai báo PK`. Cấm tự thêm identifier hay đổi PK. |
+| CDM-09 | Trong bản đánh dấu, thuộc tính khóa ngoại **khai tay** trùng cột mà quan hệ đã cấp (CDM-07) được xóa để chỉ còn một nguồn duy nhất. Chỉ xóa `EntityAttribute`, không xóa `DataItem`, không xóa/đổi quan hệ. Nếu bảng cha chưa có identifier (hoặc chưa có quan hệ) thì quan hệ không sinh lại cột: entity đó phải được ghi `LỆCH` kèm cột thiếu, **không** được thêm identifier hay thêm quan hệ để "chữa" nhãn. |
+
+### 18.2. Đọc file `.cdm`
+
+- Sơ đồ nằm ở `Model/c:ConceptualDiagrams/o:ConceptualDiagram`, **không** đọc `DefaultDiagram`.
+- Entity: `c:Entities/o:Entity`, mã ở `a:Code`; thuộc tính `c:Attributes/o:EntityAttribute` → `c:DataItem/o:DataItem Ref` → `c:DataItems/o:DataItem/a:Code`.
+- Khóa: `c:PrimaryIdentifier/o:Identifier Ref` → `c:Identifiers/o:Identifier` → `c:Identifier.Attributes/o:EntityAttribute Ref`.
+- Quan hệ: `c:Relationships/o:Relationship` → `c:Object1/o:Entity Ref`, `c:Object2/o:Entity Ref`, `a:DependentRole`.
+- Trên hình, đầu ghi `1,n` / `0,n` thường là con — chỉ dùng làm gợi ý; `DependentRole` mới quyết định.
+
+### 18.3. Quy ước bản đánh dấu
+
+- Chỉ entity LỆCH (hoặc KHÔNG CÓ BẢNG) mới có Comment + TextSymbol và tô màu; entity KHỚP giữ nguyên màu gốc, không gắn nhãn, không chú thích.
+- Tiêu đề: `⚠ … LỆCH`, `✖ … KHÔNG CÓ BẢNG`.
+- Màu: đỏ đậm `9211135` (#FF8C8C) = LỆCH hoặc KHÔNG CÓ BẢNG. Không còn dùng đỏ nhạt cho KHỚP.
+- Entity KHỚP được trả về đúng kiểu gốc: `LineColor` 11184640, `FillColor` 16777136, `GradientEndColor` 16777215; đã xóa hậu tố `✓ KHỚP` trong `a:Name`, toàn bộ `a:Comment` và `TextSymbol` của entity đó.
+- Khung chú giải là một `TextSymbol` độc lập (12 dòng, không gắn `c:Object`) đặt phía trên `KHACHSAN`, ghi số bảng LỆCH/khớp và các lưu ý n-n, bảng thiếu, việc xóa thuộc tính FK khai tay.
+- Mỗi entity LỆCH ghi rõ **hướng lệch** trong Comment: `• SQL có mà CDM không có (trong PK): …` và `• CDM có mà SQL không có (trong PK): …`; danh sách rỗng ghi `không`. Luôn nêu cột đó có tồn tại ở bên kia hay không, không chỉ liệt kê hai danh sách PK.
+- Cột và kiểu dữ liệu của cụm khách sạn trong bản đánh dấu đã đồng bộ theo `TaiLieu/backup_cautruc_cacbang.sql` ngày 12/12/2026 (kể cả `DIA_CHI.DC_MA` A50→A10 vì là cha của `KHACHSAN`); bảng, quan hệ và khóa chính giữ nguyên. Sau đó xóa 6 thuộc tính FK khai tay theo CDM-09, nên 5 bảng nay thiếu cột so với SQL và được ghi LỆCH (xem §18.4).
+- Không sửa tên hiển thị trực tiếp trong PD: `SynchroCode` có thể đồng bộ ngược vào `Code`; nhờ AI sửa nhãn.
+
+### 18.4. Căn cứ kiểm chứng
+
+- Sơ đồ có 178 quan hệ, 83 quan hệ có `DependentRole` (59 `B`, 24 `A`).
+- Đối chiếu 133 bảng trong backup: 63/69 quan hệ phụ thuộc có bảng SQL thì FK nằm trong PK con; 6 quan hệ còn lại thuộc 3 bảng dùng PK thay thế (`gia_phong.gp_id`, `giathamquan.gtq_ma`, `chi_tiet_tt_duyet_phong.id`) nên không tính là sai; 76/76 quan hệ không phụ thuộc có FK nằm ngoài PK con.
+- Cụm khách sạn trong bản đánh dấu: 43 entity — **37 KHỚP, 6 LỆCH**, 0 KHÔNG CÓ BẢNG (`TIENNGHI_HINHANH` trước đây nay là `TIENNGHI_PHONG`, khớp bảng `tiennghi_phong`: 6 cột riêng cộng `tn_ma`, `phong_ma` do hai quan hệ phụ thuộc cấp).
+- Ngày 12/12/2026 bản đánh dấu xóa **6 thuộc tính khóa ngoại khai tay** theo CDM-09: `HOADONKHACHSAN.LT_MA`, `HOADONKHACHSAN.MGG_KS_MA`, `CHITIETTRANGTHAIDUYETPHONG.TTDP_MA`, `PHONG.LP_MA`, `PHONG.NHOM_PHONG_MA`, `PHONG_KHUNG_GIO.KS_MA`. Bốn bảng cha `LICHTRINH`, `MAGIAMGIAKHACSAN`, `TRANGTHAIDUYETPHONG`, `LOAIPHONG` chưa có identifier và hai cặp `PHONG–LOAIPHONG`, `PHONG_KHUNG_GIO–KHACHSAN` chưa có quan hệ, nên các cột này **không được quan hệ sinh lại** (đã kiểm chứng: mở lại bằng PowerDesigner, cột biến mất khỏi ô entity). Kết quả: 3 entity chuyển KHỚP → LỆCH, 2 entity LỆCH sẵn có nay thiếu thêm cột:
+  - `HOADONKHACHSAN`: thiếu `lt_ma`, `mgg_ks_ma`; PK `hdks_ma` vẫn khớp.
+  - `PHONG`: thiếu `lp_ma` (chưa có quan hệ tới `LOAIPHONG`) và `nhom_phong_ma` (DB không có bảng `nhom_phong`); PK `phong_ma` vẫn khớp.
+  - `PHONG_KHUNG_GIO`: thiếu `ks_ma` (chưa có quan hệ tới `KHACHSAN`); PK `kg_ma` vẫn khớp.
+  - `CHITIETTRANGTHAIDUYETPHONG`: thiếu `ttdp_ma`; PK CDM `PHONG_MA` (kế thừa) khác PK SQL `id`.
+  - `CHITIETTRANGTHAI_HDKS`: thiếu `ttd_ma` (quan hệ tới `TRANGTHAIDON` còn nhưng cha chưa có identifier).
+- 37 entity KHỚP còn lại khớp cả **cột và kiểu dữ liệu** với SQL (`0` cột thiếu, `0` cột thừa, `0` kiểu lệch).
+- `GIA_PHONG` là entity LỆCH duy nhất đủ cột, chỉ khác **thành phần khóa chính**: SQL dùng PK thay thế `gp_id`; CDM có cột `GP_ID` nhưng PK khai `GP_THOIDIEM + PHONG_MA + KG_MA` — ba cột này SQL vẫn có, chỉ không thuộc PK.
+- Lệch theo hướng bảng/quan hệ: **DB có mà CDM không có** 3 bảng `loaidichvuks`, `hinhanhkhachsan`, `chitietkhomgg_khachsan`; **CDM có mà DB không có** bảng nối cho quan hệ n-n `KHU–DICHVUKS` (`DICH_VU_THUOC_KHU`, không có `DependentRole`); không còn entity nào chỉ có trong CDM.
+- Bản đánh dấu hiện có 122 entity, 178 quan hệ, 7 `TextSymbol` (6 nhãn LỆCH + 1 chú giải); 116 entity giữ màu gốc, 6 entity tô đỏ `9211135`.
 
 ---
 

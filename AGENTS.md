@@ -35,6 +35,7 @@ Không làm đủ 4 việc trên thì không được tạo/sửa file.
 | Đang sửa nợ kỹ thuật | §13 (đúng thứ tự P0 → P3) |
 | Cần mẫu code chuẩn | §15 |
 | Viết/sửa use case | §17 + `docs/use-cases/_TEMPLATE.md` |
+| Đọc/đối chiếu sơ đồ CDM (khóa chính, entity ↔ bảng) | §18 + `TaiLieu/nienluannghanh_danh_dau.cdm` |
 
 Đọc bằng `read` với `offset` tìm qua `grep -n "^## 7\."` — không cần đọc cả 2.000 dòng.
 
@@ -72,9 +73,14 @@ Giao diện phải dùng được từ **320px đến 3440px**, gồm 27" (2560�
 
 - Mobile-first: `base → sm → md → lg → xl → 2xl → 3xl(1920) → 4xl(2560)`.
 - Không có cuộn ngang ở mọi bề rộng ≥ 320px.
-- Nội dung bọc `max-w-content mx-auto` (1600px); đoạn văn `max-w-reading` (72ch).
+- Nội dung dùng `w-full` + padding ngang, **co giãn 100%** tới 3440px (không trần px); đoạn văn `max-w-reading` (72ch).
 - Ultrawide: **tăng số cột**, không tăng cỡ chữ; ≥ 2560px dùng master–detail 2 panel.
 - Bảng: `overflow-x-auto` + sticky cột đầu.
+- Chỉ **một** cột "Thao tác" mỗi bảng; bảng dùng chung chỉ vẽ khi có `onEdit/onDelete`.
+- Ô chọn số dòng đủ rộng (`min-w-[4.5rem] pl-2 pr-8`) để caret không đè số.
+- Bộ lọc nhiều cấp: lưới = số cấp (2→2, 3→3 cột); gợi ý chỉ hiện khi danh mục rỗng.
+- Ô lọc luôn chiếm trọn cột và co giãn theo màn hình; **không** đặt trần px cho ô lọc (kể cả 448px).
+- Ô tìm kiếm co giãn theo hàng (`w-full`, `flex-1 min-w-0`); **không** đặt `max-w-md`/trần px cho ô tìm kiếm.
 - Dùng `min-h-dvh`, không `h-screen`/`100vh` cho layout chính.
 - Modal/Drawer: `max-w-[90vw] max-h-[90dvh]`.
 - Test ở **100% / 125% / 150% OS scaling**, không chỉ zoom trình duyệt.
@@ -107,6 +113,20 @@ Chi tiết: §8.15 (`FE-PAG-01..14`, `FE-LZY-01..08`) · backend `PERF-07`.
 - **Cấm** tự commit rồi báo "đã commit xong".
 
 Chi tiết: §12.6.1 (`GIT-07..12`).
+
+### 3.6. Chức năng phải đi tới frontend — `E2E-01..07`
+
+Mỗi task chức năng là **một mạch từ API tới giao diện**, không bàn giao nửa đường.
+
+- Chức năng có màn hình MUST code đủ `Model → Service → Validator → Controller → Route → FE Service → Hook → Page/Component → Route FE + Menu` rồi mới báo xong.
+- Page MUST đủ loading/rỗng/lỗi; danh sách phân trang server, route lazy, responsive.
+- Đổi hợp đồng API MUST sửa FE service/hook/page trong cùng lần.
+- Chức năng thuần backend (job/webhook/endpoint nội bộ): ghi rõ **"không có UI"** + lý do trong UC và báo cáo; cấm tạo trang giả.
+- Trước khi báo xong MUST chạy test backend + build frontend (lint file đã sửa nếu có) và ghi output thật.
+- Báo cáo bàn giao MUST liệt kê file BE + FE, cách chạy thử, output kiểm thật, phần chưa kiểm; **không tự commit** (chỉ đề xuất).
+- **Cấm** nói "backend xong, frontend tự làm", trừ khi người dùng yêu cầu rõ bằng văn bản.
+
+Chi tiết: §10.5 (`E2E-01..07`).
 
 ---
 

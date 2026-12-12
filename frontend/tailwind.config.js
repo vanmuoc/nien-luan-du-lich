@@ -13,7 +13,8 @@ export default {
         "4xl": "2560px",
       },
       maxWidth: {
-        content: "1600px",
+        // FE-RSP-03: nội dung co giãn 100% theo màn hình, không trần cố định.
+        content: "100%",
         reading: "72ch",
       },
       colors: {
