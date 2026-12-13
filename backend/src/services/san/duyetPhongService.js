@@ -21,8 +21,8 @@ const DuyetPhongService = {
   },
 
   /**
-   * Duyệt / đình chỉ một phòng. Nếu là phòng đại diện của nhóm thì áp dụng
-   * cho toàn bộ phòng con trong cùng nhóm, trong một transaction (BE-TX-03).
+   * Duyệt / đình chỉ phòng đại diện. Phòng vật lý cùng nhóm kế thừa trạng thái
+   * khi đọc (không ghi bản sao), nên chỉ phòng đại diện mới nhận thao tác này.
    */
   updateStatus: async (phongMa, { ttdp_ma, phan_hoi_san }) => {
     if (![APPROVED, REJECTED].includes(ttdp_ma)) {
@@ -34,6 +34,13 @@ const DuyetPhongService = {
 
     const room = await DuyetPhongModel.getRoom(phongMa);
     if (!room) throw AppError.notFound('Không tìm thấy phòng');
+    if (!room.is_dai_dien && room.nhom_phong_ma) {
+      throw new AppError(
+        'CONFLICT',
+        409,
+        'Đây là phòng vật lý; chỉ duyệt hoặc đình chỉ ở phòng đại diện của nhóm'
+      );
+    }
 
     const current = await DuyetPhongModel.getLatestStatus(phongMa);
     if (!current || current === 'TTDP01') {
@@ -51,20 +58,6 @@ const DuyetPhongService = {
     try {
       await client.query('BEGIN');
       await DuyetPhongModel.insertStatus({ phong_ma: phongMa, ttdp_ma, phan_hoi_san }, client);
-
-      if (room.is_dai_dien && room.nhom_phong_ma) {
-        const children = await DuyetPhongModel.getGroupRooms(room.nhom_phong_ma, client);
-        const note = phan_hoi_san
-          ? `[Tự động từ Đại diện] ${phan_hoi_san}`
-          : '[Tự động từ Đại diện]';
-        for (const child of children) {
-          await DuyetPhongModel.insertStatus(
-            { phong_ma: child.phong_ma, ttdp_ma, phan_hoi_san: note },
-            client
-          );
-        }
-      }
-
       await client.query('COMMIT');
       return { phong_ma: phongMa, ttdp_ma };
     } catch (error) {

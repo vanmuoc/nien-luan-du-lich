@@ -58,6 +58,15 @@ const TienNghiPhongModel = {
     return rows.map((row) => row.phong_ma);
   },
 
+  /** Phòng đại diện của nhóm (chỉ phòng này được ghi trạng thái duyệt). */
+  getRepresentativeRoomId: async (client, nhomPhongMa) => {
+    const { rows } = await client.query(
+      'SELECT phong_ma FROM phong WHERE nhom_phong_ma = $1 AND is_dai_dien = TRUE LIMIT 1',
+      [nhomPhongMa]
+    );
+    return rows[0]?.phong_ma || null;
+  },
+
   getLatestStatus: async (client, phongMa) => {
     const { rows } = await client.query(
       `SELECT ttdp_ma FROM chi_tiet_tt_duyet_phong

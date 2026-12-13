@@ -6,7 +6,7 @@
 |---|---|
 | ID | `UC-ADM-DUYETPHONG-01` |
 | Actor | `admin` |
-| API | `GET /api/duyet-phong` |
+| API | `GET /api/duyet-phong` · `PUT /api/duyet-phong/:id/status` |
 | Màn hình | `/admin/duyet-phong` (`frontend/src/pages/admin/DuyetPhongCRUD.jsx`) |
 | Quy tắc liên quan | `FE-PAG-05`, `FE-PAG-07`, `FE-PAG-08`, `FE-RSP-01..05`, `BE-AUTH-10`, `PERF-07` |
 | Trạng thái | `implemented` |
@@ -23,8 +23,9 @@ Admin thu hẹp danh sách phòng cần duyệt theo **Tỉnh/Thành → Xã/Ph�
 ## §3. Hậu điều kiện
 
 - Danh sách trả về chỉ gồm phòng có khách sạn khớp **tất cả** bộ lọc đang bật.
+- Danh sách chỉ gồm **phòng đại diện** (hoặc phòng độc lập); phòng vật lý không xuất hiện và kế thừa trạng thái của phòng đại diện.
 - `meta.total` / `meta.totalPages` tính theo cùng bộ lọc.
-- Không thay đổi dữ liệu trong DB.
+- Không thay đổi dữ liệu trong DB khi chỉ đọc danh sách.
 
 ## §4. Dữ liệu vào
 
@@ -53,6 +54,17 @@ Mỗi dòng giữ nguyên hợp đồng hiện tại (`phong_ma`, `phong_ten`, `
 5. Validator chuẩn hoá query, kẹp phân trang; model lọc bằng `EXISTS` trên `dia_chi`/`xa` (và `ks.ks_ma` trực tiếp).
 6. Controller trả `paginated(res, items, meta)`.
 
+## §6.1. Duyệt / đình chỉ phòng đại diện
+
+`PUT /api/duyet-phong/:id/status` — body `{ ttdp_ma, phan_hoi_san }`.
+
+1. Admin bấm **Duyệt** / **Đình chỉ** ở dòng phòng đại diện hoặc trong drawer chi tiết.
+2. FE gọi API với `id` = phòng đại diện, `ttdp_ma` = `TTDP03` (duyệt) hoặc `TTDP04` (đình chỉ).
+3. Service kiểm tra phòng tồn tại; nếu là **phòng vật lý** (`is_dai_dien = FALSE` và có `nhom_phong_ma`) trả `409`, không ghi dữ liệu.
+4. Kiểm tra chuyển trạng thái: `TTDP02 → TTDP03/TTDP04`, `TTDP03 → TTDP04`, `TTDP04 → TTDP03`; phòng `TTDP01` không có thao tác duyệt/đình chỉ.
+5. Ghi **một** bản ghi `chi_tiet_tt_duyet_phong` cho phòng đại diện trong transaction; **không** ghi bản sao cho phòng vật lý.
+6. Mọi màn hình đọc trạng thái phòng vật lý qua phòng đại diện cùng `nhom_phong_ma` (`PhongModel.EFFECTIVE_STATUS_JOIN`), nên cả nhóm luôn cùng trạng thái. Drawer hiện số phòng vật lý sẽ kế thừa.
+
 ## §7. Luồng thay thế
 
 | Mã | Điều kiện | Kết quả |
@@ -72,17 +84,19 @@ Mỗi dòng giữ nguyên hợp đồng hiện tại (`phong_ma`, `phong_ten`, `
 |---|---|---|---|---|
 | E1 | 401 | `UNAUTHORIZED` | Thiếu/sai/hết hạn token | `Vui lòng đăng nhập` / `Phiên đăng nhập đã hết hạn` |
 | E2 | 403 | `FORBIDDEN` | Không phải `admin` | `Bạn không có quyền thực hiện` |
-| E3 | 422 | `VALIDATION_ERROR` | `q` > 50, `status`/`th_ma`/`xa_ma`/`ks_ma` > 10 ký tự | `Dữ liệu không hợp lệ` + lỗi từng trường |
+| E3 | 422 | `VALIDATION_ERROR` | `q` > 50, `status`/`th_ma`/`xa_ma`/`ks_ma` > 10 ký tự; `ttdp_ma` không thuộc `TTDP03`/`TTDP04` | `Dữ liệu không hợp lệ` + lỗi từng trường |
 | E4 | 500 | `INTERNAL_ERROR` | Lỗi DB/không lường trước | `Đã có lỗi xảy ra, vui lòng thử lại` |
+| E5 | 409 | `CONFLICT` | Duyệt/đình chỉ phòng vật lý, phòng chưa gửi duyệt, hoặc chuyển trạng thái không hợp lệ | `Đây là phòng vật lý; chỉ duyệt hoặc đình chỉ ở phòng đại diện của nhóm` / `Phòng này chưa được khách sạn gửi duyệt` / `Không thể chuyển sang trạng thái đã chọn` |
 
 ## §9. Ánh xạ code
 
 | Lớp | File / hàm |
 |---|---|
-| Route | `backend/src/routes/san/duyetPhongRoutes.js` — `GET /` |
-| Controller | `backend/src/controllers/san/duyetPhongController.js` — `getAll` |
-| Service | `backend/src/services/san/duyetPhongService.js` — `getPage` |
-| Model | `backend/src/models/san/duyetPhongModel.js` — `buildFilter`, `getPage` |
+| Route | `backend/src/routes/san/duyetPhongRoutes.js` — `GET /`, `PUT /:id/status` |
+| Controller | `backend/src/controllers/san/duyetPhongController.js` — `getAll`, `updateStatus` |
+| Service | `backend/src/services/san/duyetPhongService.js` — `getPage`, `updateStatus` |
+| Model | `backend/src/models/san/duyetPhongModel.js` — `buildFilter`, `getPage`, `getRoom`, `getLatestStatus`, `insertStatus` |
+| Model trạng thái phòng | `backend/src/models/khachsan/phongModel.js` — `EFFECTIVE_STATUS_JOIN`, `resolveRepresentatives` |
 | Validator | `backend/src/validators/san/duyetPhongValidator.js` — `validateDuyetPhongListQuery` |
 | Frontend service | `frontend/src/services/san/duyetPhongService.js` — `getPage` |
 | Frontend hook | `frontend/src/hooks/usePagedList.js`, `frontend/src/hooks/useKhachSanOptions.js` |
@@ -105,6 +119,8 @@ Mỗi dòng giữ nguyên hợp đồng hiện tại (`phong_ma`, `phong_ten`, `
 - [ ] Given màn hình ≥ 1920px, Then panel lọc, bảng và phân trang giãn 100% bề rộng, không trần px, không có khoảng trắng chết hai bên; mỗi ô lọc chiếm trọn cột, không đặt trần px.
 - [ ] Given bảng phòng, Then chỉ có **một** cột "Thao tác"; ô "Số dòng" đủ rộng để caret không đè số.
 - [ ] Given gọi API với `q` dài 51 ký tự, Then nhận `422` + `VALIDATION_ERROR`.
+- [ ] Given phòng vật lý gọi API duyệt, Then `409` và không ghi bản ghi trạng thái.
+- [ ] Given nhóm có N phòng vật lý, When duyệt phòng đại diện, Then cả nhóm trả `TTDP03` khi đọc, drawer hiện "N phòng (kế thừa trạng thái)".
 - [ ] Given không truyền bộ lọc, Then kết quả giống hành vi trước khi thêm tính năng.
 
 ## §11. Chênh lệch với code hiện tại
@@ -114,6 +130,7 @@ Mỗi dòng giữ nguyên hợp đồng hiện tại (`phong_ma`, `phong_ten`, `
 - Giao diện lọc hoàn chỉnh: panel có tiêu đề, nhãn từng cấp, trạng thái tải, gợi ý rỗng, chip "Đang lọc" xoá được, banner lỗi + "Thử lại", nút "Xóa bộ lọc"; tách 4 file con để giữ giới hạn 150 dòng/component (§9.1).
 - Chưa có dữ liệu phòng ở trạng thái khác `TTDP01` trong DB mẫu nên danh sách duyệt trống; lọc địa lý đã được kiểm bằng SQL trực tiếp (xem báo cáo).
 - Đã sửa lỗi hiển thị sau khi kiểm trên 27": bỏ cột "Thao tác" trùng, ô "Số dòng" đủ rộng cho caret, lưới lọc đúng 3 cột, bỏ gợi ý tĩnh; khung nội dung giãn 100% (FE-RSP-19/20, FE-CP-09, FE-PAG-15).
+- 13/12/2026: chỉ phòng đại diện được duyệt/đình chỉ; bỏ ghi bản sao trạng thái cho phòng vật lý, thay bằng kế thừa khi đọc (`EFFECTIVE_STATUS_JOIN`); API trả `409` nếu thao tác trên phòng vật lý.
 
 ## §12. Câu hỏi mở
 

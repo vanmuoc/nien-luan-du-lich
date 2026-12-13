@@ -10,7 +10,8 @@ const TTDP_CHO_DUYET = 'TTDP02';
 const newImageCode = () => `PHA${crypto.randomBytes(4).toString('hex').slice(0, 7).toUpperCase()}`;
 
 /**
- * Phòng đại diện thì thao tác áp cho cả nhóm phòng con, ngược lại chỉ phòng đó.
+ * Phòng đại diện trực tiếp thao tác áp cho cả nhóm phòng con (dữ liệu tiện nghi),
+ * ngược lại chỉ phòng đó. Không dùng cho trạng thái duyệt.
  * @returns {Promise<string[]>}
  */
 async function resolveTargetRooms(client, phongMa) {
@@ -22,11 +23,30 @@ async function resolveTargetRooms(client, phongMa) {
 }
 
 /**
- * Cập nhật tiện nghi ⇒ phòng phải được duyệt lại (BE-BR-05).
+ * Phòng đại diện của nhóm (phòng độc lập giữ nguyên) — nơi duy nhất ghi trạng thái.
+ * Phòng vật lý kế thừa trạng thái của phòng đại diện nên không ghi riêng.
+ * @returns {Promise<string>}
+ */
+async function resolveStatusTarget(client, phongMa) {
+  const room = await TienNghiPhongModel.getRoomGroup(client, phongMa);
+  if (!room?.nhom_phong_ma || room.is_dai_dien) return phongMa;
+  const representative = await TienNghiPhongModel.getRepresentativeRoomId(
+    client,
+    room.nhom_phong_ma
+  );
+  return representative || phongMa;
+}
+
+/**
+ * Cập nhật tiện nghi ⇒ phòng đại diện phải được duyệt lại (BE-BR-05).
  * Chỉ ghi trạng thái mới khi phòng chưa ở trạng thái "chờ duyệt".
  */
 async function requestReapproval(client, roomIds, lyDo) {
+  const targets = new Set();
   for (const phongMa of roomIds) {
+    targets.add(await resolveStatusTarget(client, phongMa));
+  }
+  for (const phongMa of targets) {
     const current = await TienNghiPhongModel.getLatestStatus(client, phongMa);
     if (current !== TTDP_CHO_DUYET) {
       await TienNghiPhongModel.insertStatus(client, phongMa, lyDo);

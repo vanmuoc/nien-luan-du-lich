@@ -435,17 +435,16 @@ async function seed(client, data, options) {
         }
       }
 
-      // Trạng thái duyệt: trộn đủ 3 trạng thái để test màn hình duyệt
-      let ttdpMa = 'TTDP03';
-      if (roomIndex % 11 === 0) ttdpMa = 'TTDP01';
-      else if (roomIndex % 4 === 0) ttdpMa = 'TTDP02';
-
-      await client.query(
-        `INSERT INTO chi_tiet_tt_duyet_phong (phong_ma, ttdp_ma, yeu_cau_ks)
-         VALUES ($1, $2, $3)`,
-        [phongMa, ttdpMa, 'Dữ liệu seed để test']
-      );
-      stats.statuses += 1;
+      // Trạng thái duyệt: cả 7 hạng phòng đều "Chưa gửi duyệt".
+      // Chỉ phòng đại diện có bản ghi; phòng vật lý kế thừa trạng thái của đại diện.
+      if (i === 0) {
+        await client.query(
+          `INSERT INTO chi_tiet_tt_duyet_phong (phong_ma, ttdp_ma, yeu_cau_ks)
+           VALUES ($1, 'TTDP01', $2)`,
+          [phongMa, 'Dữ liệu seed để test']
+        );
+        stats.statuses += 1;
+      }
 
       roomIndex += 1;
     }

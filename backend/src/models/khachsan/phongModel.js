@@ -5,23 +5,38 @@ const { likePattern } = require('../../shared/utils/search');
 const TABLE = 'phong';
 
 /**
+ * Trạng thái duyệt hiệu lực của phòng (alias ngoài phải là `p`).
+ * - Phòng đại diện và phòng độc lập: lấy trạng thái mới nhất của chính phòng.
+ * - Phòng vật lý: kế thừa trạng thái của phòng đại diện cùng `nhom_phong_ma`,
+ *   vì chỉ phòng đại diện được gửi duyệt / duyệt / đình chỉ.
+ */
+const EFFECTIVE_STATUS_JOIN = `
+  LEFT JOIN LATERAL (
+    SELECT c.ttdp_ma, ts.ttdp_ten, c.thoigian, c.yeu_cau_ks, c.phan_hoi_san
+      FROM chi_tiet_tt_duyet_phong c
+      JOIN trang_thai_duyet_phong ts ON ts.ttdp_ma = c.ttdp_ma
+     WHERE c.phong_ma = COALESCE(
+             (SELECT r.phong_ma
+                FROM phong r
+               WHERE r.nhom_phong_ma = p.nhom_phong_ma
+                 AND r.is_dai_dien = TRUE
+               LIMIT 1),
+             p.phong_ma)
+     ORDER BY c.thoigian DESC, c.id DESC
+     LIMIT 1
+  ) tt ON TRUE`;
+
+/**
  * Phòng của khách sạn. Chỉ SQL + map row (BE-MD-01).
  * `phong` không có `ks_ma` nên mọi truy vấn theo khách sạn đi qua `tang` → `khu`.
  */
 const PhongModel = {
-  /** Phòng của một tầng, kèm trạng thái duyệt mới nhất. */
+  /** Phòng của một tầng, kèm trạng thái duyệt hiệu lực. */
   getByTang: async (tangStt) => {
     const { rows } = await db.query(
       `SELECT p.*, tt.ttdp_ma, tt.ttdp_ten, tt.thoigian, tt.yeu_cau_ks, tt.phan_hoi_san
          FROM ${TABLE} p
-         LEFT JOIN LATERAL (
-           SELECT c.ttdp_ma, t.ttdp_ten, c.thoigian, c.yeu_cau_ks, c.phan_hoi_san
-             FROM chi_tiet_tt_duyet_phong c
-             JOIN trang_thai_duyet_phong t ON t.ttdp_ma = c.ttdp_ma
-            WHERE c.phong_ma = p.phong_ma
-            ORDER BY c.thoigian DESC, c.id DESC
-            LIMIT 1
-         ) tt ON true
+         ${EFFECTIVE_STATUS_JOIN}
         WHERE p.tang_stt = $1
         ORDER BY p.phong_ten ASC
         LIMIT 1000`,
@@ -65,7 +80,7 @@ const PhongModel = {
                 p.phong_luotthich, p.phong_luotxem, p.phong_luotmua,
                 p.tang_stt, p.dmp_ma, p.lp_ma, p.ndv_ma, p.is_dai_dien, p.nhom_phong_ma,
                 t.tang_ten, k.khu_ten, k.khu_ma, dmp.dmp_ten,
-                tt.ttdp_ma, ts.ttdp_ten,
+                tt.ttdp_ma, tt.ttdp_ten,
                 COALESCE((
                   SELECT COUNT(*)::int
                     FROM phong con
@@ -76,14 +91,7 @@ const PhongModel = {
            JOIN tang t ON p.tang_stt = t.tang_stt
            JOIN khu k ON t.khu_ma = k.khu_ma
            LEFT JOIN danhmucphong dmp ON p.dmp_ma = dmp.dmp_ma
-           LEFT JOIN LATERAL (
-             SELECT c.ttdp_ma
-               FROM chi_tiet_tt_duyet_phong c
-              WHERE c.phong_ma = p.phong_ma
-              ORDER BY c.thoigian DESC, c.id DESC
-              LIMIT 1
-           ) tt ON true
-           LEFT JOIN trang_thai_duyet_phong ts ON tt.ttdp_ma = ts.ttdp_ma
+           ${EFFECTIVE_STATUS_JOIN}
            ${where}
           ORDER BY k.khu_ten ASC, t.tang_ten ASC, p.phong_ten ASC
           LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
@@ -102,43 +110,30 @@ const PhongModel = {
     return { items: items.rows, total: count.rows[0].total };
   },
 
-  /** Đếm phòng của tầng theo trạng thái duyệt mới nhất (gồm cả phòng vật lý). */
+  /** Đếm phòng của tầng theo trạng thái duyệt hiệu lực (gồm cả phòng vật lý). */
   getStatusCountsByTang: async (tangStt) => {
     const { rows } = await db.query(
       `SELECT COUNT(*)::int AS tong,
               COUNT(*) FILTER (WHERE tt.ttdp_ma = 'TTDP02')::int AS cho_duyet,
               COUNT(*) FILTER (WHERE tt.ttdp_ma = 'TTDP03')::int AS da_duyet
          FROM ${TABLE} p
-         LEFT JOIN LATERAL (
-           SELECT c.ttdp_ma
-             FROM chi_tiet_tt_duyet_phong c
-            WHERE c.phong_ma = p.phong_ma
-            ORDER BY c.thoigian DESC, c.id DESC
-            LIMIT 1
-         ) tt ON true
+         ${EFFECTIVE_STATUS_JOIN}
         WHERE p.tang_stt = $1`,
       [tangStt]
     );
     return rows[0] || { tong: 0, cho_duyet: 0, da_duyet: 0 };
   },
 
-  /** Một phòng kèm trạng thái duyệt mới nhất + thông tin khu (kiểm sở hữu bằng `ks_ma`). */
+  /** Một phòng kèm trạng thái duyệt hiệu lực + thông tin khu (kiểm sở hữu bằng `ks_ma`). */
   getDetail: async (id) => {
     const { rows } = await db.query(
       `SELECT p.*, t.tang_ten, k.khu_ma, k.khu_ten, k.ks_ma, dmp.dmp_ten,
-              tt.ttdp_ma, ts.ttdp_ten, tt.thoigian, tt.yeu_cau_ks, tt.phan_hoi_san
+              tt.ttdp_ma, tt.ttdp_ten, tt.thoigian, tt.yeu_cau_ks, tt.phan_hoi_san
          FROM ${TABLE} p
          JOIN tang t ON p.tang_stt = t.tang_stt
          JOIN khu k ON t.khu_ma = k.khu_ma
          LEFT JOIN danhmucphong dmp ON p.dmp_ma = dmp.dmp_ma
-         LEFT JOIN LATERAL (
-           SELECT c.ttdp_ma, c.thoigian, c.yeu_cau_ks, c.phan_hoi_san
-             FROM chi_tiet_tt_duyet_phong c
-            WHERE c.phong_ma = p.phong_ma
-            ORDER BY c.thoigian DESC, c.id DESC
-            LIMIT 1
-         ) tt ON true
-         LEFT JOIN trang_thai_duyet_phong ts ON tt.ttdp_ma = ts.ttdp_ma
+         ${EFFECTIVE_STATUS_JOIN}
         WHERE p.phong_ma = $1`,
       [id]
     );
@@ -150,17 +145,10 @@ const PhongModel = {
     const { rows } = await db.query(
       `SELECT p.phong_ma, p.phong_ten, p.phong_succhua, p.tang_stt,
               p.dmp_ma, p.lp_ma, p.ndv_ma, p.is_dai_dien, p.nhom_phong_ma,
-              dmp.dmp_ten, tt.ttdp_ma, ts.ttdp_ten
+              dmp.dmp_ten, tt.ttdp_ma, tt.ttdp_ten
          FROM ${TABLE} p
          LEFT JOIN danhmucphong dmp ON p.dmp_ma = dmp.dmp_ma
-         LEFT JOIN LATERAL (
-           SELECT c.ttdp_ma
-             FROM chi_tiet_tt_duyet_phong c
-            WHERE c.phong_ma = p.phong_ma
-            ORDER BY c.thoigian DESC, c.id DESC
-            LIMIT 1
-         ) tt ON true
-         LEFT JOIN trang_thai_duyet_phong ts ON tt.ttdp_ma = ts.ttdp_ma
+         ${EFFECTIVE_STATUS_JOIN}
         WHERE p.nhom_phong_ma = $1
         ORDER BY p.is_dai_dien DESC, p.phong_ten ASC`,
       [nhomPhongMa]
@@ -316,6 +304,27 @@ const PhongModel = {
        VALUES ($1, $2, $3)`,
       [phong_ma, ttdp_ma, yeu_cau_ks]
     );
+  },
+
+  /**
+   * Quy các phòng về phòng đại diện của nhóm (phòng độc lập giữ nguyên).
+   * Dùng trước khi ghi trạng thái để chỉ phòng đại diện có bản ghi trạng thái.
+   */
+  resolveRepresentatives: async (phongMas, client = db) => {
+    if (!phongMas.length) return [];
+    const { rows } = await client.query(
+      `SELECT DISTINCT COALESCE(
+                (SELECT r.phong_ma
+                   FROM phong r
+                  WHERE r.nhom_phong_ma = p.nhom_phong_ma
+                    AND r.is_dai_dien = TRUE
+                  LIMIT 1),
+                p.phong_ma) AS phong_ma
+         FROM phong p
+        WHERE p.phong_ma = ANY($1)`,
+      [phongMas]
+    );
+    return rows.map((row) => row.phong_ma);
   },
 
   /** Mở rộng danh sách phòng: phòng đại diện ⇒ cả nhóm. */

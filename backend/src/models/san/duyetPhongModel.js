@@ -82,7 +82,13 @@ const DuyetPhongModel = {
                 p.nhom_phong_ma, p.is_dai_dien,
                 ks.ks_ten AS ten_khach_san, ks.ks_ma,
                 ndv.ndv_ten, dmp.dmp_ten, lp.lp_ten,
-                tt.ttdp_ma, tt.ttdp_ten, tt.thoigian, tt.yeu_cau_ks, tt.phan_hoi_san
+                tt.ttdp_ma, tt.ttdp_ten, tt.thoigian, tt.yeu_cau_ks, tt.phan_hoi_san,
+                COALESCE((
+                  SELECT COUNT(*)::int
+                    FROM phong con
+                   WHERE con.nhom_phong_ma = p.nhom_phong_ma
+                     AND con.is_dai_dien = FALSE
+                ), 0) AS so_phong_vat_ly
            ${baseFrom}
            ${where}
           ORDER BY tt.thoigian DESC
@@ -128,14 +134,6 @@ const DuyetPhongModel = {
       [phongMa]
     );
     return rows[0]?.ttdp_ma || null;
-  },
-
-  getGroupRooms: async (nhomPhongMa, client = db) => {
-    const { rows } = await client.query(
-      'SELECT phong_ma FROM phong WHERE nhom_phong_ma = $1 AND is_dai_dien = FALSE',
-      [nhomPhongMa]
-    );
-    return rows;
   },
 
   statusExists: async (ttdpMa) => {

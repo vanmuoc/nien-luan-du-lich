@@ -24,7 +24,9 @@ Khách sạn chọn nhanh một phòng trong tầng ở **cột trái**, xem và
 ## §3. Hậu điều kiện
 
 - Danh sách cột trái chỉ chứa **phòng đại diện + phòng độc lập** của tầng, phân trang server (mặc định 20, tối đa 100), tìm theo tên qua `q`.
-- Ba badge thống kê (`Tổng phòng`, `Chờ duyệt`, `Đã duyệt`) phản ánh **toàn bộ phòng của tầng, kể cả phòng vật lý**, theo trạng thái duyệt mới nhất.
+- Ba badge thống kê (`Tổng phòng`, `Chờ duyệt`, `Đã duyệt`) phản ánh **toàn bộ phòng của tầng, kể cả phòng vật lý**, theo **trạng thái duyệt hiệu lực**: phòng vật lý lấy trạng thái của phòng đại diện cùng `nhom_phong_ma`.
+- Chỉ **phòng đại diện** (hoặc phòng độc lập) có thao tác **Gửi duyệt**; phòng vật lý hiển thị trạng thái kế thừa và ghi rõ thuộc phòng đại diện nào, không có nút Gửi duyệt.
+- Gửi duyệt/sửa tiện nghi ở phòng đại diện chỉ ghi **một** bản ghi trạng thái cho phòng đại diện; phòng vật lý không có bản ghi trạng thái riêng.
 - Phòng đang xem không thuộc trang/từ khoá hiện tại vẫn hiện thành dòng ghim **Đang mở** ở đầu danh sách.
 - URL giữ cả `phong` (phòng đang xem) và `phongPage`/`phongPageSize`/`q`; đổi phòng không xoá tham số phân trang.
 - Thêm/sửa/gửi duyệt/xoá phòng cập nhật lại danh sách, số đếm và phòng đang xem.
@@ -145,6 +147,10 @@ Chi tiết (`GET /api/phong/:id`):
 - [ ] Given đang xem phòng ở trang 1, When sang trang 2, Then phòng đang xem vẫn hiện và có dòng ghim **Đang mở**.
 - [ ] Given gõ từ khoá, When dừng 300ms, Then danh sách về trang 1 và chỉ còn phòng khớp tên; xoá từ khoá trả lại đầy đủ.
 - [ ] Given phòng đại diện có phòng vật lý, When bấm phòng con ở panel, Then dashboard đổi sang phòng con và cột trái ghim đúng dòng.
+- [ ] Given đang xem phòng vật lý, Then panel hiện trạng thái của phòng đại diện, không có nút Gửi duyệt, có ghi chú kế thừa.
+- [ ] Given đang xem phòng đại diện ở `TTDP01`/`TTDP04`, When gửi duyệt, Then chỉ phòng đại diện có bản ghi `TTDP02`; mọi phòng vật lý cùng nhóm hiển thị `TTDP02` khi tải lại.
+- [ ] Given gọi `PUT /api/phong/:id/submit` với id phòng vật lý, Then `409` và không ghi bản ghi trạng thái.
+- [ ] Given sửa tiện nghi ở phòng vật lý đang `TTDP03`, Then phòng đại diện chuyển `TTDP02`, cả nhóm hiển thị `TTDP02`.
 - [ ] Given kéo vách ngăn/←/→/Home/End/double-click, Then bề rộng cột trái đổi trong 240–400px, tải lại trang vẫn giữ; dưới 1024px không cho kéo.
 - [ ] Given màn hình 320 / 375 / 768 / 1024 / 1280 / 1920 / 2560 / 3440px, Then không cuộn ngang, không cắt chữ, drawer `max-w-[90vw]`.
 - [ ] Given xoá phòng cuối của trang cuối, Then danh sách lùi 1 trang và chọn phòng đầu trang.
@@ -156,6 +162,7 @@ Chi tiết (`GET /api/phong/:id`):
 - Trước đây trang tải **toàn bộ** phòng của tầng bằng `GET /phong?tangStt` (`LIMIT 1000`) và suy ra phòng cha/con từ danh sách đó; nay danh sách chọn phân trang server, chi tiết lấy theo `GET /phong/:id`. Endpoint `GET /phong?tangStt` vẫn giữ để không phá vỡ chỗ khác.
 - `selectPhong` cũ ghi `setSearchParams({ phong })` làm mất mọi tham số khác; nay ghi theo hàm `prev => ...`.
 - Cột trái và panel thông tin cuộn độc lập; trước đây cả trang cuộn một mạch.
+- Trạng thái duyệt của phòng vật lý trước đây đọc bản ghi riêng (có thể lệch phòng đại diện); nay `PhongModel` dùng `EFFECTIVE_STATUS_JOIN` để phòng vật lý kế thừa phòng đại diện, và mọi luồng ghi trạng thái quy về phòng đại diện.
 
 ## §12. Câu hỏi mở
 

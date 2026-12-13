@@ -81,9 +81,11 @@ async function resolveOwnedRooms(client, ksMa, phongMas) {
   return PhongModel.filterOwned(expanded, ksMa, client);
 }
 
-/** Ghi trạng thái chờ duyệt nếu phòng chưa ở trạng thái đó (BE-BR-05). */
+/** Ghi trạng thái chờ duyệt cho phòng đại diện nếu chưa ở trạng thái đó (BE-BR-05). */
 async function requestReapproval(client, phongMas, lyDo) {
-  for (const phongMa of phongMas) {
+  // Phòng vật lý kế thừa trạng thái của đại diện → chỉ ghi cho đại diện.
+  const targets = await PhongModel.resolveRepresentatives(phongMas, client);
+  for (const phongMa of targets) {
     const current = await PhongModel.getLatestStatus(phongMa, client);
     if (current !== TTDP_CHO_DUYET) {
       await PhongModel.insertStatus({ phong_ma: phongMa, ttdp_ma: TTDP_CHO_DUYET, yeu_cau_ks: lyDo }, client);
@@ -179,7 +181,11 @@ const PhongService = {
         );
         createdRooms.push(room);
 
-        await PhongModel.insertStatus({ phong_ma: phongMa, ttdp_ma: TTDP_CHUA_GUI }, client);
+        // Chỉ phòng đại diện (hoặc phòng độc lập) có bản ghi trạng thái;
+        // phòng vật lý kế thừa trạng thái của phòng đại diện.
+        if (plan.isDaiDien || !plan.nhomPhongMa) {
+          await PhongModel.insertStatus({ phong_ma: phongMa, ttdp_ma: TTDP_CHUA_GUI }, client);
+        }
 
         // Bảng giá mặc định: giá > 0 mới ghi (giữ hành vi cũ)
         for (const rate of payload.rates) {
@@ -320,10 +326,17 @@ const PhongService = {
     }
   },
 
-  /** Gửi duyệt: chỉ khi phòng đang "Chưa gửi duyệt" hoặc "Bị đình chỉ". */
+  /** Gửi duyệt: chỉ phòng đại diện (hoặc phòng độc lập), đang "Chưa gửi duyệt" / "Bị đình chỉ". */
   submitForApproval: async (ksMa, id, yeuCauKs) => {
     const existing = await PhongModel.findOwned(id, ksMa);
     if (!existing) throw AppError.notFound('Không tìm thấy phòng');
+    if (!existing.is_dai_dien && existing.nhom_phong_ma) {
+      throw new AppError(
+        'INVALID_STATUS',
+        409,
+        'Đây là phòng vật lý; chỉ phòng đại diện của nhóm mới được gửi duyệt'
+      );
+    }
 
     const status = await PhongModel.getLatestStatus(id);
     if (status !== TTDP_CHUA_GUI && status !== TTDP_DINH_CHI) {

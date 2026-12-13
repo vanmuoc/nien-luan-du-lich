@@ -128,6 +128,12 @@ const DuyetPhongDetailDrawer = ({
               <ReadOnlyField label="Ngành dịch vụ" value={phong.ndv_ten} />
               <ReadOnlyField label="Danh mục phòng" value={phong.dmp_ten} />
               <ReadOnlyField label="Loại phòng" value={phong.lp_ten} />
+              {phong.so_phong_vat_ly > 0 && (
+                <ReadOnlyField
+                  label="Phòng vật lý trong nhóm"
+                  value={`${phong.so_phong_vat_ly} phòng (kế thừa trạng thái)`}
+                />
+              )}
 
               <div className="mt-6">
                 <p className="text-xs text-slate-500 uppercase font-semibold mb-2">
@@ -144,6 +150,12 @@ const DuyetPhongDetailDrawer = ({
             {/* Nút thao tác (Chỉ hiện khi không phải là ViewOnly) */}
             {!isViewOnly && (
               <div className="p-6 border-t border-slate-100 bg-slate-50">
+                {phong.so_phong_vat_ly > 0 && (
+                  <p className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700 border border-amber-100">
+                    Thao tác áp dụng cho phòng đại diện và toàn bộ{" "}
+                    {phong.so_phong_vat_ly} phòng vật lý của nhóm.
+                  </p>
+                )}
                 {phong.ttdp_ma === "TTDP02" ? (
                   <div className="space-y-3">
                     <button

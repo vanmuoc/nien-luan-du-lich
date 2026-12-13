@@ -25,8 +25,11 @@ const ThongTinPanel = ({
   const [sending, setSending] = useState(false);
 
   const status = getStatusStyle(phong.ttdp_ma);
+  // Chỉ phòng đại diện (hoặc phòng độc lập) mới được gửi duyệt.
+  // Phòng vật lý kế thừa trạng thái của phòng đại diện.
   const canRequest =
-    !phong.ttdp_ma || phong.ttdp_ma === "TTDP01" || phong.ttdp_ma === "TTDP04";
+    !parentRoom &&
+    (!phong.ttdp_ma || phong.ttdp_ma === "TTDP01" || phong.ttdp_ma === "TTDP04");
   const canDelete = true;
 
   const handleSend = async () => {
@@ -75,8 +78,9 @@ const ThongTinPanel = ({
               info
             </span>
             Đây là phòng vật lý thuộc nhóm{" "}
-            <strong>{parentRoom.phong_ten}</strong>. Để thay đổi thông tin cơ
-            bản (sức chứa, danh mục), vui lòng chuyển sang tab phòng đại diện.
+            <strong>{parentRoom.phong_ten}</strong>. Trạng thái duyệt và thông
+            tin cơ bản (sức chứa, danh mục) do phòng đại diện quyết định; vui
+            lòng chuyển sang tab phòng đại diện khi cần thay đổi.
           </p>
         </div>
       )}
@@ -184,9 +188,11 @@ const ThongTinPanel = ({
         </div>
       ) : (
         <p className="rounded-sm bg-[#e8e8e8] px-3 py-2.5 text-[12px] text-slate-600">
-          {phong.ttdp_ma === "TTDP02"
-            ? "Phòng đang chờ Sàn duyệt, chưa thể gửi lại hoặc xóa."
-            : "Phòng đã được Sàn duyệt, không thể gửi lại hoặc xóa."}
+          {parentRoom
+            ? `Phòng vật lý kế thừa trạng thái của phòng đại diện "${parentRoom.phong_ten}". Chỉ phòng đại diện mới được gửi duyệt.`
+            : phong.ttdp_ma === "TTDP02"
+              ? "Phòng đang chờ Sàn duyệt, chưa thể gửi lại hoặc xóa."
+              : "Phòng đã được Sàn duyệt, không thể gửi lại hoặc xóa."}
         </p>
       )}
 
