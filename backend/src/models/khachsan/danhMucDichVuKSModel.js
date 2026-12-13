@@ -5,6 +5,20 @@ const { likePattern } = require('../../shared/utils/search');
 const TABLE = 'danhmucdichvuks';
 const COLUMNS = 'dmdvks_ma, dmdvks_ten, dmdvks_mota, dmdvks_icon, dmdvks_danhgia, ks_ma';
 
+// Danh sách kèm số dịch vụ đang thuộc danh mục trong phạm vi khách sạn (badge cột trái).
+const PAGE_COLUMNS = `t.dmdvks_ma, t.dmdvks_ten, t.dmdvks_mota, t.dmdvks_icon,
+  t.dmdvks_danhgia, t.ks_ma,
+  (
+    SELECT COUNT(*)::int
+      FROM dichvuks v
+     WHERE v.dmdvks_ma = t.dmdvks_ma
+       AND EXISTS (
+         SELECT 1 FROM dichvuks_khu dk
+           JOIN khu ku ON ku.khu_ma = dk.khu_ma
+          WHERE dk.dvks_ma = v.dvks_ma AND ku.ks_ma = t.ks_ma
+       )
+  ) AS so_dich_vu`;
+
 /**
  * Danh mục dịch vụ của một khách sạn. Chỉ SQL + map row (BE-MD-01).
  * `dmdvks_danhgia` do hệ thống tính, không nhận từ client.
@@ -24,17 +38,17 @@ const DanhMucDichVuKSModel = {
     const params = [ksMa];
     if (keyword) params.push(keyword);
     const where = keyword
-      ? 'WHERE ks_ma = $1 AND (dmdvks_ten ILIKE $2 OR dmdvks_ma ILIKE $2)'
-      : 'WHERE ks_ma = $1';
+      ? 'WHERE t.ks_ma = $1 AND (t.dmdvks_ten ILIKE $2 OR t.dmdvks_ma ILIKE $2)'
+      : 'WHERE t.ks_ma = $1';
 
     const [items, count] = await Promise.all([
       db.query(
-        `SELECT ${COLUMNS} FROM ${TABLE} ${where}
-          ORDER BY dmdvks_ma ASC
+        `SELECT ${PAGE_COLUMNS} FROM ${TABLE} t ${where}
+          ORDER BY t.dmdvks_ma ASC
           LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
         [...params, limit, offset]
       ),
-      db.query(`SELECT COUNT(*)::int AS total FROM ${TABLE} ${where}`, params),
+      db.query(`SELECT COUNT(*)::int AS total FROM ${TABLE} t ${where}`, params),
     ]);
 
     return { items: items.rows, total: count.rows[0].total };

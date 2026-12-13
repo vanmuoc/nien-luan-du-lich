@@ -3,9 +3,9 @@ import { tienNghiPhongService } from "../../../services/khachsan/tienNghiPhongSe
 import { tienNghiService } from "../../../services/san/tienNghiService";
 import { phongService } from "../../../services/khachsan/phongService";
 import { useConfirm } from "../../../contexts/ConfirmContext";
+import ImageThumb from "../../common/ImageThumb";
 import {
   Modal,
-  getImageUrl,
   iconForTienNghi,
   inputCls,
   labelCls,
@@ -446,19 +446,14 @@ const PhongTienNghiSection = ({
                     className="w-32 shrink-0 space-y-1 relative group"
                   >
                     <div className="relative aspect-square overflow-hidden rounded-lg border border-slate-200 bg-slate-100">
-                      {img.pha_link ? (
-                        <img
-                          src={getImageUrl(img.pha_link)}
-                          alt={img.pha_mota || g.tn_ten}
-                          className="h-full w-full object-cover transition hover:scale-105"
-                        />
-                      ) : (
-                        <div className="flex h-full w-full items-center justify-center text-slate-400">
-                          <span className="material-symbols-outlined">
-                            image
-                          </span>
-                        </div>
-                      )}
+                      <ImageThumb
+                        src={img.pha_link}
+                        name={g.tn_ten}
+                        alt={img.pha_mota || g.tn_ten}
+                        className="h-full w-full"
+                        imgClassName="object-cover transition hover:scale-105"
+                        textClassName="text-sm"
+                      />
                       {img.pha_anhchinh && (
                         <span className="absolute left-1 top-1 rounded bg-amber-400 px-1.5 py-0.5 text-[10px] font-bold text-slate-900 shadow-sm z-10">
                           Chính

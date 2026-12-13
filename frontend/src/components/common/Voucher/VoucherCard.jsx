@@ -1,6 +1,6 @@
 // frontend/src/components/common/Voucher/VoucherCard.jsx
 import { useState, useEffect } from "react";
-import { assetUrl } from "../../../config/assets";
+import ImageThumb from "../ImageThumb";
 import { SAN_VOUCHER_FIELDS, pickField } from "./voucherFields";
 
 const VoucherCard = ({
@@ -120,17 +120,14 @@ const VoucherCard = ({
       <div>
         <div className="p-5 pb-4 border-b border-dashed border-outline-variant flex items-start gap-4">
           <div className="w-16 h-16 rounded-lg bg-surface-container flex-shrink-0 overflow-hidden border border-outline-variant/60 flex items-center justify-center">
-            {hinhAnh ? (
-              <img
-                className="w-full h-full object-cover"
-                src={assetUrl(hinhAnh)}
-                alt={ten}
-              />
-            ) : (
-              <span className="material-symbols-outlined text-outline text-2xl">
-                image
-              </span>
-            )}
+            <ImageThumb
+              src={hinhAnh}
+              name={ten}
+              alt={ten}
+              className="w-full h-full"
+              imgClassName="object-cover"
+              textClassName="text-lg"
+            />
           </div>
           <div className="flex-1 min-w-0">
             <div className="flex items-center justify-between gap-1">

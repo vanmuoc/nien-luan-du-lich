@@ -75,16 +75,11 @@ const QuanLyTatCaPhong = () => {
   }, [ksMa]);
 
   useEffect(() => {
-    if (!filterKhu) {
-      setTangList([]);
-      setFilterTang("");
-      return;
-    }
+    if (!filterKhu) return;
     let active = true;
     tangService.getAllByKhu(filterKhu).then((rows) => {
       if (!active) return;
       setTangList(rows || []);
-      setFilterTang("");
     });
     return () => {
       active = false;
@@ -101,6 +96,15 @@ const QuanLyTatCaPhong = () => {
     },
     [list],
   );
+
+  const handleKhuChange = (event) => {
+    const value = event.target.value;
+    setFilterKhu(value);
+    // Đổi khu ⇒ bỏ tầng đang chọn và danh sách tầng của khu cũ
+    setFilterTang("");
+    if (!value) setTangList([]);
+    if (list.page !== 1) list.setPage(1);
+  };
 
   const handleSearchChange = (event) => {
     setSearch(event.target.value);
@@ -186,8 +190,8 @@ const QuanLyTatCaPhong = () => {
         )}
 
         <div className="pl-2">
-          <div className="flex justify-between items-start mb-3">
-            <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-start justify-between gap-2 mb-3">
+            <div className="flex min-w-0 flex-1 items-center gap-3">
               {/* CHECKBOX HOẶC Ổ KHÓA */}
               {!isChild ? (
                 <input
@@ -207,22 +211,27 @@ const QuanLyTatCaPhong = () => {
                 </div>
               )}
 
-              <div>
+              <div className="min-w-0 flex-1">
                 <h3
-                  className={`font-bold text-lg line-clamp-1 ${isChild ? "text-slate-600" : "text-slate-800"}`}
+                  className={`break-words font-bold text-lg leading-snug ${isChild ? "text-slate-600" : "text-slate-800"}`}
                   title={p.phong_ten}
                 >
                   {p.phong_ten}
                 </h3>
-                <p className="text-xs font-mono text-slate-500 mt-0.5">
+                <p className="text-xs font-mono text-slate-500 mt-0.5 break-words">
                   {p.phong_ma}
                 </p>
               </div>
             </div>
             {p.dmp_ten && (
-              <span className="px-2 py-1 rounded-md text-[10px] font-bold uppercase bg-slate-100 text-slate-600 shrink-0">
-                {p.dmp_ten}
-              </span>
+              <div className="order-last basis-full">
+                <span
+                  className="inline-block max-w-full whitespace-normal break-words rounded-md bg-slate-100 px-2 py-1 text-[10px] font-bold uppercase text-slate-600"
+                  title={p.dmp_ten}
+                >
+                  {p.dmp_ten}
+                </span>
+              </div>
             )}
           </div>
 
@@ -237,11 +246,13 @@ const QuanLyTatCaPhong = () => {
               </span>
             )}
             {isChild && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-200 text-slate-700">
-                <span className="material-symbols-outlined text-[14px]">
+              <span className="inline-flex max-w-full items-start gap-1 rounded-full bg-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700">
+                <span className="material-symbols-outlined shrink-0 text-[14px]">
                   subdirectory_arrow_right
                 </span>
-                Thuộc: {groupLabel || "Nhóm"}
+                <span className="min-w-0 break-words">
+                  Thuộc: {groupLabel || "Nhóm"}
+                </span>
               </span>
             )}
             {!p.nhom_phong_ma && (
@@ -255,24 +266,25 @@ const QuanLyTatCaPhong = () => {
           </div>
 
           <div className="space-y-2 text-sm text-slate-600 mb-4">
-            <p className="flex items-center gap-2">
-              <span className="material-symbols-outlined text-[16px] text-slate-400">
+            <p className="flex items-start gap-2">
+              <span className="material-symbols-outlined shrink-0 text-[16px] text-slate-400">
                 domain
-              </span>{" "}
-              {p.khu_ten}
+              </span>
+              <span className="min-w-0 break-words">{p.khu_ten}</span>
             </p>
-            <p className="flex items-center gap-2">
-              <span className="material-symbols-outlined text-[16px] text-slate-400">
+            <p className="flex items-start gap-2">
+              <span className="material-symbols-outlined shrink-0 text-[16px] text-slate-400">
                 layers
-              </span>{" "}
-              Tầng {p.tang_ten}
+              </span>
+              <span className="min-w-0 break-words">Tầng {p.tang_ten}</span>
             </p>
           </div>
         </div>
 
-        <div className="flex items-center justify-between mt-2 pt-4 border-t border-slate-100 pl-2">
+        <div className="flex items-center justify-between gap-2 mt-2 pt-4 border-t border-slate-100 pl-2">
           <span
-            className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${getStatusStyle(p.ttdp_ma).badge}`}
+            className={`min-w-0 break-words px-2.5 py-1 rounded-full text-[11px] font-semibold ${getStatusStyle(p.ttdp_ma).badge}`}
+            title={p.ttdp_ten || "Chưa duyệt"}
           >
             {p.ttdp_ten || "Chưa duyệt"}
           </span>
@@ -280,7 +292,7 @@ const QuanLyTatCaPhong = () => {
             onClick={() =>
               navigate(`/hotel/khu-tang/tang/${p.tang_stt}?phong=${p.phong_ma}`)
             }
-            className="text-blue-600 font-semibold text-sm hover:underline flex items-center gap-1 opacity-80 group-hover:opacity-100"
+            className="shrink-0 text-blue-600 font-semibold text-sm hover:underline flex items-center gap-1 opacity-80 group-hover:opacity-100"
           >
             Chi tiết{" "}
             <span className="material-symbols-outlined text-[16px]">
@@ -311,7 +323,7 @@ const QuanLyTatCaPhong = () => {
       <div className="flex flex-wrap items-center gap-3 bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
         <select
           value={filterKhu}
-          onChange={handleFilterChange(setFilterKhu)}
+          onChange={handleKhuChange}
           className="border border-slate-200 rounded-lg px-3 py-2 text-sm focus:border-blue-500 outline-none w-full sm:w-40"
           aria-label="Lọc theo khu"
         >
@@ -408,7 +420,7 @@ const QuanLyTatCaPhong = () => {
                 </span>
                 <div className="flex-1 h-px bg-slate-200 ml-2" />
               </div>
-              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 3xl:grid-cols-5 4xl:grid-cols-6 items-start">
+              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 3xl:grid-cols-5 4xl:grid-cols-6 items-start">
                 {independentRooms.map((p) => renderRoomCard(p))}
               </div>
             </section>
@@ -438,7 +450,7 @@ const QuanLyTatCaPhong = () => {
 
                 {/* Phòng đại diện nổi bật */}
                 {group.daiDien && (
-                  <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 3xl:grid-cols-5 4xl:grid-cols-6 items-start">
+                  <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 3xl:grid-cols-5 4xl:grid-cols-6 items-start">
                     {renderRoomCard(group.daiDien)}
                   </div>
                 )}
@@ -449,7 +461,7 @@ const QuanLyTatCaPhong = () => {
                     <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-3">
                       Phòng vật lý ({group.children.length})
                     </p>
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 3xl:grid-cols-5 4xl:grid-cols-6 items-start">
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 3xl:grid-cols-5 4xl:grid-cols-6 items-start">
                       {group.children.map((p) =>
                         renderRoomCard(p, { isChild: true, groupLabel }),
                       )}

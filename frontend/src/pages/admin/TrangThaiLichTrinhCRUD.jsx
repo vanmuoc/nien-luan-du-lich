@@ -1,6 +1,6 @@
 import CatalogCrud from "../../components/common/Crud/CatalogCrud";
 import { trangThaiLichTrinhService } from "../../services/san/trangThaiLichTrinhService";
-import { assetUrl } from "../../config/assets";
+import ImageThumb from "../../components/common/ImageThumb";
 
 const columns = [
   {
@@ -16,17 +16,16 @@ const columns = [
     label: "Icon",
     width: "w-20",
     align: "center",
-    render: (item) =>
-      item.ttlt_icon ? (
-        <img
-          src={assetUrl(item.ttlt_icon)}
-          alt={`Icon ${item.ttlt_ten}`}
-          loading="lazy"
-          className="mx-auto h-8 w-8 object-contain"
-        />
-      ) : (
-        <span className="text-sm italic text-outline">Trống</span>
-      ),
+    render: (item) => (
+      <ImageThumb
+        src={item.ttlt_icon}
+        name={item.ttlt_ten}
+        alt={`Icon ${item.ttlt_ten}`}
+        className="mx-auto h-8 w-8"
+        imgClassName="object-contain"
+        textClassName="text-[11px]"
+      />
+    ),
   },
   {
     key: "ttlt_ten",

@@ -1,4 +1,3 @@
-import React from "react";
 import ImageUpload from "../ImageUpload";
 import { SAN_VOUCHER_FIELDS } from "./voucherFields";
 
@@ -8,7 +7,6 @@ const inputCls =
 const VoucherForm = ({
   formData,
   handleInputChange,
-  imageFile,
   setImageFile,
   setFormData,
   fields = SAN_VOUCHER_FIELDS,
@@ -190,6 +188,7 @@ const VoucherForm = ({
       <ImageUpload
         label="Ảnh Đại Diện Banner"
         currentImage={formData[fields.hinhanh]}
+        name={formData[fields.ten]}
         onFileSelect={(file) => {
           setImageFile(file);
           const objectUrl = URL.createObjectURL(file);

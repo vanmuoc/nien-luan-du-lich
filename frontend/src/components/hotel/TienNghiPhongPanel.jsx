@@ -3,7 +3,7 @@ import { tienNghiPhongService } from "../../services/khachsan/tienNghiPhongServi
 import { tienNghiService } from "../../services/san/tienNghiService";
 import ToastNotification from "../common/Crud/ToastNotification";
 import { useConfirm } from "../../contexts/ConfirmContext";
-import { getImageUrl } from "./phong/phongShared";
+import ImageThumb from "../common/ImageThumb";
 
 const EMPTY_FORM = { tn_ma: "" };
 
@@ -363,19 +363,14 @@ const TienNghiPhongPanel = ({ phong, onClose }) => {
                 {group.images.map((img) => (
                   <div key={img.pha_ma} className="w-32 shrink-0 space-y-1">
                     <div className="relative aspect-square overflow-hidden rounded-xl border border-slate-200 bg-slate-100">
-                      {img.pha_link ? (
-                        <img
-                          src={getImageUrl(img.pha_link)}
-                          alt={img.pha_mota || group.tn_ten}
-                          className="h-full w-full object-cover"
-                        />
-                      ) : (
-                        <div className="flex h-full w-full items-center justify-center text-slate-400">
-                          <span className="material-symbols-outlined">
-                            image
-                          </span>
-                        </div>
-                      )}
+                      <ImageThumb
+                        src={img.pha_link}
+                        name={group.tn_ten}
+                        alt={img.pha_mota || group.tn_ten}
+                        className="h-full w-full"
+                        imgClassName="object-cover"
+                        textClassName="text-sm"
+                      />
                       {img.pha_anhchinh && (
                         <span className="absolute left-1 top-1 rounded bg-amber-400 px-1.5 py-0.5 text-[10px] font-bold text-slate-900 shadow-sm">
                           Chính

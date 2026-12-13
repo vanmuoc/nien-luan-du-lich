@@ -250,7 +250,7 @@ const HotelOverview = () => {
             </Link>
 
             <Link
-              to="/hotel/danh-muc-dich-vu-ks"
+              to="/hotel/dich-vu"
               className="flex items-center justify-between p-3.5 rounded-xl bg-gray-50 hover:bg-[#fff5f5] transition border border-transparent hover:border-[#ff5e5e]/30 group"
             >
               <div className="flex items-center gap-3">
@@ -260,7 +260,7 @@ const HotelOverview = () => {
                   room_service
                 </span>
                 <span className="font-semibold text-gray-700 group-hover:text-[#ff5e5e]">
-                  Dịch vụ khách sạn
+                  Quản lý dịch vụ
                 </span>
               </div>
               <span className="material-symbols-outlined text-gray-400 text-sm">

@@ -8,6 +8,7 @@ const CrudDrawer = ({
   children,
   error,
   submitting = false,
+  wide = false,
 }) => {
   return (
     // Khung cố định + overflow-hidden: panel trượt ra ngoài không tạo cuộn ngang (FE-RSP-02)
@@ -25,9 +26,9 @@ const CrudDrawer = ({
 
       {/* Panel */}
       <aside
-        className={`absolute top-0 right-0 flex h-dvh w-full max-w-[90vw] flex-col border-l border-outline-variant bg-surface-container-lowest shadow-2xl transition-transform duration-300 sm:max-w-[500px] ${
-          isOpen ? "translate-x-0" : "translate-x-full"
-        }`}
+        className={`absolute top-0 right-0 flex h-dvh w-full max-w-[90vw] flex-col border-l border-outline-variant bg-surface-container-lowest shadow-2xl transition-transform duration-300 ${
+          wide ? "sm:max-w-[720px]" : "sm:max-w-[500px]"
+        } ${isOpen ? "translate-x-0" : "translate-x-full"}`}
       >
         <div className="flex items-center justify-between border-b border-outline-variant/60 bg-surface-container-lowest p-4 sm:p-6">
           <div className="min-w-0">

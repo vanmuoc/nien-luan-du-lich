@@ -11,11 +11,14 @@ const HOTEL_MENU = [
     children: [
       { title: "Thông tin khách sạn", path: "/hotel/thong-tin-khach-san" },
       { title: "Khu & Tầng", path: "/hotel/khu-tang" },
-      { title: "Danh mục dịch vụ", path: "/hotel/danh-muc-dich-vu-ks" },
       { title: "Danh mục phòng", path: "/hotel/danh-muc-phong" },
       { title: "Mã giảm giá", path: "/hotel/ma-giam-gia" },
       { title: "Khung giờ thuê", path: "/hotel/khung-gio" },
     ],
+  },
+  {
+    title: "Quản lý dịch vụ",
+    path: "/hotel/dich-vu",
   },
   {
     title: "Quản lý kinh doanh",
@@ -24,7 +27,6 @@ const HOTEL_MENU = [
         title: "Quản lý Tất cả phòng", // <-- Thêm mục này
         path: "/hotel/quan-ly-tat-ca-phong",
       },
-      { title: "Quản lý dịch vụ", path: "" },
       { title: "Quản lý thu chi", path: "" },
     ],
   },

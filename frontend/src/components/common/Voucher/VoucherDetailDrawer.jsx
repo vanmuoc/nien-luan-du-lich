@@ -1,6 +1,5 @@
 // frontend/src/components/common/Voucher/VoucherDetailDrawer.jsx
-import React from "react";
-import { assetUrl } from "../../../config/assets";
+import ImageThumb from "../ImageThumb";
 import { SAN_VOUCHER_FIELDS, pickField } from "./voucherFields";
 
 const VoucherDetailDrawer = ({
@@ -71,23 +70,14 @@ const VoucherDetailDrawer = ({
 
         <div className="flex-1 overflow-y-auto p-6 space-y-6">
           <div className="flex flex-col items-center justify-center p-6 bg-surface-container-low rounded-xl border border-outline-variant/50">
-            {hinhAnh ? (
-              <img
-                src={assetUrl(hinhAnh)}
-                alt="Banner Voucher"
-                className="w-full h-32 object-cover rounded-lg mb-4 border border-outline-variant/30"
-                onError={(e) => {
-                  e.target.onerror = null;
-                  e.target.style.display = "none";
-                }}
-              />
-            ) : (
-              <div className="w-16 h-16 bg-surface-container text-primary rounded-lg flex items-center justify-center mb-4">
-                <span className="material-symbols-outlined text-3xl">
-                  confirmation_number
-                </span>
-              </div>
-            )}
+            <ImageThumb
+              src={hinhAnh}
+              name={ten || ma}
+              alt={ten || ma}
+              className="w-full h-32 mb-4 border border-outline-variant/30"
+              imgClassName="object-cover"
+              textClassName="text-4xl"
+            />
             <h3 className="font-mono font-bold text-2xl text-primary tracking-widest border-2 border-dashed border-primary/40 px-4 py-2 rounded-lg bg-surface-container-lowest">
               {ma}
             </h3>

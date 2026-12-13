@@ -1,6 +1,6 @@
 // src/routes/HotelRoutes.jsx
 import { lazy } from "react";
-import { Route } from "react-router-dom";
+import { Navigate, Route } from "react-router-dom";
 import ProtectedRoute from "./ProtectedRoute";
 import { lazyPage } from "./lazyPage";
 import HotelDashboard from "../pages/hotel/Dashboard";
@@ -8,7 +8,7 @@ import HotelDashboard from "../pages/hotel/Dashboard";
 // Trang khách sạn: tách chunk riêng, chỉ tải khi mở (FE-LZY-01/08)
 const HotelProfile = lazy(() => import("../pages/hotel/HotelProfile"));
 const DanhMucPhongCRUD = lazy(() => import("../pages/hotel/DanhMucPhongCRUD"));
-const DanhMucDichVuKSCRUD = lazy(() => import("../pages/hotel/DanhMucDichVuKSCRUD"));
+const DichVuKSCRUD = lazy(() => import("../pages/hotel/DichVuKSCRUD"));
 const MaGiamGiaKhachSanCRUD = lazy(() => import("../pages/hotel/MaGiamGiaKhachSanCRUD"));
 const KhuTangCRUD = lazy(() => import("../pages/hotel/KhuTangCRUD"));
 const PhongTangPage = lazy(() => import("../pages/hotel/PhongTangPage"));
@@ -41,7 +41,9 @@ const HotelRoutes = () => {
         {/* Các trang con (render vào <Outlet /> của DashboardLayout) */}
         <Route path="thong-tin-khach-san" element={lazyPage(HotelProfile)} />
         <Route path="danh-muc-phong" element={lazyPage(DanhMucPhongCRUD)} />
-        <Route path="danh-muc-dich-vu-ks" element={lazyPage(DanhMucDichVuKSCRUD)} />
+        {/* Đã gộp vào "Quản lý dịch vụ": giữ redirect cho link/bookmark cũ */}
+        <Route path="danh-muc-dich-vu-ks" element={<Navigate to="/hotel/dich-vu" replace />} />
+        <Route path="dich-vu" element={lazyPage(DichVuKSCRUD)} />
         <Route path="ma-giam-gia" element={lazyPage(MaGiamGiaKhachSanCRUD)} />
         <Route path="khu-tang" element={lazyPage(KhuTangCRUD)} />
         <Route path="khu-tang/tang/:tangStt" element={lazyPage(PhongTangPage)} />

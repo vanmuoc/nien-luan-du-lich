@@ -1,6 +1,6 @@
 import CatalogCrud from "../../components/common/Crud/CatalogCrud";
 import { nganHangService } from "../../services/san/nganHangService";
-import { assetUrl } from "../../config/assets";
+import ImageThumb from "../../components/common/ImageThumb";
 
 const columns = [
   {
@@ -16,17 +16,17 @@ const columns = [
     label: "Logo",
     width: "w-24",
     align: "center",
-    render: (item) =>
-      item.nhg_logo ? (
-        <img
-          src={assetUrl(item.nhg_logo)}
-          alt={`Logo ${item.nhg_ten}`}
-          loading="lazy"
-          className="mx-auto h-10 w-10 rounded bg-white object-contain"
-        />
-      ) : (
-        <span className="text-sm italic text-outline">Trống</span>
-      ),
+    render: (item) => (
+      <ImageThumb
+        src={item.nhg_logo}
+        name={item.nhg_ten}
+        alt={`Logo ${item.nhg_ten}`}
+        className="mx-auto h-10 w-10"
+        imgClassName="bg-white object-contain"
+        textClassName="text-[13px]"
+        roundedClass="rounded"
+      />
+    ),
   },
   {
     key: "nhg_ten",

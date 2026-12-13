@@ -33,7 +33,7 @@ function loadEnv() {
 
   return {
     nodeEnv: process.env.NODE_ENV || 'development',
-    port: Number(process.env.PORT) || 3000,
+    port: Number(process.env.PORT) || 8080,
     jwtSecret: process.env.JWT_SECRET,
     corsOrigins,
     db: {

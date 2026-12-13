@@ -63,6 +63,16 @@ const KhuModel = {
     return rows[0] || null;
   },
 
+  /** Lọc trong danh sách mã: chỉ trả về những khu thuộc khách sạn (BE-AUTH-10). */
+  findOwnedMany: async (ids, ksMa) => {
+    if (!Array.isArray(ids) || ids.length === 0) return [];
+    const { rows } = await db.query(
+      `SELECT khu_ma FROM ${TABLE} WHERE ks_ma = $1 AND khu_ma = ANY($2::varchar[])`,
+      [ksMa, ids]
+    );
+    return rows.map((row) => row.khu_ma);
+  },
+
   insert: async (data, client = db) => {
     const { rows } = await client.query(
       `INSERT INTO ${TABLE} (khu_ma, khu_ten, khu_mota, ks_ma)

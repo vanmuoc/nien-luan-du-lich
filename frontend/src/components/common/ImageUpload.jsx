@@ -1,26 +1,23 @@
 // frontend/src/components/common/ImageUpload.jsx
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef } from "react";
 import { assetUrl } from "../../config/assets";
+import ImageThumb from "./ImageThumb";
 
 const ImageUpload = ({
   onFileSelect,
   currentImage = null,
   label = "Hình ảnh",
   hint = "SVG, PNG hoặc WEBP (Tối đa 2MB, tỷ lệ 1:1)",
+  name = "",
 }) => {
   const [dragActive, setDragActive] = useState(false);
-  const [preview, setPreview] = useState(null);
+  const [failedSrc, setFailedSrc] = useState(null);
   const [error, setError] = useState("");
   const inputRef = useRef(null);
 
-  useEffect(() => {
-    if (currentImage) {
-      // assetUrl xử lý cả link web, blob, base64 và đường dẫn nội bộ `/uploads/...`
-      setPreview(assetUrl(currentImage));
-    } else {
-      setPreview(null);
-    }
-  }, [currentImage]);
+  // Suy ra từ prop (không đồng bộ state trong effect); ảnh lỗi ⇒ ẩn để hiện chữ viết tắt
+  const previewSrc = assetUrl(currentImage);
+  const preview = previewSrc && previewSrc !== failedSrc ? previewSrc : null;
 
   const handleDrag = (e) => {
     e.preventDefault();
@@ -95,14 +92,20 @@ const ImageUpload = ({
           className="hidden"
         />
 
-        {/* Khung hiển thị ảnh xem trước */}
+        {/* Khung hiển thị ảnh xem trước (chưa có ảnh ⇒ chữ viết tắt của tên) */}
         <div className="w-16 h-16 rounded-lg bg-white border border-outline-variant p-1 shrink-0 flex items-center justify-center overflow-hidden">
           {preview ? (
             <img
               src={preview}
               alt="Preview"
               className="w-full h-full object-contain"
-              onError={() => setPreview(null)} // Nếu ảnh lỗi thì xóa preview
+              onError={() => setFailedSrc(preview)} // Ảnh lỗi ⇒ hiện chữ viết tắt
+            />
+          ) : name ? (
+            <ImageThumb
+              name={name}
+              className="w-full h-full"
+              textClassName="text-lg"
             />
           ) : (
             <span className="material-symbols-outlined text-outline text-2xl">

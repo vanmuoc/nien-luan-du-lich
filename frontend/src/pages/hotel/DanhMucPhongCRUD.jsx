@@ -1,7 +1,7 @@
 // frontend/src/pages/hotel/DanhMucPhongCRUD.jsx
 import CatalogCrud from "../../components/common/Crud/CatalogCrud";
 import { danhMucPhongService } from "../../services/khachsan/danhMucPhongService";
-import { assetUrl } from "../../config/assets";
+import ImageThumb from "../../components/common/ImageThumb";
 
 const columns = [
   {
@@ -19,20 +19,14 @@ const columns = [
     width: "w-20",
     render: (item) => (
       <div className="mx-auto flex h-10 w-10 items-center justify-center overflow-hidden rounded-lg border border-outline-variant/50 bg-surface-container-low">
-        {item.dmp_icon ? (
-          <img
-            src={assetUrl(item.dmp_icon)}
-            alt={item.dmp_ten}
-            loading="lazy"
-            width="40"
-            height="40"
-            className="h-full w-full object-contain p-1"
-          />
-        ) : (
-          <span className="material-symbols-outlined text-[22px] text-outline">
-            bed
-          </span>
-        )}
+        <ImageThumb
+          src={item.dmp_icon}
+          name={item.dmp_ten}
+          alt={item.dmp_ten}
+          className="h-full w-full"
+          imgClassName="object-contain p-1"
+          textClassName="text-[13px]"
+        />
       </div>
     ),
   },

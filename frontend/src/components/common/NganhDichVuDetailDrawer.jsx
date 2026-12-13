@@ -1,4 +1,4 @@
-import { assetUrl } from "../../config/assets";
+import ImageThumb from "./ImageThumb";
 
 const NganhDichVuDetailDrawer = ({ isOpen, onClose, category }) => {
   if (!category) return null;
@@ -49,18 +49,14 @@ const NganhDichVuDetailDrawer = ({ isOpen, onClose, category }) => {
         <div className="flex-1 overflow-y-auto p-6 space-y-6">
           <div className="flex flex-col items-center justify-center p-6 bg-surface-container-low rounded-xl border border-outline-variant/50 text-center">
             <div className="w-16 h-16 bg-primary/10 text-primary rounded-2xl flex items-center justify-center mb-4">
-              {category.ndv_icon ? (
-                <img
-                  src={assetUrl(category.ndv_icon)}
-                  alt="icon"
-                  className="w-8 h-8 object-contain"
-                  loading="lazy"
-                />
-              ) : (
-                <span className="material-symbols-outlined text-3xl">
-                  category
-                </span>
-              )}
+              <ImageThumb
+                src={category.ndv_icon}
+                name={category.ndv_ten}
+                alt={`Icon ${category.ndv_ten}`}
+                className="h-8 w-8"
+                imgClassName="object-contain"
+                textClassName="text-xl"
+              />
             </div>
             <h3 className="text-headline-sm font-bold text-primary">
               {category.ndv_ten}

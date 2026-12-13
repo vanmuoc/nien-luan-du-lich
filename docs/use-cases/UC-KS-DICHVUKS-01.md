@@ -1,0 +1,169 @@
+# UC-KS-DICHVUKS-01 — Quản lý dịch vụ khách sạn (danh mục + dịch vụ, khu phục vụ, ảnh, giá)
+
+## §0. Thông tin
+
+| Mục | Giá trị |
+|---|---|
+| ID | `UC-KS-DICHVUKS-01` |
+| Actor | `khachsan` |
+| API | `GET /api/danh-muc-dich-vu-ks/page`, `GET /api/danh-muc-dich-vu-ks` (lookup), `POST/PUT/DELETE /api/danh-muc-dich-vu-ks`; `GET /api/dich-vu-ks/page`, `GET /api/dich-vu-ks/:id`, `POST/PUT/DELETE /api/dich-vu-ks`, `GET/POST /api/dich-vu-ks/:id/hinh-anh`, `PUT/DELETE /api/dich-vu-ks/:id/hinh-anh/:hinhAnhId`, `GET/POST /api/dich-vu-ks/:id/gia`, `PUT/DELETE /api/dich-vu-ks/:id/gia/:giaId` |
+| Màn hình | `/hotel/dich-vu` — menu **Quản lý dịch vụ** (một mục duy nhất), bố cục master–detail: cột trái *Danh mục dịch vụ*, cột phải *lưới dịch vụ của danh mục đang chọn*. `/hotel/danh-muc-dich-vu-ks` redirect về `/hotel/dich-vu` |
+| Quy tắc liên quan | `BE-AUTH-10`, `BE-GEN-04`, `BE-TX-01..03`, `BE-SQL-01/04`, `EXT-02/04/08`, `FE-PAG-01..16`, `FE-LZY-01..08`, `FE-RSP-02/05/12/13/19/21`, `FE-FM-01..07`, `FE-NT-01..04`, `FE-PG-03` |
+| Trạng thái | `implemented` |
+
+## §1. Mục tiêu
+
+Chủ khách sạn quản lý dịch vụ trong **một trang duy nhất**: cột trái quản lý danh mục dịch vụ (thêm/sửa/xoá, icon), cột phải xem và thao tác dịch vụ của danh mục đang chọn (chọn khu phục vụ, ngành lá, thuộc tính, ảnh, mốc giá). Bấm thẻ dịch vụ mở drawer Sửa đầy đủ.
+
+## §2. Tiền điều kiện
+
+- Đăng nhập role `hotel`; `ks_ma` lấy từ token (`getHotelId`), không nhận từ client.
+- Khách sạn đã có ít nhất 1 **khu** (dịch vụ bắt buộc thuộc ≥ 1 khu); danh mục dịch vụ tạo ngay trong cột trái của trang (nếu chưa có, panel phải hiện gợi ý tạo danh mục).
+- `nganhdichvu` (dùng chung toàn sàn) có ngành lá; `loaidichvuks` là danh mục tra cứu công khai.
+- Bảng nối `dichvuks_khu` đã được tạo bằng migration `backend/db/migrations/001_create_dichvuks_khu.sql`.
+
+## §3. Hậu điều kiện
+
+- `dichvuks` có bản ghi mới với mã `DVS…` do hệ thống sinh; các liên kết khu nằm trong `dichvuks_khu`; ảnh trong `dichvuks_hinhanh`; giá trong `gia_dich_vu`.
+- `danhmucdichvuks` có bản ghi mới mã `DVKS…` (icon tuỳ chọn); xoá danh mục thì dịch vụ bên trong giữ nguyên với `dmdvks_ma = NULL`.
+- Danh sách tải lại đúng trang hiện tại; dòng cuối của trang cuối bị xóa thì lùi 1 trang; badge đếm danh mục và số "Chưa phân loại" được cập nhật.
+
+## §4. Dữ liệu vào
+
+| Trường | Kiểu | Bắt buộc | Ràng buộc |
+|---|---|---|---|
+| `dmdvks_ten` (danh mục) | chuỗi | Có | ≤ 50 ký tự |
+| `dmdvks_mota` (danh mục) | chuỗi | Không | text |
+| `iconFile` (danh mục) | file | Không | jpeg/png/webp, ≤ 2MB (`multer`); lưu `/uploads/icons/...` |
+| `dvks_ten` | chuỗi | Có | ≤ 50 ký tự |
+| `dvks_mota` | chuỗi | Không | text |
+| `dvks_khunggiobatdauphucvu` | `HH:MM` | Không | Nếu có cả hai thì **bắt đầu < kết thúc** (không hỗ trợ qua đêm) |
+| `dvks_khunggiothoiphucvu` | `HH:MM` | Không | như trên |
+| `dvks_soluotphucphutoidatrongngay` | số nguyên | Không | ≥ 0, mặc định 0 |
+| `ndv_ma` | chuỗi | Có | ≤ 10; phải là **ngành lá** tồn tại (không có `ndv_cha` con) |
+| `dmdvks_ma` | chuỗi | Có | ≤ 10; thuộc đúng khách sạn đang đăng nhập |
+| `ldvdl_ma` | chuỗi | Không | ≤ 10; tồn tại trong `loaidichvuks` |
+| `khuMa` | mảng chuỗi | Có | ≥ 1 khu; mọi khu thuộc đúng khách sạn; ≤ 50 phần tử |
+| `hinhAnhFile` | file | Không | jpeg/png/webp, ≤ 5MB (`multer` chặn ở backend) |
+| `dvksha_link` | chuỗi | Có (khi thêm ảnh) | Đường dẫn `/uploads/...` hoặc URL do client gửi |
+| `dvksha_mota`, `dvksha_sothutu`, `dvksha_anhchinh` | chuỗi/số/bool | Không | `sothutu` ≥ 0; ảnh chính duy nhất mỗi dịch vụ |
+| `gdv_thoidiem` | `datetime-local` | Không | Mặc định thời điểm hiện tại |
+| `gdv_gia` | số | Có | ≥ 0, tối đa `numeric(15,2)` |
+
+Bốn cột `dvks_danhgia`, `dvks_luotxem`, `dvks_luotthich`, `dvks_luotmua` **không nhận từ client** (khóa theo quyết định 12/12/2026); bản ghi mới nhận mặc định của DB (`0`/`NULL`).
+
+## §5. Dữ liệu ra
+
+`GET /api/dich-vu-ks/page?page&pageSize&q&khuMa&dmdvksMa&chuaPhanLoai` — mỗi dòng kèm `anh_chinh` (ảnh chính, rỗng nếu chưa có) và `dmdvks_icon` (icon danh mục, dùng làm ảnh dự phòng trên thẻ):
+
+```json
+{
+  "data": [
+    {
+      "dvks_ma": "DVS0000001",
+      "dvks_ten": "Buffet sáng",
+      "dmdvks_ma": "DVKS000001",
+      "dmdvks_ten": "Dịch vụ ăn uống",
+      "dmdvks_icon": "/uploads/icons/icon-....png",
+      "ndv_ten": "Dịch vụ khách sạn",
+      "ldvks_ten": "Đồ ăn",
+      "khu_ma_list": ["KHU0000001"],
+      "khu_ten": "Khu A",
+      "anh_chinh": "/uploads/dichvuks/anh-....jpg",
+      "dvks_khunggiobatdauphucvu": "06:00:00",
+      "dvks_soluotphucphutoidatrongngay": 50
+    }
+  ],
+  "meta": { "page": 1, "pageSize": 20, "total": 1, "totalPages": 1 }
+}
+```
+
+- `chuaPhanLoai=1` lọc `dmdvks_ma IS NULL` (dịch vụ có danh mục đã bị xoá) — dùng cho nhóm "Chưa phân loại" ở cột trái.
+- `GET /api/danh-muc-dich-vu-ks/page` trả thêm `so_dich_vu` (số dịch vụ đang thuộc danh mục, đếm trong phạm vi khách sạn) để hiển thị badge/dòng phụ ở cột trái.
+
+## §6. Luồng chính
+
+1. Vào `/hotel/dich-vu`: tải song song (a) danh sách **danh mục** phân trang server (20/trang, `paramKey=dmdvksPage`), (b) số dịch vụ "Chưa phân loại", (c) 4 danh mục chọn (khu, danh mục, ngành lá, loại). Danh mục đầu tiên được chọn tự động; đang chọn danh mục nào thì nạp **dịch vụ của danh mục đó** (phân trang server, `paramKey=dvksPage`).
+2. Cột trái: mỗi dòng có icon, tên, "n dịch vụ", nút sửa/xoá (hiện khi hover hoặc đang chọn); dòng cuối là nhóm **Chưa phân loại** (chỉ hiện khi có dịch vụ mồ côi). Nút `+` mở drawer thêm danh mục (tên, mô tả, icon 1 ảnh).
+3. Cột phải: header tên danh mục + badge "n dịch vụ" + mô tả + nút **Thêm dịch vụ**; ô tìm kiếm (debounce 300ms) và lọc theo khu. Đổi danh mục / từ khoá / khu ⇒ danh sách dịch vụ về trang 1 (FE-PAG-05).
+4. Lưới thẻ dịch vụ (tự động 1→n cột theo bề rộng panel): ảnh chính (dự phòng icon danh mục), tên, ngành, khu, "Xem chi tiết"; nút sửa/xoá hiện khi hover. Bấm thẻ ⇒ mở drawer **Sửa** đầy đủ (form + thư viện ảnh + mốc giá).
+5. **Thêm dịch vụ**: drawer điền sẵn danh mục đang chọn; nhập tên, giờ, số lượt tối đa, ngành lá, loại, tick ≥ 1 khu, chọn nhiều ảnh ngay trong drawer. Lưu ⇒ backend kiểm tra quyền sở hữu danh mục + khu, sinh mã `DVS` + 7 số trong transaction, ghi `dichvuks` + `dichvuks_khu`; ảnh chờ được tải lên ngay sau khi tạo (lần lượt, ảnh đầu là ảnh chính), ảnh lỗi báo số lượng.
+6. **Sửa**: drawer nạp dòng đang chọn (gồm `khu_ma` tách từ `khu_ma_list`); lưu thay toàn bộ liên kết khu trong cùng transaction; đổi danh mục thì badge đếm của cả hai danh mục được tải lại.
+7. **Xoá dịch vụ**: hỏi xác nhận; dòng cuối của trang cuối thì lùi 1 trang; nếu đã nằm trong chi tiết hoá đơn (`chitiethd_dv` RESTRICT) ⇒ 409, giữ nguyên bản ghi.
+8. **Xoá danh mục**: hộp xác nhận ghi rõ "n dịch vụ bên trong sẽ chuyển sang *Chưa phân loại* (không bị xoá)" — FK `dichvuks.dmdvks_ma` là `ON DELETE SET NULL`; sau khi xoá, nhóm *Chưa phân loại* xuất hiện ở cột trái và nhận đúng số dịch vụ.
+9. **Ảnh**: khi Thêm — chọn nhiều ảnh trong drawer, tải lên sau khi lưu; khi Sửa — tải ảnh mới (ảnh đầu thành ảnh chính), đặt ảnh chính (các ảnh khác bỏ cờ), xoá ảnh kèm xoá file trong `public/uploads`; trần 100 ảnh/dịch vụ.
+10. **Giá**: thêm mốc giá (mặc định bây giờ), xoá từng mốc; danh sách sắp xếp mốc mới nhất trước.
+11. Lưu thành công ⇒ đóng drawer, toast, tải lại danh sách dịch vụ + badge đếm danh mục + số "Chưa phân loại".
+
+## §7. Luồng thay thế
+
+| Mã | Điều kiện | Kết quả |
+|---|---|---|
+| A1 | Chưa có danh mục dịch vụ nào | Cột trái rỗng + panel phải hiện nút "Thêm danh mục"; drawer dịch vụ nhắc "Chưa có danh mục. Tạo danh mục ở cột bên trái trước khi thêm dịch vụ." |
+| A2 | Chưa có khu nào | Form dịch vụ gợi ý tạo khu ở `/hotel/khu-tang`; bấm Lưu bị chặn 422 |
+| A3 | Bỏ trống một trong hai giờ | Hợp lệ, cột giờ còn lại lưu `NULL` cho ô trống |
+| A4 | Xoá hết khu của dịch vụ | Bị chặn 422: phải chọn ít nhất 1 khu |
+| A5 | Danh mục bị xoá còn dịch vụ | Dịch vụ giữ nguyên, `dmdvks_ma = NULL`, gom vào nhóm "Chưa phân loại"; nhóm này không cho thêm dịch vụ mới |
+| A6 | Xem nhóm "Chưa phân loại" | Chỉ tìm kiếm được, không lọc khu; sửa dịch vụ để gán lại danh mục |
+
+## §8. Luồng lỗi
+
+| Mã | HTTP | `code` | Khi nào | Message |
+|---|---|---|---|---|
+| E1 | 422 | `VALIDATION_ERROR` | Thiếu tên / quá 50 ký tự | `Bắt buộc nhập` / `Không được vượt quá 50 ký tự` |
+| E2 | 422 | `VALIDATION_ERROR` | Giờ sai định dạng hoặc kết thúc ≤ bắt đầu | `Giờ phải có dạng HH:MM` / `Giờ kết thúc phải sau giờ bắt đầu` |
+| E3 | 422 | `VALIDATION_ERROR` | Không chọn khu / khu lạ | `Phải chọn ít nhất một khu` / `Khu không thuộc khách sạn` |
+| E4 | 422 | `VALIDATION_ERROR` | Danh mục không thuộc khách sạn | `Danh mục dịch vụ không thuộc khách sạn` |
+| E5 | 422 | `VALIDATION_ERROR` | Ngành không tồn tại hoặc không phải ngành lá | `Ngành dịch vụ không hợp lệ` / `Phải chọn ngành dịch vụ lá` |
+| E6 | 404 | `NOT_FOUND` | Mã không tồn tại hoặc thuộc khách sạn khác | `Không tìm thấy dịch vụ` |
+| E7 | 409 | `FK_CONSTRAINT` | Xóa dịch vụ đã dùng trong hóa đơn | `Không thể xóa dịch vụ vì đã được sử dụng` |
+| E8 | 401/403 | `UNAUTHORIZED` / `FORBIDDEN` | Thiếu/sai token, role khác `hotel` | theo `errorHandler` |
+
+## §9. Ánh xạ code
+
+| Lớp | File / hàm |
+|---|---|
+| Migration | `backend/db/migrations/001_create_dichvuks_khu.sql` |
+| Model | `backend/src/models/khachsan/dichVuKSModel.js`, `danhMucDichVuKSModel.js` (`so_dich_vu`), `dichVuKSHinhAnhModel.js`, `dichVuKSGiaModel.js` |
+| Service | `backend/src/services/khachsan/dichVuKSService.js`, `danhMucDichVuKSService.js`, `dichVuKSHinhAnhService.js`, `dichVuKSGiaService.js` |
+| Validator | `backend/src/validators/khachsan/dichVuKSValidator.js` (`chuaPhanLoai`), `danhMucDichVuKSValidator.js`, `dichVuKSHinhAnhValidator.js`, `dichVuKSGiaValidator.js` |
+| Controller | `backend/src/controllers/khachsan/dichVuKSController.js`, `danhMucDichVuKSController.js`, `dichVuKSHinhAnhController.js`, `dichVuKSGiaController.js` |
+| Route | `backend/src/routes/khachsan/dichVuKSRoutes.js`, `danhMucDichVuKSRoutes.js` + mount trong `server.js` |
+| FE Service | `frontend/src/services/khachsan/dichVuKSService.js`, `danhMucDichVuKSService.js` |
+| FE Hook | `usePagedList.js` (2 danh sách, `paramKey` riêng), `useDichVuKSOptions.js`, `useDichVuKSDrawer.js`, `useDanhMucDichVuKSDrawer.js` (drawer danh mục), `useDichVuKSChuaPhanLoai.js` (số dịch vụ mồ côi), `useDichVuKSAnhTam.js`, `useDichVuKSHinhAnh.js`, `useDichVuKSGia.js` |
+| FE Component | `frontend/src/components/hotel/dichvuks/`: `DanhMucDichVuKSList.jsx`, `DanhMucDichVuKSDrawer.jsx`, `DichVuKSCard.jsx`, `DichVuKSForm.jsx`, `DichVuKSThongTinFields.jsx`, `DichVuKSKhuPicker.jsx`, `DichVuKSFilters.jsx`, `DichVuKSAnhTamPicker.jsx`, `DichVuKSHinhAnhPanel.jsx`, `DichVuKSGiaPanel.jsx`, `dichVuKSFormShared.jsx` |
+| FE Page | `frontend/src/pages/hotel/DichVuKSCRUD.jsx` (trang gộp) |
+| FE Route/Menu | `frontend/src/routes/HotelRoutes.jsx` (`dich-vu`; `danh-muc-dich-vu-ks` → `<Navigate replace>`), `pages/hotel/Dashboard.jsx` (1 mục "Quản lý dịch vụ"), `pages/hotel/HotelOverview.jsx` |
+
+## §10. Tiêu chí nghiệm thu
+
+- [ ] Given đăng nhập khách sạn A, When mở `/hotel/dich-vu`, Then chỉ thấy dịch vụ gắn khu thuộc khách sạn A. *(chưa kiểm được cross-tenant: DB dev chỉ có 1 khách sạn `KS0000001`; điều kiện `OWNED` đã có trong `dichVuKSModel.buildWhere`)*
+- [x] Sidebar còn **một** mục "Quản lý dịch vụ"; `/hotel/danh-muc-dich-vu-ks` tự chuyển về `/hotel/dich-vu`.
+- [x] Cột trái + cột phải là 2 danh sách phân trang server độc lập (`dmdvksPage` / `dvksPage`); đổi danh mục/từ khoá/khu ⇒ dịch vụ về trang 1.
+- [x] Danh mục hiển thị icon, tên, "n dịch vụ"; thêm/sửa/xoá danh mục ngay trong cột trái.
+- [x] Given form hợp lệ, When Lưu, Then bản ghi mới có mã `DVS…`, đủ liên kết khu, hiện ngay trong danh sách.
+- [x] Given chọn 2 khu, When Lưu, Then `dichvuks_khu` có đúng 2 dòng và bảng hiển thị cả 2 tên khu.
+- [x] Given giờ bắt đầu 22:00, kết thúc 06:00, When Lưu, Then 422 (không hỗ trợ qua đêm).
+- [x] Given dịch vụ đã có trong `chitiethd_dvks`, When Xóa, Then 409 và bản ghi còn nguyên.
+- [x] Given tải ảnh đầu tiên, Then ảnh đó có `dvksha_anhchinh = true`; đặt ảnh khác làm chính thì ảnh cũ thành `false`.
+- [x] Given chọn 2 ảnh ngay trong drawer Thêm rồi Lưu, Then dịch vụ được tạo và 2 dòng `dichvuks_hinhanh` xuất hiện (`sothutu` 0/1, ảnh 0 là ảnh chính); bỏ hết ảnh trước khi Lưu thì chỉ tạo dịch vụ.
+- [x] Given thêm 2 mốc giá, Then danh sách giá sắp xếp mốc mới nhất trước.
+- [x] Bấm thẻ dịch vụ mở drawer Sửa đầy đủ (form + ảnh + giá).
+- [x] Given danh mục còn 1 dịch vụ, When xoá danh mục, Then hộp xác nhận nêu rõ số dịch vụ; dịch vụ không bị xoá, chuyển sang nhóm "Chưa phân loại" (đã kiểm qua UI + DB, dọn dữ liệu thử).
+- [x] Danh sách phân trang server (`?page&pageSize`), thanh phân trang vẫn hiện khi rỗng (`0–0 / 0`); cột trái dùng biến thể `compact` để không vỡ dòng ở panel 320px.
+- [x] Không tràn ngang ở 320 / 768 / 1440 / 2560px (`documentElement.scrollWidth = clientWidth` trên từng bề rộng); mobile xếp dọc, desktop master–detail.
+- [x] Drawer rộng 720px, form 2 cột từ `md`, cuộn dọc trong drawer.
+
+## §11. Chênh lệch với code hiện tại
+
+- Đã hết chênh lệch kiến trúc: model/service/validator/controller/route + page + route lazy + menu đã có; `server.js` đã mount `/api/dich-vu-ks` và `/api/danh-muc-dich-vu-ks`.
+- DB đã có bảng nối `dichvuks_khu` nhờ migration 001 (chạy 12/12/2026), khớp quan hệ n-n `KHU–DICHVUKS` trong CDM.
+- Dữ liệu dev hiện có (dữ liệu người dùng, không xoá): `danhmucdichvuks` 1 dòng `DVKS000001` "sế" (có icon), `dichvuks` 1 dòng `DVS0000001` "sé"; `dichvuks_hinhanh` 0; khu `KHU0000001` "Khu A".
+- Danh mục dịch vụ dùng prefix `DVKS` + 6 số; module này dùng `DVS` + 7 số để không trùng định dạng mã.
+- Trang `DanhMucDichVuKSCRUD.jsx` và `dichVuKSColumns.jsx` đã xoá sau khi gộp; API danh mục vẫn giữ nguyên hợp đồng (chỉ thêm field `so_dich_vu`).
+
+## §12. Câu hỏi mở
+
+- Không còn câu hỏi chặn. Đã chốt 12/12/2026: gộp 2 mục menu thành một trang master–detail; giữ `/hotel/dich-vu` và redirect route danh mục; thẻ dịch vụ hiện ảnh chính + tên + ngành + khu; bấm thẻ mở drawer Sửa; panel phải tìm chung + lọc khu; thêm field `anh_chinh`, `dmdvks_icon`, `so_dich_vu` vào API danh sách; xoá danh mục vẫn cho phép và chuyển dịch vụ sang "Chưa phân loại".
+- Ghi nhận rủi ro dữ liệu (không chặn trong UC này): xoá `khu` làm mất liên kết `dichvuks_khu` (CASCADE); dịch vụ không còn khu nào sẽ không hiện trong danh sách của khách sạn.
+- Còn 1 tiêu chí §10 chưa đo được trong môi trường dev: kiểm cross-tenant (chỉ có 1 khách sạn). Cần đo lại khi có thêm khách sạn thứ 2.

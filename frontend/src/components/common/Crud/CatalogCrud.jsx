@@ -300,6 +300,7 @@ const CatalogCrud = ({
             hint={imageField.hint}
             currentImage={drawer.image}
             onFileSelect={setSelectedFile}
+            name={nameField ? drawer.form?.[nameField] || "" : ""}
           />
         )}
       </CrudDrawer>
