@@ -20,7 +20,10 @@
 // Lưu ý:
 // - Chỉ xóa/tạo lại khách sạn có email seed trong JSON (mặc định
 //   seed.vinpearl@example.local). Không đụng khách sạn khác.
-// - Ảnh chỉ lưu URL CDN của Vinpearl, không tải file về. Chỉ dùng nội bộ để test.
+// - Màn hình phòng lấy ảnh từ `tiennghi_phong.pha_link`, không đọc `hinhanhphong`;
+//   ảnh của hạng phòng được gắn vào tiện nghi ở `photoAmenity` (mặc định TNP020).
+// - Ảnh dùng file nội bộ nếu đã chạy downloadVinpearlImages.js (có manifest),
+//   ngược lại lưu URL CDN. Chỉ dùng nội bộ để test.
 // - Giá phòng là giá MÔ PHỎNG, không phải giá thật của Vinpearl.
 
 const fs = require('fs');
@@ -30,7 +33,11 @@ const bcrypt = require('bcryptjs');
 const db = require('../../src/config/db');
 
 const DATA_FILE = path.join(__dirname, 'data', 'vinpearl-fiesta-phu-quoc.json');
+const IMAGE_MANIFEST_FILE = path.join(__dirname, 'data', 'vinpearl-images.manifest.json');
 const NDV_MA = 'NDV_2537'; // "Dịch vụ cho thuê lưu trú"
+// Giao diện lấy ảnh phòng từ `tiennghi_phong.pha_link` (nhóm theo tiện nghi),
+// không đọc bảng `hinhanhphong`. Vì vậy ảnh phòng được gắn vào tiện nghi này.
+const DEFAULT_PHOTO_AMENITY = 'TNP020'; // "Ban công / Cửa sổ Panorama"
 const PASSWORD_DEFAULT = 'Test@12345';
 const PRICE_DAYS = 7;
 
@@ -175,8 +182,20 @@ function toDateString(date) {
   return `${year}-${month}-${day}`;
 }
 
+/**
+ * Ảnh đã tải về bằng downloadVinpearlImages.js thì dùng đường dẫn nội bộ,
+ * chưa tải thì giữ URL gốc.
+ */
+function loadLocalImages() {
+  if (!fs.existsSync(IMAGE_MANIFEST_FILE)) return new Map();
+  const manifest = JSON.parse(fs.readFileSync(IMAGE_MANIFEST_FILE, 'utf8'));
+  return new Map(manifest.images.map((image) => [image.url, image.path]));
+}
+
 async function seed(client, data, options) {
   const nextCode = createCodeGenerator(client);
+  const localImages = loadLocalImages();
+  const imageLink = (url) => localImages.get(url) || url;
   const stats = {
     hotel: 0,
     zone: 0,
@@ -185,6 +204,7 @@ async function seed(client, data, options) {
     rooms: 0,
     hotelImages: 0,
     roomImages: 0,
+    roomPhotos: 0,
     amenities: 0,
     prices: 0,
     statuses: 0,
@@ -261,7 +281,7 @@ async function seed(client, data, options) {
         `INSERT INTO hinhanhkhachsan
            (haks_ma, haks_link, haks_anhchinh, haks_mota, haks_sothutu, ks_ma)
          VALUES ($1, $2, $3, $4, $5, $6)`,
-        [haksMa, data.hotel.images[i], i === 0, 'Ảnh khách sạn', i + 1, ksMa]
+        [haksMa, imageLink(data.hotel.images[i]), i === 0, 'Ảnh khách sạn', i + 1, ksMa]
       );
       stats.hotelImages += 1;
     }
@@ -289,6 +309,12 @@ async function seed(client, data, options) {
     if (amenityNames.size !== data.amenities.length) {
       console.warn(
         `Cảnh báo: ${data.amenities.length - amenityNames.size} mã tiện nghi không có trong bảng tien_nghi, sẽ bỏ qua.`
+      );
+    }
+    const photoAmenity = data.photoAmenity || DEFAULT_PHOTO_AMENITY;
+    if (options.images && !amenityNames.has(photoAmenity)) {
+      console.warn(
+        `Cảnh báo: tiện nghi chứa ảnh phòng (${photoAmenity}) không nằm trong danh sách tiện nghi, phòng sẽ không có ảnh.`
       );
     }
   }
@@ -342,25 +368,46 @@ async function seed(client, data, options) {
             `INSERT INTO hinhanhphong
                (haphong_ma, haphong_link, haphong_anhchinh, haphong_mota, phong_ma)
              VALUES ($1, $2, $3, $4, $5)`,
-            [haphongMa, type.images[imgIndex], imgIndex === 0, 'Ảnh phòng', phongMa]
+            [haphongMa, imageLink(type.images[imgIndex]), imgIndex === 0, 'Ảnh phòng', phongMa]
           );
           stats.roomImages += 1;
         }
       }
 
-      // Tiện nghi phòng
+      // Tiện nghi phòng. Riêng tiện nghi `photoAmenity` nhận thêm ảnh của hạng phòng,
+      // vì giao diện lấy gallery ảnh phòng từ `tiennghi_phong.pha_link`.
       if (options.amenities && amenityNames.size) {
+        const photoAmenity = data.photoAmenity || DEFAULT_PHOTO_AMENITY;
         let order = 0;
         for (const [tnMa, tnTen] of amenityNames) {
-          const phaMa = await nextCode('tiennghi_phong', 'pha_ma', 'PHA', 7);
-          await client.query(
-            `INSERT INTO tiennghi_phong
-               (tn_ma, phong_ma, pha_ma, pha_link, pha_anhchinh, pha_mota,
-                pha_sothutu, tn_sothutu)
-             VALUES ($1, $2, $3, NULL, false, $4, $5, $5)`,
-            [tnMa, phongMa, phaMa, tnTen, order]
-          );
-          stats.amenities += 1;
+          const photos =
+            options.images && tnMa === photoAmenity && type.images.length
+              ? type.images
+              : [null];
+
+          for (let photoIndex = 0; photoIndex < photos.length; photoIndex += 1) {
+            const phaMa = await nextCode('tiennghi_phong', 'pha_ma', 'PHA', 7);
+            const link = photos[photoIndex] ? imageLink(photos[photoIndex]) : null;
+            await client.query(
+              `INSERT INTO tiennghi_phong
+                 (tn_ma, phong_ma, pha_ma, pha_link, pha_anhchinh, pha_mota,
+                  pha_sothutu, tn_sothutu)
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+              [
+                tnMa,
+                phongMa,
+                phaMa,
+                link,
+                Boolean(link) && photoIndex === 0,
+                link ? `Ảnh phòng ${type.name}` : tnTen,
+                link ? photoIndex : order,
+                order,
+              ]
+            );
+            stats.amenities += 1;
+            if (link) stats.roomPhotos += 1;
+          }
+
           order += 1;
         }
       }
@@ -437,12 +484,13 @@ async function main() {
     console.log(`Phòng:          ${result.stats.rooms}`);
     console.log(`Ảnh khách sạn:  ${result.stats.hotelImages}`);
     console.log(`Ảnh phòng:      ${result.stats.roomImages}`);
+    console.log(`Ảnh gắn tiện nghi: ${result.stats.roomPhotos}`);
     console.log(`Tiện nghi phòng:${result.stats.amenities}`);
     console.log(`Giá phòng:      ${result.stats.prices}`);
     console.log(`Trạng thái duyệt: ${result.stats.statuses}`);
     console.log(`\nTài khoản test: ${result.email}`);
     console.log(`Mật khẩu test:  ${options.password}`);
-    console.log('\nLưu ý: ảnh là URL CDN Vinpearl, giá phòng là giá mô phỏng để test.');
+    console.log('\nLưu ý: ảnh dùng file nội bộ nếu đã tải (manifest), ngược lại dùng URL CDN; giá phòng là giá mô phỏng để test.');
   } catch (error) {
     await client.query('ROLLBACK');
     console.error('\nLỖI, đã ROLLBACK:', error.message);

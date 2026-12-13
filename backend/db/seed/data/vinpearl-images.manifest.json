@@ -1,0 +1,302 @@
+{
+  "generatedAt": "2026-12-13T03:58:42.955Z",
+  "source": {
+    "url": "https://vinpearl.com/vi/hotels/vinholidays-fiesta-phu-quoc",
+    "roomsUrl": "https://vinpearl.com/vi/hotels/vinholidays-fiesta-phu-quoc/rooms",
+    "galleryUrl": "https://vinpearl.com/vi/hotels/vinholidays-fiesta-phu-quoc/gallery",
+    "collectedAt": "2026-12-13",
+    "note": "Dữ liệu công khai trên trang chính thức, chỉ dùng cho môi trường test nội bộ. Ảnh được lưu dạng URL trỏ tới CDN của Vinpearl, không tải về và không dùng cho môi trường công khai. Giá phòng là giá mô phỏng để test, không phải giá thật."
+  },
+  "images": [
+    {
+      "url": "https://statics.vinpearl.com/VH1PQ_Facade3_1772702770.jpg",
+      "path": "/uploads/seed/vinpearl/hotel/01-vh1pq-facade3-1772702770-5880e6.jpg",
+      "bytes": 743847,
+      "contentType": "image/jpeg",
+      "downloaded": false,
+      "usage": [
+        "hotel"
+      ]
+    },
+    {
+      "url": "https://statics.vinpearl.com/VH1PQ_Lobby1%20(1)_1772702850.jpg",
+      "path": "/uploads/seed/vinpearl/hotel/02-vh1pq-lobby1-1-1772702850-1aae8c.jpg",
+      "bytes": 1053220,
+      "contentType": "image/jpeg",
+      "downloaded": false,
+      "usage": [
+        "hotel"
+      ]
+    },
+    {
+      "url": "https://statics.vinpearl.com/Pool%20Bar%202026%20(1)_1773132793.jpg",
+      "path": "/uploads/seed/vinpearl/hotel/03-pool-bar-2026-1-1773132793-568128.jpg",
+      "bytes": 856925,
+      "contentType": "image/jpeg",
+      "downloaded": false,
+      "usage": [
+        "hotel"
+      ]
+    },
+    {
+      "url": "https://statics.vinpearl.com/phong-studio-vinholidays-phu-quoc-1_1772702915.jpg",
+      "path": "/uploads/seed/vinpearl/hotel/04-phong-studio-vinholidays-phu-quoc-1-1772-7be1d9.jpg",
+      "bytes": 167973,
+      "contentType": "image/jpeg",
+      "downloaded": false,
+      "usage": [
+        "hotel"
+      ]
+    },
+    {
+      "url": "https://statics.vinpearl.com/VH1PQ_Standard%20Room3_1772702962.jpg",
+      "path": "/uploads/seed/vinpearl/hotel/05-vh1pq-standard-room3-1772702962-d8452b.jpg",
+      "bytes": 617437,
+      "contentType": "image/jpeg",
+      "downloaded": false,
+      "usage": [
+        "hotel"
+      ]
+    },
+    {
+      "url": "https://statics.vinpearl.com/VH1PQ_Suite%20Room11_1772703098.jpg",
+      "path": "/uploads/seed/vinpearl/hotel/06-vh1pq-suite-room11-1772703098-1ed0dc.jpg",
+      "bytes": 790958,
+      "contentType": "image/jpeg",
+      "downloaded": false,
+      "usage": [
+        "hotel"
+      ]
+    },
+    {
+      "url": "https://statics.vinpearl.com/z7602628714783_c26bbc1bc5b73d905b6e13830c1edca0_1773044651.jpg",
+      "path": "/uploads/seed/vinpearl/hotel/07-z7602628714783-c26bbc1bc5b73d905b6e13830-a49139.jpg",
+      "bytes": 537041,
+      "contentType": "image/jpeg",
+      "downloaded": false,
+      "usage": [
+        "hotel"
+      ]
+    },
+    {
+      "url": "https://statics.vinpearl.com/vinholidays-fiesta-phu-quoc-banner-gallery_1679989840.jpg",
+      "path": "/uploads/seed/vinpearl/hotel/08-vinholidays-fiesta-phu-quoc-banner-galle-bb2849.jpg",
+      "bytes": 441095,
+      "contentType": "image/jpeg",
+      "downloaded": false,
+      "usage": [
+        "hotel"
+      ]
+    },
+    {
+      "url": "https://booking-static.vinpearl.com/room_types/fea9cbc65e3d4e83b6c66186cad1f868_1_optimized%201.jpg",
+      "path": "/uploads/seed/vinpearl/rooms/01-fea9cbc65e3d4e83b6c66186cad1f868-1-optim-2b656b.jpg",
+      "bytes": 33658,
+      "contentType": "image/jpeg",
+      "downloaded": false,
+      "usage": [
+        "room"
+      ]
+    },
+    {
+      "url": "https://booking-static.vinpearl.com/room_types/57bbe7e98f6b4132871e2fe3384fc57c_2_optimized%201.jpg",
+      "path": "/uploads/seed/vinpearl/rooms/02-57bbe7e98f6b4132871e2fe3384fc57c-2-optim-3fc7c5.jpg",
+      "bytes": 25704,
+      "contentType": "image/jpeg",
+      "downloaded": false,
+      "usage": [
+        "room"
+      ]
+    },
+    {
+      "url": "https://booking-static.vinpearl.com/room_types/5285021fc92d49239b8317c339d7151a_3_optimized%201.jpg",
+      "path": "/uploads/seed/vinpearl/rooms/03-5285021fc92d49239b8317c339d7151a-3-optim-823c6e.jpg",
+      "bytes": 37687,
+      "contentType": "image/jpeg",
+      "downloaded": false,
+      "usage": [
+        "room"
+      ]
+    },
+    {
+      "url": "https://booking-static.vinpearl.com/room_types/f9cd5a02e41b4a3bb1073b66f86b1f28_b00dffcdb5094c1481b6fa5cdf82840f_Screenshot_1.png",
+      "path": "/uploads/seed/vinpearl/rooms/04-f9cd5a02e41b4a3bb1073b66f86b1f28-b00dffc-f74a00.png",
+      "bytes": 695089,
+      "contentType": "image/png",
+      "downloaded": false,
+      "usage": [
+        "room"
+      ]
+    },
+    {
+      "url": "https://booking-static.vinpearl.com/room_types/bc8091ab93e94f74a4324e4a0b57a543_5a540d77452a45f58cee7cb387d8f752_a64d76e54bde46de968101f2627c716c_1_optimized%201.jpg",
+      "path": "/uploads/seed/vinpearl/rooms/05-bc8091ab93e94f74a4324e4a0b57a543-5a540d7-238050.jpg",
+      "bytes": 29244,
+      "contentType": "image/jpeg",
+      "downloaded": false,
+      "usage": [
+        "room"
+      ]
+    },
+    {
+      "url": "https://booking-static.vinpearl.com/room_types/1a87ed9c0c6d4c378fee9c82b6c0faa0_de4e183d854943c196c09dbeebb1907a_c4854530ffb943c3972fbda5c92607ff_1_optimized%201.jpg",
+      "path": "/uploads/seed/vinpearl/rooms/06-1a87ed9c0c6d4c378fee9c82b6c0faa0-de4e183-4d2a0b.jpg",
+      "bytes": 24866,
+      "contentType": "image/jpeg",
+      "downloaded": false,
+      "usage": [
+        "room"
+      ]
+    },
+    {
+      "url": "https://booking-static.vinpearl.com/room_types/f6cdae55133d47a28013d739a8317adb_IMG_0670.jpg",
+      "path": "/uploads/seed/vinpearl/rooms/07-f6cdae55133d47a28013d739a8317adb-img-067-490309.jpg",
+      "bytes": 1315259,
+      "contentType": "image/jpeg",
+      "downloaded": false,
+      "usage": [
+        "room"
+      ]
+    },
+    {
+      "url": "https://booking-static.vinpearl.com/room_types/1007356e5e714030b6c1ac44ae684c92_IMG_0669.jpg",
+      "path": "/uploads/seed/vinpearl/rooms/08-1007356e5e714030b6c1ac44ae684c92-img-066-e28d66.jpg",
+      "bytes": 1297773,
+      "contentType": "image/jpeg",
+      "downloaded": false,
+      "usage": [
+        "room"
+      ]
+    },
+    {
+      "url": "https://booking-static.vinpearl.com/room_types/b64ee473bf5443b4a47db87f9d6e9f5c_VH1PQ_Standard%20Room4.jpg",
+      "path": "/uploads/seed/vinpearl/rooms/09-b64ee473bf5443b4a47db87f9d6e9f5c-vh1pq-s-2a9c57.jpg",
+      "bytes": 1123715,
+      "contentType": "image/jpeg",
+      "downloaded": false,
+      "usage": [
+        "room"
+      ]
+    },
+    {
+      "url": "https://booking-static.vinpearl.com/room_types/c914c1199a0445dbaf78b0a863ca69c9_Standard%20Pool%20view%202.jpg",
+      "path": "/uploads/seed/vinpearl/rooms/10-c914c1199a0445dbaf78b0a863ca69c9-standar-db799d.jpg",
+      "bytes": 29244,
+      "contentType": "image/jpeg",
+      "downloaded": false,
+      "usage": [
+        "room"
+      ]
+    },
+    {
+      "url": "https://booking-static.vinpearl.com/room_types/6b12e99237ba4c9ca7ebb43cb5ac6a38_Standard%20Pool%20view.jpg",
+      "path": "/uploads/seed/vinpearl/rooms/11-6b12e99237ba4c9ca7ebb43cb5ac6a38-standar-df3b1e.jpg",
+      "bytes": 26328,
+      "contentType": "image/jpeg",
+      "downloaded": false,
+      "usage": [
+        "room"
+      ]
+    },
+    {
+      "url": "https://booking-static.vinpearl.com/room_types/433a60cc09d94e6588ce153791369829_VH1PQ_King%20Pool.jpg",
+      "path": "/uploads/seed/vinpearl/rooms/12-433a60cc09d94e6588ce153791369829-vh1pq-k-ebee7e.jpg",
+      "bytes": 724234,
+      "contentType": "image/jpeg",
+      "downloaded": false,
+      "usage": [
+        "room"
+      ]
+    },
+    {
+      "url": "https://booking-static.vinpearl.com/room_types/c4854530ffb943c3972fbda5c92607ff_1_optimized%201.jpg",
+      "path": "/uploads/seed/vinpearl/rooms/13-c4854530ffb943c3972fbda5c92607ff-1-optim-ff534f.jpg",
+      "bytes": 24866,
+      "contentType": "image/jpeg",
+      "downloaded": false,
+      "usage": [
+        "room"
+      ]
+    },
+    {
+      "url": "https://booking-static.vinpearl.com/room_types/1e458c73e6be454587ec82dce6aa2c6e_2_optimized%201.jpg",
+      "path": "/uploads/seed/vinpearl/rooms/14-1e458c73e6be454587ec82dce6aa2c6e-2-optim-5f30e3.jpg",
+      "bytes": 29542,
+      "contentType": "image/jpeg",
+      "downloaded": false,
+      "usage": [
+        "room"
+      ]
+    },
+    {
+      "url": "https://booking-static.vinpearl.com/room_types/65497bbcf1224a568ef6bfb2247bf37d_3_optimized%201.jpg",
+      "path": "/uploads/seed/vinpearl/rooms/15-65497bbcf1224a568ef6bfb2247bf37d-3-optim-bf4fb9.jpg",
+      "bytes": 16698,
+      "contentType": "image/jpeg",
+      "downloaded": false,
+      "usage": [
+        "room"
+      ]
+    },
+    {
+      "url": "https://booking-static.vinpearl.com/room_types/b00dffcdb5094c1481b6fa5cdf82840f_Screenshot_1.png",
+      "path": "/uploads/seed/vinpearl/rooms/16-b00dffcdb5094c1481b6fa5cdf82840f-screens-eda766.png",
+      "bytes": 695089,
+      "contentType": "image/png",
+      "downloaded": false,
+      "usage": [
+        "room"
+      ]
+    },
+    {
+      "url": "https://booking-static.vinpearl.com/room_types/501649e2e6b04d7ab4536e40674cfe31_VH1PQ_Standard%20Room6.jpg",
+      "path": "/uploads/seed/vinpearl/rooms/17-501649e2e6b04d7ab4536e40674cfe31-vh1pq-s-f689aa.jpg",
+      "bytes": 500815,
+      "contentType": "image/jpeg",
+      "downloaded": false,
+      "usage": [
+        "room"
+      ]
+    },
+    {
+      "url": "https://booking-static.vinpearl.com/room_types/1228756e8f604b5db28ca713e78d222b_65497bbcf1224a568ef6bfb2247bf37d_3_optimized%201.jpg",
+      "path": "/uploads/seed/vinpearl/rooms/18-1228756e8f604b5db28ca713e78d222b-65497bb-22e866.jpg",
+      "bytes": 16698,
+      "contentType": "image/jpeg",
+      "downloaded": false,
+      "usage": [
+        "room"
+      ]
+    },
+    {
+      "url": "https://booking-static.vinpearl.com/room_types/52759c43f0d34982b151b824473fb7c5_2_optimized%201.jpg",
+      "path": "/uploads/seed/vinpearl/rooms/19-52759c43f0d34982b151b824473fb7c5-2-optim-126936.jpg",
+      "bytes": 23690,
+      "contentType": "image/jpeg",
+      "downloaded": false,
+      "usage": [
+        "room"
+      ]
+    },
+    {
+      "url": "https://booking-static.vinpearl.com/room_types/829c3ccc43e7483fae1e247c8dbfa192_VH1PQ_Standard%20Room6.jpg",
+      "path": "/uploads/seed/vinpearl/rooms/20-829c3ccc43e7483fae1e247c8dbfa192-vh1pq-s-be7fa0.jpg",
+      "bytes": 500815,
+      "contentType": "image/jpeg",
+      "downloaded": false,
+      "usage": [
+        "room"
+      ]
+    },
+    {
+      "url": "https://booking-static.vinpearl.com/room_types/4b50047498fc418f9ce763fe97ee91ce_IMG_0677.jpg",
+      "path": "/uploads/seed/vinpearl/rooms/21-4b50047498fc418f9ce763fe97ee91ce-img-067-8635c5.jpg",
+      "bytes": 1818934,
+      "contentType": "image/jpeg",
+      "downloaded": false,
+      "usage": [
+        "room"
+      ]
+    }
+  ]
+}

@@ -33,6 +33,8 @@
   "floorsNote": "Số tầng là cấu hình mô phỏng để test; nguồn không công bố số tầng.",
   "roomsPerType": 20,
   "roomsPerTypeNote": "Số phòng vật lý mỗi hạng do script sinh ra để test phân trang; tổng phòng thật của khách sạn theo nguồn là 687.",
+  "photoAmenity": "TNP020",
+  "photoAmenityNote": "Màn hình phòng lấy ảnh từ tiennghi_phong.pha_link (nhóm theo tiện nghi), không đọc bảng hinhanhphong. Ảnh của hạng phòng được gắn vào tiện nghi TNP020 (Ban công / Cửa sổ Panorama).",
   "amenities": [
     "TNP001",
     "TNP002",

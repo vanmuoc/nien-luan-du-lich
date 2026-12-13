@@ -14,8 +14,8 @@ Các trường lấy từ nguồn: tên khách sạn, địa chỉ, mô tả, t�
 URL ảnh. Các trường **mô phỏng để test**: số tầng, số phòng vật lý mỗi hạng, giá phòng.
 
 > Chỉ dùng cho môi trường test nội bộ. Nội dung và ảnh thuộc bản quyền của Vinpearl;
-> không đưa dữ liệu này lên môi trường công khai. Ảnh được lưu dưới dạng URL trỏ CDN,
-> script không tải file về.
+> không đưa dữ liệu này lên môi trường công khai. Ảnh có thể tải về backend bằng
+> `downloadVinpearlImages.js`; nếu chưa tải, script lưu URL trỏ CDN.
 
 ## Cách chạy
 
@@ -34,8 +34,8 @@ Kết quả mặc định:
 - 1 khách sạn `KS0000002` – VinHolidays Fiesta Phú Quốc
 - 1 khu, 8 tầng, 7 hạng phòng
 - 140 phòng (20 phòng/hạng)
-- 8 ảnh khách sạn, 420 ảnh phòng
-- 1.820 dòng tiện nghi phòng
+- 8 ảnh khách sạn, 420 ảnh phòng (lưu ở `hinhanhkhachsan` / `hinhanhphong`)
+- 2.100 dòng tiện nghi phòng, trong đó 420 dòng là ảnh phòng gắn vào tiện nghi `TNP020`
 - 980 dòng giá phòng mô phỏng (7 ngày tới)
 - 140 dòng trạng thái duyệt (trộn TTDP01/TTDP02/TTDP03)
 
@@ -71,3 +71,55 @@ Khách sạn khác trong database không bị ảnh hưởng.
 
 Nếu khách sạn seed đã phát sinh hóa đơn/đánh giá tham chiếu tới phòng, khóa ngoại
 `RESTRICT` sẽ chặn xóa; khi đó script báo lỗi và rollback toàn bộ.
+
+## Ảnh phòng hiển thị ở đâu
+
+Màn hình phòng (drawer chi tiết phòng, gallery) **không đọc bảng `hinhanhphong`**.
+Frontend dựng gallery từ các dòng `tiennghi_phong` có `pha_link`, nhóm theo tiện nghi:
+
+- `GET /api/tien-nghi-phong?phongMa=...` trả `tn_ma`, `tn_ten`, `pha_link`, ...
+- `PhongGallery` lấy mọi dòng có `pha_link`, chú thích ảnh = tên tiện nghi.
+
+Vì vậy script gắn ảnh của từng hạng phòng vào tiện nghi `TNP020`
+(“Ban công / Cửa sổ Panorama”, cấu hình ở `photoAmenity` trong file JSON).
+Muốn đổi tiện nghi chứa ảnh, sửa `photoAmenity` rồi chạy lại script.
+
+Bảng `hinhanhphong` / `hinhanhkhachsan` hiện không được API nào đọc; dữ liệu ở đó chỉ để
+đủ cấu trúc. File `update_image_links.sql` chỉ cập nhật 2 bảng này, **không** làm ảnh
+xuất hiện trên màn hình phòng.
+
+## Tải ảnh về hệ thống
+
+Mặc định dữ liệu seed lưu URL ảnh trỏ CDN Vinpearl. Muốn tự lưu ảnh trong backend:
+
+```bash
+# Tải toàn bộ ảnh đang dùng (8 ảnh khách sạn + 21 ảnh hạng phòng)
+node db/seed/downloadVinpearlImages.js
+```
+
+Script tải ảnh vào `backend/public/uploads/seed/vinpearl/`, ghi manifest
+`data/vinpearl-images.manifest.json` và sinh file SQL `update_image_links.sql`.
+Script **không ghi CSDL**.
+
+Sau khi chạy script, mở `backend/db/seed/update_image_links.sql` và chạy bằng
+psql/pgAdmin/DBeaver (người dùng tự chạy):
+
+```powershell
+psql -h localhost -p 5432 -U postgres -d ThuongMaiDienTuDuLich -f backend/db/seed/update_image_links.sql
+```
+
+Kiểm tra sau khi chạy:
+
+```sql
+SELECT haks_link FROM hinhanhkhachsan
+ WHERE ks_ma IN (SELECT ks_ma FROM khachsan WHERE ks_email = 'seed.vinpearl@example.local')
+ LIMIT 5;
+
+SELECT haphong_link FROM hinhanhphong LIMIT 5;
+```
+
+Link đúng có dạng `/uploads/seed/vinpearl/...`. Backend phục vụ thư mục này qua
+`/uploads` (đã có trong `server.js`).
+
+Sau khi đã có manifest, chạy lại `seedVinpearl.js` sẽ tự dùng đường dẫn ảnh nội bộ
+thay vì URL CDN.
