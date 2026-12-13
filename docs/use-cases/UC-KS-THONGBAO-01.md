@@ -18,7 +18,7 @@ Khách sạn xem các thông báo quản trị sàn đã gửi cho mình (kèm n
 ## §2. Tiền điều kiện
 
 - Đăng nhập role `hotel`; `ks_ma` lấy từ token (`getHotelId(req)`), không nhận từ client.
-- Đã chạy migration `002_create_thongbao_admin.sql`.
+- DB dev đã có 4 bảng `thongbao_admin*` (migration `002_create_thongbao_admin.sql`); từ nay thay đổi CSDL do người dùng chạy (`DB-RO-01..07`).
 - Có ít nhất 1 dòng `thongbao_admin_ks` trỏ tới `ks_ma` của khách sạn (do admin gửi — `UC-ADM-THONGBAO-01`).
 
 ## §3. Hậu điều kiện

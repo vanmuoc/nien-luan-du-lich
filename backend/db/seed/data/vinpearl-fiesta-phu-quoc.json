@@ -1,0 +1,144 @@
+{
+  "source": {
+    "url": "https://vinpearl.com/vi/hotels/vinholidays-fiesta-phu-quoc",
+    "roomsUrl": "https://vinpearl.com/vi/hotels/vinholidays-fiesta-phu-quoc/rooms",
+    "galleryUrl": "https://vinpearl.com/vi/hotels/vinholidays-fiesta-phu-quoc/gallery",
+    "collectedAt": "2026-12-13",
+    "note": "Dữ liệu công khai trên trang chính thức, chỉ dùng cho môi trường test nội bộ. Ảnh được lưu dạng URL trỏ tới CDN của Vinpearl, không tải về và không dùng cho môi trường công khai. Giá phòng là giá mô phỏng để test, không phải giá thật."
+  },
+  "hotel": {
+    "name": "VinHolidays Fiesta Phú Quốc",
+    "email": "seed.vinpearl@example.local",
+    "phone": "02973550550",
+    "rating": 4.5,
+    "addressText": "Khu Du lịch Bãi Dài, khu phố Gành Dầu, Đặc khu Phú Quốc, tỉnh An Giang",
+    "xaMa": "31078",
+    "description": "Được thiết kế theo lối kiến trúc mạnh mẽ, vững chãi nhưng không kém phần tinh tế, thu hút cùng hệ thống 687 phòng nghỉ có nội thất hiện đại và bể bơi ngoài trời 800m2, VinHolidays Fiesta Phú Quốc là lựa chọn hàng đầu để nghỉ dưỡng và gắn kết cho khách hàng từ các gia đình, nhóm bạn trẻ đến những đoàn khách số lượng lớn.\n\nNằm tại vị trí trung tâm của khu phức hợp Grand World và liền kề quần thể Vinpearl, VinHolidays Fiesta Phú Quốc cùng các trải nghiệm vui chơi giải trí và mua sắm đa dạng, hứa hẹn mang tới kì nghỉ trong mơ với chi phí hợp lý cho tất cả mọi người trong hành trình du lịch Phú Quốc.",
+    "images": [
+      "https://statics.vinpearl.com/VH1PQ_Facade3_1772702770.jpg",
+      "https://statics.vinpearl.com/VH1PQ_Lobby1%20(1)_1772702850.jpg",
+      "https://statics.vinpearl.com/Pool%20Bar%202026%20(1)_1773132793.jpg",
+      "https://statics.vinpearl.com/phong-studio-vinholidays-phu-quoc-1_1772702915.jpg",
+      "https://statics.vinpearl.com/VH1PQ_Standard%20Room3_1772702962.jpg",
+      "https://statics.vinpearl.com/VH1PQ_Suite%20Room11_1772703098.jpg",
+      "https://statics.vinpearl.com/z7602628714783_c26bbc1bc5b73d905b6e13830c1edca0_1773044651.jpg",
+      "https://statics.vinpearl.com/vinholidays-fiesta-phu-quoc-banner-gallery_1679989840.jpg"
+    ]
+  },
+  "zone": {
+    "name": "Grand World",
+    "description": "Khu phức hợp Grand World – nơi tọa lạc của VinHolidays Fiesta Phú Quốc."
+  },
+  "floors": 8,
+  "floorsNote": "Số tầng là cấu hình mô phỏng để test; nguồn không công bố số tầng.",
+  "roomsPerType": 20,
+  "roomsPerTypeNote": "Số phòng vật lý mỗi hạng do script sinh ra để test phân trang; tổng phòng thật của khách sạn theo nguồn là 687.",
+  "amenities": [
+    "TNP001",
+    "TNP002",
+    "TNP003",
+    "TNP004",
+    "TNP005",
+    "TNP008",
+    "TNP010",
+    "TNP012",
+    "TNP014",
+    "TNP015",
+    "TNP016",
+    "TNP018",
+    "TNP020"
+  ],
+  "roomTypes": [
+    {
+      "name": "Studio Suite",
+      "lpMa": "STU",
+      "capacity": 4,
+      "area": 42,
+      "description": "Studio Suite có diện tích rộng rãi từ 40 - 42.7m2 và tầm nhìn khoáng đạt, mở ra cho du khách cơ hội tận hưởng vẻ đẹp rực rỡ sắc màu của thành phố giải trí không ngủ Grand World. Phòng Studio Suite có kiến trúc hiện đại và nội thất tiện nghi, mang lại trải nghiệm lưu trú tinh tế và ấn tượng nhất cho du khách.",
+      "mockPricePerNight": 1500000,
+      "images": [
+        "https://booking-static.vinpearl.com/room_types/fea9cbc65e3d4e83b6c66186cad1f868_1_optimized%201.jpg",
+        "https://booking-static.vinpearl.com/room_types/57bbe7e98f6b4132871e2fe3384fc57c_2_optimized%201.jpg",
+        "https://booking-static.vinpearl.com/room_types/5285021fc92d49239b8317c339d7151a_3_optimized%201.jpg"
+      ]
+    },
+    {
+      "name": "Phòng Gia Đình Hướng Bể Bơi",
+      "lpMa": "FAM",
+      "capacity": 8,
+      "area": 50,
+      "description": "Phòng Gia Đình hướng bể bơi - 02 phòng đơn có cửa ở giữa nối nhau. Tạo nên không gian vừa riêng tư vừa có sự gắn kết hoàn hảo. Giờ đây gia đình bạn có thể thoải mái nghỉ dưỡng với mô hình Smart Stay siêu tiết kiệm, không gian thoải mái mà vẫn có thể chăm sóc chu đáo các thành viên trong gia đình.",
+      "mockPricePerNight": 1800000,
+      "images": [
+        "https://booking-static.vinpearl.com/room_types/f9cd5a02e41b4a3bb1073b66f86b1f28_b00dffcdb5094c1481b6fa5cdf82840f_Screenshot_1.png",
+        "https://booking-static.vinpearl.com/room_types/bc8091ab93e94f74a4324e4a0b57a543_5a540d77452a45f58cee7cb387d8f752_a64d76e54bde46de968101f2627c716c_1_optimized%201.jpg",
+        "https://booking-static.vinpearl.com/room_types/1a87ed9c0c6d4c378fee9c82b6c0faa0_de4e183d854943c196c09dbeebb1907a_c4854530ffb943c3972fbda5c92607ff_1_optimized%201.jpg"
+      ]
+    },
+    {
+      "name": "Phòng Tiêu Chuẩn Hướng Bể Bơi Hai Giường Đơn",
+      "lpMa": "TWN",
+      "capacity": 4,
+      "area": 25,
+      "description": "Phòng Tiêu Chuẩn Hướng Bể Bơi Hai Giường Đơn với diện tích 25.2 - 28.5m2 được thiết kế hiện đại, tích hợp đầy đủ tiện nghi cho kỳ lưu trú của bạn. Đây là lựa chọn lý tưởng dành cho các nhóm bạn, gia đình nhỏ hay khách đi công tác.",
+      "mockPricePerNight": 950000,
+      "images": [
+        "https://booking-static.vinpearl.com/room_types/f6cdae55133d47a28013d739a8317adb_IMG_0670.jpg",
+        "https://booking-static.vinpearl.com/room_types/1007356e5e714030b6c1ac44ae684c92_IMG_0669.jpg",
+        "https://booking-static.vinpearl.com/room_types/b64ee473bf5443b4a47db87f9d6e9f5c_VH1PQ_Standard%20Room4.jpg"
+      ]
+    },
+    {
+      "name": "Phòng Tiêu Chuẩn Hướng Bể Bơi Giường Đôi",
+      "lpMa": "DBL",
+      "capacity": 4,
+      "area": 25,
+      "description": "Phòng Tiêu Chuẩn Hướng Bể Bơi Giường Đôi với diện tích 25.2m2 - 28.5m2 được thiết kế hiện đại, tích hợp đầy đủ tiện nghi cho kỳ lưu trú của bạn. Đây là lựa chọn lý tưởng dành cho các nhóm bạn, gia đình nhỏ hay khách đi công tác.",
+      "mockPricePerNight": 950000,
+      "images": [
+        "https://booking-static.vinpearl.com/room_types/c914c1199a0445dbaf78b0a863ca69c9_Standard%20Pool%20view%202.jpg",
+        "https://booking-static.vinpearl.com/room_types/6b12e99237ba4c9ca7ebb43cb5ac6a38_Standard%20Pool%20view.jpg",
+        "https://booking-static.vinpearl.com/room_types/433a60cc09d94e6588ce153791369829_VH1PQ_King%20Pool.jpg"
+      ]
+    },
+    {
+      "name": "Phòng Tiêu Chuẩn 2 Giường Đơn",
+      "lpMa": "TWN",
+      "capacity": 4,
+      "area": 28,
+      "description": "Phòng Tiêu Chuẩn 2 Giường Đơn với diện tích 25.2 - 28.5m2 được thiết kế hiện đại, tích hợp đầy đủ tiện nghi cho kỳ lưu trú của bạn. Phòng có hai giường ngủ riêng biệt, ấm áp, là lựa chọn lý tưởng dành cho các nhóm bạn, gia đình nhỏ hay du khách đi công tác.",
+      "mockPricePerNight": 850000,
+      "images": [
+        "https://booking-static.vinpearl.com/room_types/c4854530ffb943c3972fbda5c92607ff_1_optimized%201.jpg",
+        "https://booking-static.vinpearl.com/room_types/1e458c73e6be454587ec82dce6aa2c6e_2_optimized%201.jpg",
+        "https://booking-static.vinpearl.com/room_types/65497bbcf1224a568ef6bfb2247bf37d_3_optimized%201.jpg"
+      ]
+    },
+    {
+      "name": "Phòng Gia Đình",
+      "lpMa": "FAM",
+      "capacity": 8,
+      "area": 50,
+      "description": "Family Room - 02 phòng đơn có cửa ở giữa nối nhau. Tạo nên không gian vừa riêng tư vừa có sự gắn kết hoàn hảo. Giờ đây gia đình bạn có thể thoải mái nghỉ dưỡng với mô hình Smart Stay siêu tiết kiệm, không gian thoải mái mà vẫn có thể chăm sóc chu đáo các thành viên trong gia đình.",
+      "mockPricePerNight": 1500000,
+      "images": [
+        "https://booking-static.vinpearl.com/room_types/b00dffcdb5094c1481b6fa5cdf82840f_Screenshot_1.png",
+        "https://booking-static.vinpearl.com/room_types/501649e2e6b04d7ab4536e40674cfe31_VH1PQ_Standard%20Room6.jpg",
+        "https://booking-static.vinpearl.com/room_types/1228756e8f604b5db28ca713e78d222b_65497bbcf1224a568ef6bfb2247bf37d_3_optimized%201.jpg"
+      ]
+    },
+    {
+      "name": "Phòng Tiêu Chuẩn Giường Đôi",
+      "lpMa": "DBL",
+      "capacity": 4,
+      "area": 28,
+      "description": "Phòng Tiêu Chuẩn Giường Đôi với diện tích 25.2 - 28.5m2 được thiết kế hiện đại, tích hợp đầy đủ tiện nghi cho kỳ lưu trú của bạn. Đây là lựa chọn lý tưởng dành cho các nhóm bạn, gia đình nhỏ hay khách đi công tác.",
+      "mockPricePerNight": 850000,
+      "images": [
+        "https://booking-static.vinpearl.com/room_types/52759c43f0d34982b151b824473fb7c5_2_optimized%201.jpg",
+        "https://booking-static.vinpearl.com/room_types/829c3ccc43e7483fae1e247c8dbfa192_VH1PQ_Standard%20Room6.jpg",
+        "https://booking-static.vinpearl.com/room_types/4b50047498fc418f9ce763fe97ee91ce_IMG_0677.jpg"
+      ]
+    }
+  ]
+}

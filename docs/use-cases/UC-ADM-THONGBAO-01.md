@@ -18,7 +18,7 @@ Quản trị sàn soạn một thông báo kèm **nhiều ảnh** và **nhiều 
 ## §2. Tiền điều kiện
 
 - Đăng nhập role `admin`; `stmdtl_ma` lấy từ token (`req.auth.id`), không nhận từ client.
-- Đã chạy migration `backend/db/migrations/002_create_thongbao_admin.sql` (4 bảng mới: `thongbao_admin`, `thongbao_admin_ks`, `thongbao_admin_hinhanh`, `thongbao_admin_tepdinhkem`).
+- DB dev đã có 4 bảng mới: `thongbao_admin`, `thongbao_admin_ks`, `thongbao_admin_hinhanh`, `thongbao_admin_tepdinhkem` (tạo bằng migration `backend/db/migrations/002_create_thongbao_admin.sql`). Từ nay thay đổi CSDL do người dùng chạy (`DB-RO-01..07`).
 - Có ít nhất 1 khách sạn trong bảng `khachsan` để chọn người nhận.
 - Thư mục `backend/public/uploads/thongbao/` ghi được (middleware tự tạo).
 

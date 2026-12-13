@@ -51,7 +51,7 @@ Không làm đủ 4 việc trên thì không được tạo/sửa file.
 - Không chắc → ghi **"chưa xác minh"**, không trình bày phỏng đoán như sự thật.
 - Cấm nói "đã sửa xong" khi chưa đọc lại file sau khi sửa.
 
-### 3.2. Hỏi khi mơ hồ — `CLARIFY-01..07`
+### 3.2. Hỏi khi mơ hồ — `CLARIFY-01..08`
 
 Dừng và hỏi khi gặp:
 
@@ -63,7 +63,7 @@ Dừng và hỏi khi gặp:
 | Cần thêm thư viện | `zod`, `helmet`, `react-query` |
 | Đổi hợp đồng API | Đổi format response của endpoint đang chạy |
 | Thiếu quyền truy cập | Không đọc được file/DB |
-| Ảnh hưởng dữ liệu thật | Chạy migration, xóa bản ghi |
+| Ảnh hưởng dữ liệu thật | Chạy migration, xóa bản ghi — AI **chỉ đưa lệnh**, người dùng tự chạy (§3.7) |
 
 Cấm tự chọn ngầm rồi báo "đã hiểu theo hướng...". Nếu bị yêu cầu "cứ làm đi" → ghi rõ giả định trong báo cáo và đánh dấu chỗ cần xác nhận.
 
@@ -127,6 +127,25 @@ Mỗi task chức năng là **một mạch từ API tới giao diện**, không 
 - **Cấm** nói "backend xong, frontend tự làm", trừ khi người dùng yêu cầu rõ bằng văn bản.
 
 Chi tiết: §10.5 (`E2E-01..07`).
+
+### 3.7. CSDL chỉ đọc — `DB-RO-01..07`
+
+**Mặc định: AI chỉ được ĐỌC CSDL.** Mọi thay đổi CSDL do con người chạy.
+
+- **Được**: `SELECT`, xem schema/`\d`, đếm dòng, `EXPLAIN`, đọc log lỗi.
+- **Cấm** chạy lệnh ghi: `INSERT`, `UPDATE`, `DELETE`, `TRUNCATE`, `CREATE`, `ALTER`, `DROP`, `GRANT`, `REVOKE`, chạy file migration/seed, tạo dữ liệu mồi.
+- Cần đổi CSDL (bảng, cột, index, migration, sửa/xoá dữ liệu) → **đưa cho người dùng**:
+  1. File SQL/migration đầy đủ trong `backend/db/migrations/` (kèm `.down.sql` nếu schema).
+  2. Đúng lệnh cần chạy + lệnh kiểm tra kết quả.
+  3. **Dừng, chờ** người dùng báo "đã chạy" (kèm output) rồi mới code/kiểm tiếp.
+- **Cấm** giả định migration đã chạy, cấm báo "đã tạo bảng/đã sửa dữ liệu" khi người dùng chưa chạy.
+- **Cấm** đổi `.env`, xin mật khẩu, dùng tài khoản khác để lấy quyền ghi — kể cả DB dev, kể cả bảng mới.
+- Đọc tối thiểu: chỉ bảng/cột cần cho task; không dump dữ liệu cá nhân, không log mật khẩu/hash/token.
+- Phát hiện dữ liệu sai → báo cáo + đề xuất câu SQL sửa; **không tự sửa**.
+
+Kiểm thử chức năng qua API/UI có thể tạo dữ liệu nghiệp vụ trong phạm vi UC đã duyệt, nhưng phải dọn sạch sau khi kiểm; nếu cần xoá dữ liệu thật hoặc seed hàng loạt → đưa SQL cho người dùng chạy.
+
+Chi tiết: §7.5 (`BE-SQL-*`, `DB-RO-01..07`).
 
 ---
 
@@ -248,3 +267,5 @@ Script tự đọc `docs/use-cases/*.md` (bỏ `README.md` và `_TEMPLATE.md`) v
 ```
 
 Thiếu mục "Cách kiểm" có output thật = task chưa xong.
+
+**Nếu task cần đổi CSDL:** báo cáo phải có file SQL/migration + đúng lệnh chạy + lệnh kiểm, và ghi rõ **"chờ người dùng chạy"**; không tự chạy, không báo "đã tạo bảng/đã sửa dữ liệu" trước khi người dùng xác nhận (`DB-RO-01..07`).

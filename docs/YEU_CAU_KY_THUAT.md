@@ -71,9 +71,9 @@
 6. **Code cho người đọc.** Máy chạy được là điều kiện cần, không phải điều kiện đủ.
 7. **Chạy được trên mọi màn hình.** 320px đến ultrawide, không vỡ layout.
 
-### 0.4. Hai quy tắc bất biến
+### 0.4. Ba quy tắc bất biến
 
-> Hai nhóm dưới đây **không có ngoại lệ**. Vi phạm bị coi là task thất bại, kể cả khi code chạy đúng.
+> Ba nhóm dưới đây **không có ngoại lệ**. Vi phạm bị coi là task thất bại, kể cả khi code chạy đúng.
 
 #### A. Không bịa — NO-FAB
 
@@ -100,6 +100,20 @@
 | CLARIFY-07 | Nếu hai tài liệu mâu thuẫn → báo rõ chỗ mâu thuẫn, không tự chọn bên. |
 | CLARIFY-08 | Mọi câu hỏi/cần xác nhận phải đưa ra **dạng trắc nghiệm** để người dùng chọn (A/B/C…, tối đa 4 phương án, phương án đề xuất đứng đầu và ghi rõ "đề xuất"). Nếu công cụ có hỗ trợ thì dùng bảng chọn (`question`); không hỏi mở khi có thể quy về lựa chọn. |
 
+#### C. CSDL chỉ đọc — DB-READ-ONLY
+
+> AI **chỉ đọc** CSDL. Mọi lệnh ghi do con người chạy. Áp dụng cho **mọi** DB, kể cả DB dev và bảng mới.
+
+| Mã | Quy tắc |
+|---|---|
+| DB-RO-01 | Chỉ được chạy `SELECT`, xem schema (`\d`), đếm dòng, `EXPLAIN`, đọc log lỗi. |
+| DB-RO-02 | **Cấm** chạy `INSERT`, `UPDATE`, `DELETE`, `TRUNCATE`, `CREATE`, `ALTER`, `DROP`, `GRANT`, `REVOKE`; cấm chạy file migration/seed, tạo dữ liệu mồi. |
+| DB-RO-03 | Cần đổi CSDL → tạo file SQL/migration đầy đủ (kèm `.down.sql` nếu schema), đưa **đúng lệnh chạy + lệnh kiểm**, rồi **dừng chờ** người dùng tự chạy. |
+| DB-RO-04 | Chỉ code/kiểm tiếp sau khi người dùng xác nhận "đã chạy" (kèm output thật). Cấm giả định migration đã chạy. |
+| DB-RO-05 | Cấm đổi `.env`, xin mật khẩu, dùng tài khoản khác để lấy quyền ghi — kể cả DB dev. |
+| DB-RO-06 | Đọc tối thiểu: chỉ bảng/cột cần cho task; không dump dữ liệu cá nhân; không log mật khẩu/hash/token. |
+| DB-RO-07 | Phát hiện dữ liệu sai → báo cáo + đề xuất SQL sửa; **không tự sửa**. Kiểm thử qua API/UI được tạo dữ liệu nghiệp vụ trong phạm vi UC đã duyệt nhưng phải dọn sạch; xoá dữ liệu thật/seed hàng loạt → đưa SQL cho người dùng. |
+
 **MUST hỏi ngay khi gặp:**
 
 | Tình huống | Ví dụ |
@@ -110,7 +124,7 @@
 | Cần thêm thư viện | Muốn dùng `zod`, `helmet`, `react-query` |
 | Đổi hợp đồng API | Đổi response format của endpoint đang chạy |
 | Thiếu quyền truy cập | Không đọc được file/DB/service |
-| Ảnh hưởng dữ liệu thật | Chạy migration, xóa bản ghi |
+| Ảnh hưởng dữ liệu thật | Chạy migration, xóa bản ghi — AI **chỉ đưa lệnh**, người dùng tự chạy (`DB-RO-03`) |
 | Yêu cầu UI mâu thuẫn | Vừa "full width" vừa "không giãn chữ" |
 
 **Mẫu câu hỏi chuẩn:**
@@ -886,6 +900,8 @@ module.exports = TinhModel;
 | BE-SQL-08 | Không dùng `SELECT *` trong JOIN lớn; đặt alias rõ (`t.th_ma AS ma_tinh`). |
 | BE-SQL-09 | `ILIKE '%x%'` chỉ trên tập nhỏ; tập lớn dùng full-text index. |
 | BE-SQL-10 | Không mở transaction trong lúc chờ I/O ngoài (upload, email). |
+
+**Quyền của AI:** chỉ đọc CSDL. Không chạy lệnh ghi/migration; tạo file SQL rồi đưa lệnh cho người dùng chạy (`DB-RO-01..07`, §0.4-C).
 
 ### 7.6. Transaction
 
@@ -2030,9 +2046,10 @@ TRƯỚC KHI VIẾT
 [ ] Grep tên hàm/biến cần dùng để chắc chắn tồn tại
 [ ] Kiểm tra package.json trước khi dùng thư viện
 [ ] Xác định file nào sẽ tạo, file nào sẽ sửa
-[ ] Mơ hồ → HỎI lại (CLARIFY-01..07)
+[ ] Mơ hồ → HỎI lại (CLARIFY-01..08)
 [ ] Không bịa endpoint/bảng/cột/hàm/thư viện/kết quả test (NOFAB-01..07)
 [ ] Không tự git add/commit/push — chỉ đề xuất lệnh (GIT-07..12)
+[ ] CSDL chỉ đọc — không chạy lệnh ghi/migration; đưa lệnh cho người dùng (DB-RO-01..07)
 
 KHI VIẾT BACKEND
 [ ] Đã đọc UC tương ứng — không có UC thì đã dừng và hỏi (UC-02)
