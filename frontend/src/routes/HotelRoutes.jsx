@@ -15,6 +15,7 @@ const PhongTangPage = lazy(() => import("../pages/hotel/PhongTangPage"));
 const QuanLyTienNghiPhong = lazy(() => import("../pages/hotel/QuanLyTienNghiPhong"));
 const KhungGioCRUD = lazy(() => import("../pages/hotel/KhungGioCRUD"));
 const QuanLyTatCaPhong = lazy(() => import("../pages/hotel/QuanLyTatCaPhong"));
+const ThongBaoKS = lazy(() => import("../pages/hotel/ThongBao"));
 
 const HotelRoutes = () => {
   return (
@@ -50,6 +51,7 @@ const HotelRoutes = () => {
         <Route path="quan-ly-tien-nghi-phong" element={lazyPage(QuanLyTienNghiPhong)} />
         <Route path="khung-gio" element={lazyPage(KhungGioCRUD)} />
         <Route path="quan-ly-tat-ca-phong" element={lazyPage(QuanLyTatCaPhong)} />
+        <Route path="thong-bao" element={lazyPage(ThongBaoKS)} />
       </Route>
     </Route>
   );

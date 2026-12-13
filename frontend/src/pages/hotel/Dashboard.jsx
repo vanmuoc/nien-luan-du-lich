@@ -32,7 +32,7 @@ const HOTEL_MENU = [
   },
   {
     title: "Thông báo và kiến nghị",
-    path: "",
+    path: "/hotel/thong-bao",
   },
 ];
 

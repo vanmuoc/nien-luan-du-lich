@@ -226,11 +226,14 @@ const DashboardLayout = ({
 
   const pageTitle = useMemo(
     () =>
-      flattenMenu(menuConfig).find(
-        (item) =>
-          location.pathname === item.path ||
-          location.pathname.startsWith(item.path + "/"),
-      )?.title || title,
+      flattenMenu(menuConfig)
+        // Mục chưa có đường dẫn (đang phát triển) không được khớp mọi route.
+        .filter((item) => item.path)
+        .find(
+          (item) =>
+            location.pathname === item.path ||
+            location.pathname.startsWith(item.path + "/"),
+        )?.title || title,
     [menuConfig, location.pathname, title],
   );
 

@@ -9,6 +9,7 @@ const CrudDrawer = ({
   error,
   submitting = false,
   wide = false,
+  submitLabel,
 }) => {
   return (
     // Khung cố định + overflow-hidden: panel trượt ra ngoài không tạo cuộn ngang (FE-RSP-02)
@@ -73,7 +74,7 @@ const CrudDrawer = ({
             className="min-h-11 rounded-lg bg-primary-container px-5 py-2 text-label-md font-label-md font-semibold text-on-primary shadow-sm transition-all hover:bg-primary disabled:cursor-not-allowed disabled:opacity-60"
             type="button"
           >
-            {submitting ? "Đang lưu..." : isEditing ? "Lưu thay đổi" : "Thêm mới"}
+            {submitting ? "Đang lưu..." : submitLabel || (isEditing ? "Lưu thay đổi" : "Thêm mới")}
           </button>
         </div>
       </aside>

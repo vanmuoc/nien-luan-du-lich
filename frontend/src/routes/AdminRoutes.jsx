@@ -10,6 +10,7 @@ const MaGiamGiaSanCRUD = lazy(() => import("../pages/admin/MaGiamGiaSanCRUD"));
 const PhiChiecKhauCRUD = lazy(() => import("../pages/admin/PhiChiecKhauCRUD"));
 const DuyetPhongCRUD = lazy(() => import("../pages/admin/DuyetPhongCRUD"));
 const AdminHotelManagement = lazy(() => import("../pages/admin/AdminHotelManagement"));
+const ThongBaoAdmin = lazy(() => import("../pages/admin/ThongBaoAdmin"));
 
 // Danh mục tra cứu: tách chunk riêng, chỉ tải khi mở (FE-LZY-01/08)
 const TinhXaCRUD = lazy(() => import("../pages/admin/TinhXaCRUD"));
@@ -21,12 +22,6 @@ const LoaiPhongCRUD = lazy(() => import("../pages/admin/LoaiPhongCRUD"));
 const TrangThaiPhongCRUD = lazy(() => import("../pages/admin/trangThaiPhongCRUD"));
 const TrangThaiSanhCRUD = lazy(() => import("../pages/admin/trangThaiSanhCRUD"));
 const LoaiDichVuKSCRUD = lazy(() => import("../pages/admin/LoaiDichVuKSCRUD"));
-
-const ThongBao = () => (
-  <div className="p-4 bg-white rounded shadow">
-    Trang Thông báo (Đang phát triển)
-  </div>
-);
 
 const AdminRoutes = () => {
   return (
@@ -45,7 +40,7 @@ const AdminRoutes = () => {
 
         <Route path="trang-thai-don" element={lazyPage(TrangThaiDonCRUD)} />
         <Route path="trang-thai-lich-trinh" element={lazyPage(TrangThaiLichTrinhCRUD)} />
-        <Route path="thong-bao" element={<ThongBao />} />
+        <Route path="thong-bao" element={lazyPage(ThongBaoAdmin)} />
         <Route path="quan-ly-thong-tin-dia-ly" element={lazyPage(TinhXaCRUD)} />
         <Route path="ngan-hang" element={lazyPage(NganHangCRUD)} />
         <Route path="ma-giam-gia-san" element={lazyPage(MaGiamGiaSanCRUD)} />
