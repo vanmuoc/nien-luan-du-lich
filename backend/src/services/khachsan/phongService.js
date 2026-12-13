@@ -111,6 +111,37 @@ const PhongService = {
     return { items, meta: buildMeta(query, total) };
   },
 
+  /** Ba badge dashboard: tổng / chờ duyệt / đã duyệt của cả tầng (gồm phòng vật lý). */
+  getStats: async (ksMa, tangStt) => {
+    const tang = await PhongModel.findOwnedTang(tangStt, ksMa);
+    if (!tang) throw AppError.notFound('Không tìm thấy tầng');
+
+    const stats = await PhongModel.getStatusCountsByTang(tangStt);
+    return {
+      tong: stats.tong,
+      choDuyet: stats.cho_duyet,
+      daDuyet: stats.da_duyet,
+    };
+  },
+
+  /** Chi tiết một phòng kèm phòng cha/con để panel biết nhóm mà không tải cả tầng. */
+  getRoom: async (ksMa, id) => {
+    const phong = await PhongModel.getDetail(id);
+    if (!phong || String(phong.ks_ma) !== String(ksMa)) {
+      throw AppError.notFound('Không tìm thấy phòng');
+    }
+
+    let parent = null;
+    let children = [];
+    if (phong.nhom_phong_ma) {
+      const group = await PhongModel.getGroupRooms(phong.nhom_phong_ma);
+      if (phong.is_dai_dien) children = group.filter((row) => !row.is_dai_dien);
+      else parent = group.find((row) => row.is_dai_dien) || null;
+    }
+
+    return { phong, parent, children };
+  },
+
   /**
    * Tạo phòng theo 3 chế độ: một phòng, dải phòng hoặc phòng đại diện + phòng con.
    * Kèm bảng giá, đợt giá và tiện nghi ban đầu nếu client gửi.

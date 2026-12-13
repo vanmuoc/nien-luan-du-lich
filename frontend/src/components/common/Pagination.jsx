@@ -14,6 +14,7 @@ const Pagination = ({
   disabled = false,
   className = "",
   compact = false,
+  stacked = false,
 }) => {
   const from = total === 0 ? 0 : (page - 1) * pageSize + 1;
   const to = Math.min(page * pageSize, total);
@@ -26,7 +27,9 @@ const Pagination = ({
   return (
     <nav
       aria-label="Phân trang"
-      className={`mt-4 flex flex-wrap flex-col gap-3 text-body-sm font-body-sm text-on-surface-variant sm:flex-row sm:items-center sm:justify-between ${className}`}
+      className={`mt-4 flex flex-wrap flex-col gap-3 text-body-sm font-body-sm text-on-surface-variant ${
+        stacked ? "" : "sm:flex-row sm:items-center sm:justify-between"
+      } ${className}`}
     >
       <p className="whitespace-nowrap">
         <span className="font-semibold text-on-surface">

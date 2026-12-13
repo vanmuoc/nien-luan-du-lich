@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <title>responsive-check</title>
+    <style>
+      body { margin: 0; background: #111; }
+      iframe { border: 0; display: block; }
+    </style>
+  </head>
+  <body>
+    <iframe id="f"></iframe>
+    <script>
+      const params = new URLSearchParams(location.search);
+      const width = Number(params.get('w') || 1440);
+      const height = Number(params.get('h') || 900);
+      const path = params.get('path') || '/hotel/khu-tang/tang/TANG000001';
+      const frame = document.getElementById('f');
+      frame.style.width = width + 'px';
+      frame.style.height = height + 'px';
+      frame.src = path;
+    </script>
+  </body>
+</html>

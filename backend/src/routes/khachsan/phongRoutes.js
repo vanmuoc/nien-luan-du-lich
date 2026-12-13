@@ -42,8 +42,10 @@ router.get(
 );
 
 // Phòng của khách sạn đang đăng nhập (BE-AUTH-10)
+router.get('/thong-ke', ...hotelOnly, validateQuery(validateListQuery), Controller.getStats);
 router.get('/', ...hotelOnly, validateQuery(validateListQuery), Controller.getAll);
 router.post('/', ...hotelOnly, validate(validateCreateBody), Controller.create);
+router.get('/:id', ...hotelOnly, idParam, Controller.getById);
 router.put('/:id', ...hotelOnly, idParam, validate(validateUpdateBody), Controller.update);
 router.delete('/:id', ...hotelOnly, idParam, Controller.delete);
 router.put(

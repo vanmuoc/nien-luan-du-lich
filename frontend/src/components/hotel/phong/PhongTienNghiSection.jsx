@@ -84,7 +84,9 @@ const PhongTienNghiSection = ({
             images: [],
           });
         }
-        map.get(cur.tn_ma).images.push(cur);
+        // Tiện nghi có thể không cần ảnh: dòng `pha_link` rỗng chỉ để đánh dấu
+        // phòng có tiện nghi đó, không hiển thị thành khung ảnh trống.
+        if (cur.pha_link) map.get(cur.tn_ma).images.push(cur);
       });
     }
     return [...map.values()];
@@ -386,7 +388,7 @@ const PhongTienNghiSection = ({
                     {g.tn_ten}
                   </h3>
                   <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-500">
-                    {g.images.length} ảnh
+                    {g.images.length > 0 ? `${g.images.length} ảnh` : "Không cần ảnh"}
                   </span>
                 </div>
 
@@ -439,8 +441,9 @@ const PhongTienNghiSection = ({
                 )}
               </div>
 
-              <div className="flex gap-4 overflow-x-auto pb-2">
-                {g.images.map((img, imgIndex) => (
+              {g.images.length > 0 && (
+                <div className="flex gap-4 overflow-x-auto pb-2">
+                  {g.images.map((img, imgIndex) => (
                   <div
                     key={img.pha_ma}
                     className="w-32 shrink-0 space-y-1 relative group"
@@ -509,12 +512,8 @@ const PhongTienNghiSection = ({
                     )}
                   </div>
                 ))}
-                {g.images.length === 0 && (
-                  <p className="text-sm text-slate-400 italic py-2">
-                    Chưa có ảnh nào cho tiện nghi này.
-                  </p>
-                )}
-              </div>
+                </div>
+              )}
             </div>
           ))}
         </div>

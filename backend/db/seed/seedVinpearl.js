@@ -327,9 +327,9 @@ async function seed(client, data, options) {
     const dmpMa = await nextCode('danhmucphong', 'dmp_ma', 'DMP', 7);
 
     await client.query(
-      `INSERT INTO danhmucphong (dmp_ma, dmp_ten, dmp_mota, dmp_icon, dmp_danhgia, ks_ma)
-       VALUES ($1, $2, $3, NULL, $4, $5)`,
-      [dmpMa, type.name, type.description || null, 4, ksMa]
+      `INSERT INTO danhmucphong (dmp_ma, dmp_ten, dmp_mota, dmp_icon, ks_ma)
+       VALUES ($1, $2, $3, NULL, $4)`,
+      [dmpMa, type.name, type.description || null, ksMa]
     );
     stats.roomTypes += 1;
 
@@ -342,10 +342,10 @@ async function seed(client, data, options) {
 
       await client.query(
         `INSERT INTO phong
-           (phong_ma, phong_ten, phong_succhua, phong_danhgia, phong_luotthich,
+           (phong_ma, phong_ten, phong_succhua, phong_luotthich,
             phong_luotxem, phong_luotmua, tang_stt, dmp_ma, lp_ma, ndv_ma,
             is_dai_dien, nhom_phong_ma)
-         VALUES ($1, $2, $3, 4, 0, 0, 0, $4, $5, $6, $7, $8, $9)`,
+         VALUES ($1, $2, $3, 0, 0, 0, $4, $5, $6, $7, $8, $9)`,
         [
           phongMa,
           phongTen,

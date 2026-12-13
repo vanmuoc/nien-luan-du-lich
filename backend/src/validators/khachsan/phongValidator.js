@@ -66,6 +66,9 @@ function validatePageQuery(query = {}) {
   const dmpMa = readCode(errors, 'dmpMa', query.dmpMa, 'mã danh mục phòng');
   if (errors.length) fail(errors);
 
+  // `chiChon=true`: chỉ phòng đại diện hoặc phòng độc lập (cột chọn phòng).
+  const chiChon = query.chiChon === true || query.chiChon === 'true';
+
   // page/pageSize do `parsePaging` kẹp về khoảng hợp lệ (API-07)
   return {
     ...parsePaging(query),
@@ -73,6 +76,7 @@ function validatePageQuery(query = {}) {
     khuMa,
     tangStt,
     dmpMa,
+    chiChon,
   };
 }
 

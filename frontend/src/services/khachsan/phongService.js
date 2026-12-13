@@ -3,12 +3,19 @@ import axiosClient from '../../config/axiosClient';
 import { unwrap, unwrapPage } from '../../config/http';
 
 export const phongService = {
-  /** Phòng theo tầng (phân trang không cần vì mỗi tầng ít phòng). */
+  /** Phòng theo tầng (tương thích cũ — trang tầng dùng `getPage` phân trang). */
   getAllByTang: (tangStt) =>
     axiosClient.get('/phong', { params: { tangStt } }).then(unwrap),
 
   /** Danh sách phòng phân trang phía server (FE-PAG-01). */
   getPage: (params) => axiosClient.get('/phong/page', { params }).then(unwrapPage),
+
+  /** Ba badge dashboard của tầng (UC-KS-PHONG-01). */
+  getStatsByTang: (tangStt) =>
+    axiosClient.get('/phong/thong-ke', { params: { tangStt } }).then(unwrap),
+
+  /** Chi tiết phòng + phòng cha/con (UC-KS-PHONG-01). */
+  getById: (id) => axiosClient.get(`/phong/${id}`).then(unwrap),
 
   create: (data) => axiosClient.post('/phong', data).then(unwrap),
   update: (id, data) => axiosClient.put(`/phong/${id}`, data).then(unwrap),

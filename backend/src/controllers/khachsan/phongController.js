@@ -25,6 +25,26 @@ const PhongController = {
     }
   },
 
+  /** Đếm phòng của tầng theo trạng thái — 3 badge dashboard (UC-KS-PHONG-01). */
+  getStats: async (req, res, next) => {
+    try {
+      const data = await PhongService.getStats(getHotelId(req), req.validatedQuery.tangStt);
+      return ok(res, data);
+    } catch (error) {
+      return next(error);
+    }
+  },
+
+  /** Chi tiết phòng + phòng cha/con cho cột chọn phòng (UC-KS-PHONG-01). */
+  getById: async (req, res, next) => {
+    try {
+      const data = await PhongService.getRoom(getHotelId(req), req.params.id);
+      return ok(res, data);
+    } catch (error) {
+      return next(error);
+    }
+  },
+
   create: async (req, res, next) => {
     try {
       const data = await PhongService.create(getHotelId(req), req.body);

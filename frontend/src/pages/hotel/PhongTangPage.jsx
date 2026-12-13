@@ -1,4 +1,4 @@
-import { useState, useEffect, useContext, useMemo } from "react";
+import { useState, useEffect, useContext, useMemo, useCallback } from "react";
 import {
   useParams,
   useNavigate,
@@ -11,6 +11,9 @@ import { phongService } from "../../services/khachsan/phongService";
 import ToastNotification from "../../components/common/Crud/ToastNotification";
 import usePhongGia from "../../hooks/usePhongGia";
 import usePhongTienNghi from "../../hooks/usePhongTienNghi";
+import { usePagedList } from "../../hooks/usePagedList";
+import { useDebouncedValue } from "../../hooks/useDebouncedValue";
+import { useColumnResize } from "../../hooks/useColumnResize";
 import PhongGallery from "../../components/hotel/phong/PhongGallery";
 import PhongTienNghiSection from "../../components/hotel/phong/PhongTienNghiSection";
 import PhongBangGiaSection from "../../components/hotel/phong/PhongBangGiaSection";
@@ -18,12 +21,16 @@ import PhongLichGia from "../../components/hotel/phong/PhongLichGia";
 import PhongThongTinPanel from "../../components/hotel/phong/PhongThongTinPanel";
 import ThemPhongPanel from "../../components/hotel/phong/ThemPhongPanel";
 import SuaPhongPanel from "../../components/hotel/phong/SuaPhongPanel";
+import PhongChonDanhSach from "../../components/hotel/phong/PhongChonDanhSach";
+import PhongChonDrawer from "../../components/hotel/phong/PhongChonDrawer";
 import {
   useToast,
   getImageUrl,
   getStatusStyle,
 } from "../../components/hotel/phong/phongShared";
 import { useConfirm } from "../../contexts/ConfirmContext";
+
+const EMPTY_STATS = { tong: 0, choDuyet: 0, daDuyet: 0 };
 
 const PhongTangPage = () => {
   const confirm = useConfirm();
@@ -40,8 +47,6 @@ const PhongTangPage = () => {
 
   const [tang, setTang] = useState(location.state?.tang || null);
   const [khuTen, setKhuTen] = useState(location.state?.khuTen || "");
-  const [phongs, setPhongs] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [previewTitle, setPreviewTitle] = useState("");
   const [isEditing, setIsEditing] = useState(false);
   const [toast, showToast] = useToast();
@@ -50,13 +55,99 @@ const PhongTangPage = () => {
   const [draftDots, setDraftDots] = useState([]);
   const [draftAmenities, setDraftAmenities] = useState([]);
   const [creationMode, setCreationMode] = useState("bulk");
-
-  // ✅ THÊM STATE NÀY ĐỂ LƯU TỒN KHO NHÁP
   const [draftQuantity, setDraftQuantity] = useState(1);
 
+  const [search, setSearch] = useState("");
+  const q = useDebouncedValue(search);
+
+  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const column = useColumnResize();
+
+  // Số liệu tầng: `key` cho biết dữ liệu ứng với lần tải nào (không setState trong effect)
+  const [statsToken, setStatsToken] = useState(0);
+  const [statsState, setStatsState] = useState({
+    key: null,
+    data: EMPTY_STATS,
+    error: "",
+  });
+
+  // Chi tiết phòng đang chọn (kèm phòng cha/con) — cùng cơ chế `key`
+  const [detailToken, setDetailToken] = useState(0);
+  const [detailState, setDetailState] = useState({
+    ma: null,
+    data: null,
+    error: "",
+  });
+
+  const phongParam = searchParams.get("phong");
+
+  // Danh sách chọn phòng phân trang server, chỉ đại diện/độc lập (FE-PAG-01)
+  const roomList = usePagedList(phongService.getPage, {
+    q,
+    paramKey: "phongPage",
+    pageSizeKey: "phongPageSize",
+    enabled: !!tang,
+    params: { tangStt: tangSttValue, chiChon: "true" },
+    removeItem: phongService.remove,
+  });
+
+  const tangLoaded = !!tang && String(tang.tang_stt) === String(tangStt);
+  const tangLoading = !tangLoaded && !!ksMa;
+  const firstRoomMa = roomList.items[0]?.phong_ma ?? null;
+
+  const statsKey = `${tangSttValue}:${statsToken}`;
+  const stats = statsState.key === statsKey ? statsState.data : EMPTY_STATS;
+  const statsLoading = !!tang && statsState.key !== statsKey;
+  const statsError = statsState.key === statsKey ? statsState.error : "";
+  const floorEmpty = !!tang && !statsLoading && stats.tong === 0;
+
+  const selectedMa = phongParam
+    ? phongParam === "new"
+      ? null
+      : phongParam
+    : firstRoomMa;
+  const isCreating = phongParam === "new" || (!phongParam && floorEmpty);
+
+  const detailReady = !!selectedMa && detailState.ma === selectedMa;
+  const detail = detailReady ? detailState.data : null;
+  const detailError = detailReady ? detailState.error : "";
+  const detailLoading = !!selectedMa && !detailReady;
+
+  // Đổi phòng ⇒ chỉ đổi `phong`, giữ nguyên tham số phân trang/tìm kiếm
+  const selectPhong = useCallback(
+    (ma) => {
+      setIsEditing(false);
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          if (ma == null) next.delete("phong");
+          else next.set("phong", String(ma));
+          return next;
+        },
+        { replace: true },
+      );
+      setPreviewTitle("");
+      if (ma === "new") {
+        setDraftQuantity(1);
+      } else {
+        setDraftRates({});
+        setDraftDots([]);
+        setDraftAmenities([]);
+      }
+      setIsDrawerOpen(false);
+    },
+    [setSearchParams],
+  );
+
+  const handleSearchChange = (value) => {
+    setSearch(value);
+    // Đổi từ khoá ⇒ về trang 1 (FE-PAG-05)
+    if (roomList.page !== 1) roomList.setPage(1);
+  };
+
+  // Tải tầng khi vào thẳng URL (không có state điều hướng)
   useEffect(() => {
-    if (tang && String(tang.tang_stt) === String(tangStt)) return;
-    if (!ksMa) return;
+    if (tangLoaded || !ksMa) return undefined;
     let active = true;
     tangService
       .getById(tangSttValue)
@@ -71,64 +162,88 @@ const PhongTangPage = () => {
     return () => {
       active = false;
     };
-  }, [tangStt, ksMa, tangSttValue]);
+  }, [tangLoaded, ksMa, tangSttValue, showToast]);
 
-  const fetchPhong = async () => {
-    try {
-      const list = (await phongService.getAllByTang(tangSttValue)) || [];
-      setPhongs(list);
-      return list;
-    } catch (error) {
-      showToast("Lỗi tải danh sách phòng", "error");
-      return null;
-    } finally {
-      setLoading(false);
-    }
-  };
-
+  // Đếm phòng theo trạng thái (3 badge dashboard)
   useEffect(() => {
-    setLoading(true);
-    setPhongs([]);
-    setIsEditing(false);
-    setDraftRates({});
-    setDraftDots([]);
-    setDraftAmenities([]);
-    fetchPhong();
-  }, [tangStt]);
+    if (!tang) return undefined;
+    let active = true;
+    phongService
+      .getStatsByTang(tangSttValue)
+      .then((data) => {
+        if (!active) return;
+        setStatsState({
+          key: `${tangSttValue}:${statsToken}`,
+          data: {
+            tong: data?.tong ?? 0,
+            choDuyet: data?.choDuyet ?? 0,
+            daDuyet: data?.daDuyet ?? 0,
+          },
+          error: "",
+        });
+      })
+      .catch((error) => {
+        if (!active) return;
+        setStatsState({
+          key: `${tangSttValue}:${statsToken}`,
+          data: EMPTY_STATS,
+          error:
+            error.response?.data?.message || "Không tải được số liệu của tầng",
+        });
+      });
+    return () => {
+      active = false;
+    };
+  }, [tang, tangSttValue, statsToken]);
 
-  const phongParam = searchParams.get("phong");
-  const isCreating = phongParam === "new" || (!loading && phongs.length === 0);
-
-  const selectedPhong = isCreating
-    ? null
-    : phongs.find((p) => String(p.phong_ma) === phongParam) ||
-      phongs[0] ||
-      null;
-
-  const selectPhong = (ma) => {
-    setIsEditing(false);
-    if (ma == null) setSearchParams({}, { replace: true });
-    else setSearchParams({ phong: String(ma) }, { replace: true });
-
-    if (ma !== "new") {
-      setDraftRates({});
-      setDraftDots([]);
-      setDraftAmenities([]);
-    } else {
-      // ✅ RESET TỒN KHO KHI BẤM THÊM PHÒNG
-      setDraftQuantity(1);
-    }
-  };
-
+  // Chi tiết phòng đang chọn
   useEffect(() => {
-    if (!isCreating) setPreviewTitle("");
-  }, [isCreating]);
+    if (!selectedMa) return undefined;
+    let active = true;
+    phongService
+      .getById(selectedMa)
+      .then((data) => {
+        if (!active) return;
+        setDetailState({ ma: selectedMa, data, error: "" });
+      })
+      .catch((error) => {
+        if (!active) return;
+        setDetailState({
+          ma: selectedMa,
+          data: null,
+          error:
+            error.response?.data?.message || "Không tải được thông tin phòng",
+        });
+      });
+    return () => {
+      active = false;
+    };
+  }, [selectedMa, detailToken]);
+
+  // Xoá hết phòng của trang hiện tại ⇒ lùi 1 trang (FE-PAG-06)
+  useEffect(() => {
+    if (roomList.loading) return;
+    if (roomList.page > 1 && roomList.total > 0 && roomList.items.length === 0) {
+      roomList.setPage(roomList.page - 1);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [roomList.loading, roomList.items.length, roomList.page, roomList.total]);
+
+  const listSelected =
+    roomList.items.find((p) => p.phong_ma === selectedMa) || null;
+  const selectedPhong = detail?.phong || listSelected || null;
+  const parentRoom = detail?.parent || null;
+  const childRooms = detail?.children || [];
+  const pinnedRoom =
+    selectedPhong && selectedMa && !listSelected ? selectedPhong : null;
+  const pinnedNote = parentRoom ? `Thuộc: ${parentRoom.phong_ten}` : "";
 
   const gia = usePhongGia(selectedPhong?.phong_ma, ksMa);
   const tn = usePhongTienNghi(selectedPhong?.phong_ma);
 
   useEffect(() => {
     if (tn.error) showToast(tn.error, "error");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tn.error]);
 
   const currentGia = isCreating
@@ -148,12 +263,12 @@ const PhongTangPage = () => {
     () =>
       currentTnData
         .filter((i) => i.pha_link || i.images?.[0]?.link)
-        .map((i) => {
+        .map((i, index) => {
           const imgObj = i.pha_link
             ? i
             : i.images.find((img) => img.anhchinh) || i.images[0];
           return {
-            key: i.pha_ma || i.tn_ma + Math.random(),
+            key: i.pha_ma || `${i.tn_ma}-${index}`,
             src: getImageUrl(imgObj.pha_link || imgObj.link),
             alt: imgObj.pha_mota || imgObj.mota || i.tn_ten,
             caption: i.tn_ten,
@@ -170,9 +285,23 @@ const PhongTangPage = () => {
     ),
   };
 
-  const handleCreate = async (baseInfo) => {
-    const before = new Set(phongs.map((p) => String(p.phong_ma)));
+  const title = isCreating
+    ? previewTitle || "Phòng mới"
+    : selectedPhong?.phong_ten || "";
 
+  const isDaiDien = isCreating
+    ? creationMode === "representative"
+    : selectedPhong?.is_dai_dien;
+
+  const reloadStats = () => setStatsToken((value) => value + 1);
+
+  const refreshDetail = () => {
+    if (!selectedMa) return;
+    setDetailState({ ma: null, data: null, error: "" });
+    setDetailToken((value) => value + 1);
+  };
+
+  const handleCreate = async (baseInfo) => {
     const ratesPayload = Object.keys(draftRates)
       .map((kg_ma) => ({
         kg_ma,
@@ -195,39 +324,53 @@ const PhongTangPage = () => {
       })),
     };
 
-    await phongService.create(payload);
+    const created = await phongService.create(payload);
     showToast("Thêm phòng thành công!");
 
     setDraftRates({});
     setDraftDots([]);
     setDraftAmenities([]);
 
-    const list = await fetchPhong();
-    if (list && list.length > 0) {
-      const fresh = list.find((p) => !before.has(String(p.phong_ma)));
-      selectPhong((fresh || list[0]).phong_ma);
-    }
+    roomList.reload();
+    reloadStats();
+
+    const fresh = Array.isArray(created)
+      ? created.find((p) => p.is_dai_dien) || created[0]
+      : created;
+    if (fresh?.phong_ma) selectPhong(fresh.phong_ma);
   };
 
   const handleEditSuccess = async () => {
     setIsEditing(false);
     showToast("Cập nhật phòng thành công!");
-    await fetchPhong();
+    refreshDetail();
+    roomList.reload();
+    reloadStats();
+  };
+
+  // Tiện nghi đổi (thêm/gỡ) ⇒ làm mới phòng đang xem + danh sách
+  const handleReloadPhong = async () => {
+    refreshDetail();
+    roomList.reload();
+    reloadStats();
   };
 
   const handleDelete = async (p) => {
     const confirmMsg = `Bạn có chắc chắn muốn xóa phòng "${p.phong_ten}"?\nHành động này không thể hoàn tác.`;
-    if (!(await confirm(confirmMsg, { title: "Xác nhận xoá", confirmText: "Xoá", danger: true }))) return;
+    if (
+      !(await confirm(confirmMsg, {
+        title: "Xác nhận xoá",
+        confirmText: "Xoá",
+        danger: true,
+      }))
+    )
+      return;
 
     try {
-      await phongService.remove(p.phong_ma);
+      selectPhong(null);
+      await roomList.remove(p.phong_ma);
+      reloadStats();
       showToast(`Đã xóa phòng ${p.phong_ten}!`, "success");
-      const list = await fetchPhong();
-      if (list && list.length > 0) {
-        selectPhong(list[0].phong_ma);
-      } else {
-        selectPhong("new");
-      }
     } catch (error) {
       showToast(error.response?.data?.message || "Lỗi khi xóa phòng", "error");
     }
@@ -237,56 +380,41 @@ const PhongTangPage = () => {
     try {
       await phongService.submitForApproval(phongMa, yeuCau);
       showToast("Đã gửi yêu cầu duyệt!");
-      await fetchPhong();
+      refreshDetail();
+      roomList.reload();
+      reloadStats();
     } catch (error) {
       showToast(error.response?.data?.message || "Lỗi", "error");
     }
   };
 
-  const tongSo = phongs.length;
-  const choDuyet = phongs.filter((p) => p.ttdp_ma === "TTDP02").length;
-  const daDuyet = phongs.filter((p) => p.ttdp_ma === "TTDP03").length;
+  const dangTaiLanDau =
+    !isCreating &&
+    !selectedPhong &&
+    (tangLoading ||
+      roomList.loading ||
+      detailLoading ||
+      (statsLoading && !phongParam));
 
-  const title = isCreating
-    ? previewTitle || "Phòng mới"
-    : selectedPhong?.phong_ten || "";
-
-  const isDaiDien = isCreating
-    ? creationMode === "representative"
-    : selectedPhong?.is_dai_dien;
-
-  const childRooms = useMemo(() => {
-    if (selectedPhong?.is_dai_dien && selectedPhong?.nhom_phong_ma) {
-      return phongs.filter(
-        (p) =>
-          p.nhom_phong_ma === selectedPhong.nhom_phong_ma && !p.is_dai_dien,
-      );
-    }
-    return [];
-  }, [phongs, selectedPhong]);
-
-  const parentRoom = useMemo(() => {
-    if (
-      selectedPhong &&
-      !selectedPhong.is_dai_dien &&
-      selectedPhong.nhom_phong_ma
-    ) {
-      return phongs.find(
-        (p) => p.nhom_phong_ma === selectedPhong.nhom_phong_ma && p.is_dai_dien,
-      );
-    }
-    return null;
-  }, [phongs, selectedPhong]);
-
-  const displayedTabRooms = phongs.filter(
-    (p) => p.is_dai_dien || !p.nhom_phong_ma,
-  );
+  const listProps = {
+    list: roomList,
+    selectedMa,
+    isCreating,
+    search,
+    onSearchChange: handleSearchChange,
+    onSelect: selectPhong,
+    onCreate: () => selectPhong("new"),
+    pinned: pinnedRoom,
+    pinnedNote,
+    onRetry: roomList.reload,
+  };
 
   return (
     <div className="min-h-full bg-white">
-      <div className="mx-auto max-w-[1180px] px-6 py-6 text-slate-800">
+      <div className="mx-auto w-full max-w-content px-4 py-4 text-slate-800 sm:px-6 sm:py-6">
+        {/* ===== BREADCRUMB + THỐNG KÊ ===== */}
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2 text-sm text-slate-500">
+          <div className="flex min-w-0 flex-wrap items-center gap-2 text-sm text-slate-500">
             <button
               type="button"
               onClick={() => navigate("/hotel/khu-tang")}
@@ -295,12 +423,12 @@ const PhongTangPage = () => {
               <span className="material-symbols-outlined text-[18px]">
                 arrow_back
               </span>
-              Khu & Tầng
+              Khu &amp; Tầng
             </button>
             {khuTen && (
               <>
                 <span>/</span>
-                <span>{khuTen}</span>
+                <span className="min-w-0 break-words">{khuTen}</span>
               </>
             )}
             <span>/</span>
@@ -309,182 +437,225 @@ const PhongTangPage = () => {
             </span>
           </div>
 
-          <div className="flex gap-2 text-xs">
+          <div className="flex flex-wrap gap-2 text-xs">
             <span className="rounded-full bg-slate-100 px-3 py-1 font-medium text-slate-700">
-              Tổng phòng: {tongSo}
+              Tổng phòng: {statsLoading ? "…" : stats.tong}
             </span>
             <span className="rounded-full bg-amber-50 px-3 py-1 font-medium text-amber-700">
-              Chờ duyệt: {choDuyet}
+              Chờ duyệt: {statsLoading ? "…" : stats.choDuyet}
             </span>
             <span className="rounded-full bg-emerald-50 px-3 py-1 font-medium text-emerald-700">
-              Đã duyệt: {daDuyet}
+              Đã duyệt: {statsLoading ? "…" : stats.daDuyet}
             </span>
           </div>
         </div>
 
-        <div className="mb-6 flex items-center gap-2 overflow-x-auto pb-1">
-          {displayedTabRooms.map((p) => {
-            const active =
-              !isCreating && selectedPhong?.phong_ma === p.phong_ma;
-            return (
-              <button
-                key={p.phong_ma}
-                type="button"
-                onClick={() => selectPhong(p.phong_ma)}
-                className={`flex shrink-0 items-center gap-2 rounded-full border px-4 py-1.5 text-sm font-medium transition ${
-                  active
-                    ? "border-blue-500 bg-blue-500 text-white"
-                    : "border-slate-200 bg-white text-slate-700 hover:border-blue-500/60"
-                }`}
+        {statsError && (
+          <p
+            className="mb-4 flex flex-wrap items-center gap-2 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-600"
+            role="alert"
+          >
+            {statsError}
+            <button
+              type="button"
+              onClick={reloadStats}
+              className="rounded-full border border-red-300 px-2 py-0.5 font-semibold hover:bg-red-100"
+            >
+              Thử lại
+            </button>
+          </p>
+        )}
+
+        {/* ===== THANH CHỌN PHÒNG (MOBILE) ===== */}
+        <div className="mb-4 flex items-center gap-2 rounded-xl border border-slate-200 bg-white p-2.5 shadow-sm lg:hidden">
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-bold text-slate-800">
+              {isCreating ? title : selectedPhong?.phong_ten || "Chưa có phòng"}
+            </p>
+            {!isCreating && selectedPhong && (
+              <span
+                className={`mt-0.5 inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold ${getStatusStyle(selectedPhong.ttdp_ma).badge}`}
               >
-                <span
-                  className={`h-2 w-2 rounded-full ring-1 ring-white ${getStatusStyle(p.ttdp_ma).dot}`}
-                />
-                {p.phong_ten}
-                {p.is_dai_dien && (
-                  <span className="material-symbols-outlined text-[14px]">
-                    domain
-                  </span>
-                )}
-              </button>
-            );
-          })}
+                {selectedPhong.ttdp_ten || "Chưa duyệt"}
+              </span>
+            )}
+          </div>
           <button
             type="button"
-            onClick={() => selectPhong("new")}
-            className={`flex shrink-0 items-center gap-1 rounded-full border border-dashed px-4 py-1.5 text-sm font-semibold transition ${
-              isCreating
-                ? "border-blue-500 bg-blue-500 text-white"
-                : "border-blue-500/60 text-blue-600 hover:bg-blue-50"
-            }`}
+            onClick={() => setIsDrawerOpen(true)}
+            className="inline-flex shrink-0 items-center gap-1 rounded-full bg-blue-500 px-3 py-2 text-sm font-semibold text-white transition hover:bg-blue-600"
           >
-            <span className="material-symbols-outlined text-[18px]">add</span>
-            Thêm phòng
+            <span className="material-symbols-outlined text-[18px]">
+              format_list_bulleted
+            </span>
+            Đổi phòng ({roomList.total})
           </button>
         </div>
 
-        {loading && phongs.length === 0 ? (
-          <div className="flex items-center justify-center gap-2 py-20 text-sm text-slate-500">
-            <span className="material-symbols-outlined animate-spin text-[18px]">
-              progress_activity
-            </span>
-            Đang tải...
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_380px]">
-            <div
-              key={selectedPhong?.phong_ma ?? "new"}
-              className="min-w-0 space-y-10"
-            >
-              <div className="flex flex-wrap items-center gap-3">
-                <h1 className="text-4xl font-extrabold tracking-tight text-slate-900">
-                  {title}
-                </h1>
-                {selectedPhong && (
-                  <span
-                    className={`rounded-full px-3 py-1 text-xs font-semibold ${getStatusStyle(selectedPhong.ttdp_ma).badge}`}
-                  >
-                    {selectedPhong.ttdp_ten || "Chưa gửi duyệt"}
-                  </span>
-                )}
-                {isDaiDien && (
-                  <span className="rounded-full bg-blue-100 px-3 py-1 text-xs font-bold text-blue-700">
-                    Phòng đại diện
-                  </span>
-                )}
-                {parentRoom && (
-                  <span className="rounded-full bg-orange-100 px-3 py-1 text-xs font-bold text-orange-700">
-                    Thuộc: {parentRoom.phong_ten}
-                  </span>
-                )}
+        {/* ===== 3 CỘT: PHÒNG | DASHBOARD | THÔNG TIN ===== */}
+        <div className="lg:flex lg:items-start lg:gap-3 xl:gap-6">
+          <aside
+            aria-label="Danh sách phòng"
+            style={{ width: column.width }}
+            className="hidden shrink-0 lg:sticky lg:top-4 lg:flex lg:h-[calc(100dvh-2rem)] lg:flex-col lg:overflow-hidden lg:rounded-2xl lg:border lg:border-slate-200 lg:bg-white lg:shadow-sm"
+          >
+            <PhongChonDanhSach {...listProps} />
+          </aside>
+
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Kéo để đổi độ rộng danh sách phòng"
+            aria-valuemin={column.min}
+            aria-valuemax={column.max}
+            aria-valuenow={column.width}
+            tabIndex={0}
+            {...column.separatorProps}
+            className={`sticky top-4 hidden h-[calc(100dvh-2rem)] w-1.5 shrink-0 cursor-col-resize rounded-full bg-slate-200 transition-colors hover:bg-blue-500/50 focus:bg-blue-500/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 lg:block ${
+              column.dragging ? "bg-blue-500/60" : ""
+            }`}
+          />
+
+          <div className="min-w-0 flex-1">
+            {detailError && (
+              <div
+                className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+                role="alert"
+              >
+                {detailError}
+                <button
+                  type="button"
+                  onClick={refreshDetail}
+                  className="rounded-full border border-red-300 px-2 py-0.5 text-xs font-semibold hover:bg-red-100"
+                >
+                  Thử lại
+                </button>
               </div>
+            )}
 
-              <PhongGallery
-                images={galleryImages}
-                emptyTitle={
-                  isCreating ? "Ảnh phòng sẽ hiển thị tại đây" : undefined
-                }
-                emptyHint={
-                  isCreating
-                    ? "Thêm tiện nghi kèm ảnh ở bên dưới để xem trước."
-                    : undefined
-                }
-              />
+            {dangTaiLanDau ? (
+              <div className="space-y-4" aria-label="Đang tải phòng">
+                <div className="h-9 w-2/3 animate-pulse rounded-lg bg-slate-100" />
+                <div className="h-56 animate-pulse rounded-2xl bg-slate-100" />
+                <div className="h-40 animate-pulse rounded-2xl bg-slate-100" />
+              </div>
+            ) : isCreating || selectedPhong ? (
+              <div
+                key={selectedPhong?.phong_ma ?? "new"}
+                className="min-w-0 space-y-8"
+              >
+                <div className="flex flex-wrap items-center gap-3">
+                  <h1 className="break-words text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">
+                    {title}
+                  </h1>
+                  {selectedPhong && (
+                    <span
+                      className={`rounded-full px-3 py-1 text-xs font-semibold ${getStatusStyle(selectedPhong.ttdp_ma).badge}`}
+                    >
+                      {selectedPhong.ttdp_ten || "Chưa gửi duyệt"}
+                    </span>
+                  )}
+                  {isDaiDien && (
+                    <span className="rounded-full bg-blue-100 px-3 py-1 text-xs font-bold text-blue-700">
+                      Phòng đại diện
+                    </span>
+                  )}
+                  {parentRoom && (
+                    <span className="rounded-full bg-orange-100 px-3 py-1 text-xs font-bold text-orange-700">
+                      Thuộc: {parentRoom.phong_ten}
+                    </span>
+                  )}
+                </div>
 
-              <PhongTienNghiSection
-                phong={isCreating ? { phong_ten: "Phòng mới" } : selectedPhong}
-                isCreating={isCreating}
-                isReadOnly={!!parentRoom}
-                data={currentTnData}
-                loading={isCreating ? false : tn.loading}
-                reload={isCreating ? () => {} : tn.reload}
-                draftAmenities={draftAmenities}
-                setDraftAmenities={setDraftAmenities}
-                showToast={showToast}
-                reloadPhong={fetchPhong} // ✅ THÊM DÒNG NÀY
-              />
-
-              <PhongBangGiaSection
-                phong={isCreating ? { phong_ten: "Phòng mới" } : selectedPhong}
-                isCreating={isCreating}
-                isDaiDien={isDaiDien}
-                isReadOnly={!!parentRoom}
-                gia={currentGia}
-                showToast={showToast}
-                expectedQuantity={draftQuantity} // ✅ TRUYỀN PROP NÀY XUỐNG
-              />
-
-              <PhongLichGia
-                phong={isCreating ? null : selectedPhong}
-                gia={currentGia}
-              />
-            </div>
-
-            <aside className="lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:self-start lg:overflow-y-auto lg:pr-1">
-              {isCreating ? (
-                <ThemPhongPanel
-                  tang={tang}
-                  khuTen={khuTen}
-                  tangStt={tangSttValue}
-                  ksMa={ksMa}
-                  onSubmit={handleCreate}
-                  onCancel={
-                    phongs.length > 0
-                      ? () => selectPhong(phongs[0].phong_ma)
-                      : null
+                <PhongGallery
+                  images={galleryImages}
+                  emptyTitle={
+                    isCreating ? "Ảnh phòng sẽ hiển thị tại đây" : undefined
                   }
-                  onPreview={setPreviewTitle}
-                  onModeChange={setCreationMode}
-                  onQuantityChange={setDraftQuantity} // ✅ BẮT SỰ KIỆN THAY ĐỔI SỐ LƯỢNG
+                  emptyHint={
+                    isCreating
+                      ? "Thêm tiện nghi kèm ảnh ở bên dưới để xem trước."
+                      : undefined
+                  }
                 />
-              ) : isEditing ? (
-                <SuaPhongPanel
-                  phong={selectedPhong}
-                  ksMa={ksMa}
-                  onSuccess={handleEditSuccess}
-                  onCancel={() => setIsEditing(false)}
+
+                <PhongTienNghiSection
+                  phong={isCreating ? { phong_ten: "Phòng mới" } : selectedPhong}
+                  isCreating={isCreating}
+                  isReadOnly={!!parentRoom}
+                  data={currentTnData}
+                  loading={isCreating ? false : tn.loading}
+                  reload={isCreating ? () => {} : tn.reload}
+                  draftAmenities={draftAmenities}
+                  setDraftAmenities={setDraftAmenities}
+                  showToast={showToast}
+                  reloadPhong={handleReloadPhong}
                 />
-              ) : (
-                selectedPhong && (
-                  <PhongThongTinPanel
-                    key={selectedPhong.phong_ma}
-                    phong={selectedPhong}
-                    parentRoom={parentRoom}
-                    childRooms={childRooms}
-                    onSelectPhong={selectPhong}
-                    tang={tang}
-                    khuTen={khuTen}
-                    progress={progress}
-                    onSubmitApproval={handleSubmitApproval}
-                    onDelete={handleDelete}
-                    onEdit={() => setIsEditing(true)}
-                  />
-                )
-              )}
-            </aside>
+
+                <PhongBangGiaSection
+                  phong={isCreating ? { phong_ten: "Phòng mới" } : selectedPhong}
+                  isCreating={isCreating}
+                  isDaiDien={isDaiDien}
+                  isReadOnly={!!parentRoom}
+                  gia={currentGia}
+                  showToast={showToast}
+                  expectedQuantity={draftQuantity}
+                />
+
+                <PhongLichGia
+                  phong={isCreating ? null : selectedPhong}
+                  gia={currentGia}
+                />
+              </div>
+            ) : null}
           </div>
-        )}
+
+          <aside className="mt-6 w-full lg:mt-0 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:w-[320px] lg:shrink-0 lg:self-start lg:overflow-y-auto lg:pr-1 xl:w-[380px]">
+            {isCreating ? (
+              <ThemPhongPanel
+                tang={tang}
+                khuTen={khuTen}
+                tangStt={tangSttValue}
+                ksMa={ksMa}
+                onSubmit={handleCreate}
+                onCancel={firstRoomMa ? () => selectPhong(firstRoomMa) : null}
+                onPreview={setPreviewTitle}
+                onModeChange={setCreationMode}
+                onQuantityChange={setDraftQuantity}
+              />
+            ) : isEditing && selectedPhong ? (
+              <SuaPhongPanel
+                phong={selectedPhong}
+                ksMa={ksMa}
+                onSuccess={handleEditSuccess}
+                onCancel={() => setIsEditing(false)}
+              />
+            ) : selectedPhong ? (
+              <PhongThongTinPanel
+                key={selectedPhong.phong_ma}
+                phong={selectedPhong}
+                parentRoom={parentRoom}
+                childRooms={childRooms}
+                onSelectPhong={selectPhong}
+                tang={tang}
+                khuTen={khuTen}
+                progress={progress}
+                onSubmitApproval={handleSubmitApproval}
+                onDelete={handleDelete}
+                onEdit={() => setIsEditing(true)}
+              />
+            ) : null}
+          </aside>
+        </div>
       </div>
+
+      <PhongChonDrawer
+        isOpen={isDrawerOpen}
+        onClose={() => setIsDrawerOpen(false)}
+      >
+        <PhongChonDanhSach {...listProps} />
+      </PhongChonDrawer>
+
       <ToastNotification toast={toast} />
     </div>
   );

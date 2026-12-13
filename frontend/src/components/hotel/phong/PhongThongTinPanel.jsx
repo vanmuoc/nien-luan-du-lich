@@ -4,7 +4,6 @@ import {
   labelCls,
   noteCls,
   primaryBtnCls,
-  ghostBtnCls,
 } from "./phongShared";
 
 const readonlyCls =
@@ -50,7 +49,7 @@ const ThongTinPanel = ({
     <div className="space-y-4">
       <div className="flex items-start justify-between">
         <div>
-          <p className="text-[15px] text-[#ff5a6a]">
+          <p className="text-[15px] text-blue-600">
             Phòng thuộc Tầng {tang?.tang_ten ?? ""}
             {khuTen ? ` - ${khuTen}` : ""}
           </p>
@@ -136,7 +135,7 @@ const ThongTinPanel = ({
 
       {phong.yeu_cau_ks && (
         <div className="rounded-sm bg-slate-50 px-3 py-2 text-sm text-slate-600">
-          <span className="font-semibold text-[#ff5a6a]">Yêu cầu KS: </span>
+          <span className="font-semibold text-blue-600">Yêu cầu KS: </span>
           {phong.yeu_cau_ks}
         </div>
       )}
@@ -156,7 +155,7 @@ const ThongTinPanel = ({
               className={`flex items-center gap-2 text-sm ${c.done ? "text-slate-800" : "text-slate-400"}`}
             >
               <span
-                className={`material-symbols-outlined text-[20px] ${c.done ? "text-[#ff5a6a]" : "text-slate-300"}`}
+                className={`material-symbols-outlined text-[20px] ${c.done ? "text-blue-500" : "text-slate-300"}`}
               >
                 {c.done ? "check_circle" : "radio_button_unchecked"}
               </span>
@@ -177,7 +176,7 @@ const ThongTinPanel = ({
             value={yeuCau}
             onChange={(e) => setYeuCau(e.target.value)}
             placeholder="VD: Nhờ sàn duyệt sớm giúp em..."
-            className="w-full resize-y rounded-[4px] border border-slate-200 bg-[#f8f8f8] p-3 text-[15px] placeholder:text-slate-400 focus:border-[#ff5a6a] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#ff5a6a]/20"
+            className="w-full resize-y rounded-[4px] border border-slate-200 bg-[#f8f8f8] p-3 text-[15px] placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20"
           />
           <p className={noteCls}>
             * Gửi duyệt sau khi đã hoàn thiện ảnh, tiện nghi và bảng giá.

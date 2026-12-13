@@ -31,7 +31,7 @@ const PhongModel = {
   },
 
   /** Danh sách phòng của khách sạn, phân trang phía server (PERF-07). */
-  getPage: async ({ ksMa, limit, offset, q, khuMa, tangStt, dmpMa }) => {
+  getPage: async ({ ksMa, limit, offset, q, khuMa, tangStt, dmpMa, chiChon }) => {
     const params = [ksMa];
     const clauses = ['k.ks_ma = $1'];
 
@@ -52,6 +52,10 @@ const PhongModel = {
       params.push(dmpMa);
       clauses.push(`p.dmp_ma = $${params.length}`);
     }
+    // Cột chọn phòng chỉ cần đại diện/độc lập; phòng vật lý xem ở panel phòng cha.
+    if (chiChon) {
+      clauses.push('(p.is_dai_dien = TRUE OR p.nhom_phong_ma IS NULL)');
+    }
 
     const where = `WHERE ${clauses.join(' AND ')}`;
 
@@ -61,7 +65,13 @@ const PhongModel = {
                 p.phong_luotthich, p.phong_luotxem, p.phong_luotmua,
                 p.tang_stt, p.dmp_ma, p.lp_ma, p.ndv_ma, p.is_dai_dien, p.nhom_phong_ma,
                 t.tang_ten, k.khu_ten, k.khu_ma, dmp.dmp_ten,
-                tt.ttdp_ma, ts.ttdp_ten
+                tt.ttdp_ma, ts.ttdp_ten,
+                COALESCE((
+                  SELECT COUNT(*)::int
+                    FROM phong con
+                   WHERE con.nhom_phong_ma = p.nhom_phong_ma
+                     AND con.is_dai_dien = false
+                ), 0) AS so_phong_con
            FROM ${TABLE} p
            JOIN tang t ON p.tang_stt = t.tang_stt
            JOIN khu k ON t.khu_ma = k.khu_ma
@@ -90,6 +100,72 @@ const PhongModel = {
     ]);
 
     return { items: items.rows, total: count.rows[0].total };
+  },
+
+  /** Đếm phòng của tầng theo trạng thái duyệt mới nhất (gồm cả phòng vật lý). */
+  getStatusCountsByTang: async (tangStt) => {
+    const { rows } = await db.query(
+      `SELECT COUNT(*)::int AS tong,
+              COUNT(*) FILTER (WHERE tt.ttdp_ma = 'TTDP02')::int AS cho_duyet,
+              COUNT(*) FILTER (WHERE tt.ttdp_ma = 'TTDP03')::int AS da_duyet
+         FROM ${TABLE} p
+         LEFT JOIN LATERAL (
+           SELECT c.ttdp_ma
+             FROM chi_tiet_tt_duyet_phong c
+            WHERE c.phong_ma = p.phong_ma
+            ORDER BY c.thoigian DESC, c.id DESC
+            LIMIT 1
+         ) tt ON true
+        WHERE p.tang_stt = $1`,
+      [tangStt]
+    );
+    return rows[0] || { tong: 0, cho_duyet: 0, da_duyet: 0 };
+  },
+
+  /** Một phòng kèm trạng thái duyệt mới nhất + thông tin khu (kiểm sở hữu bằng `ks_ma`). */
+  getDetail: async (id) => {
+    const { rows } = await db.query(
+      `SELECT p.*, t.tang_ten, k.khu_ma, k.khu_ten, k.ks_ma, dmp.dmp_ten,
+              tt.ttdp_ma, ts.ttdp_ten, tt.thoigian, tt.yeu_cau_ks, tt.phan_hoi_san
+         FROM ${TABLE} p
+         JOIN tang t ON p.tang_stt = t.tang_stt
+         JOIN khu k ON t.khu_ma = k.khu_ma
+         LEFT JOIN danhmucphong dmp ON p.dmp_ma = dmp.dmp_ma
+         LEFT JOIN LATERAL (
+           SELECT c.ttdp_ma, c.thoigian, c.yeu_cau_ks, c.phan_hoi_san
+             FROM chi_tiet_tt_duyet_phong c
+            WHERE c.phong_ma = p.phong_ma
+            ORDER BY c.thoigian DESC, c.id DESC
+            LIMIT 1
+         ) tt ON true
+         LEFT JOIN trang_thai_duyet_phong ts ON tt.ttdp_ma = ts.ttdp_ma
+        WHERE p.phong_ma = $1`,
+      [id]
+    );
+    return rows[0] || null;
+  },
+
+  /** Các phòng cùng nhóm (đại diện + phòng vật lý), đại diện đứng đầu. */
+  getGroupRooms: async (nhomPhongMa) => {
+    const { rows } = await db.query(
+      `SELECT p.phong_ma, p.phong_ten, p.phong_succhua, p.tang_stt,
+              p.dmp_ma, p.lp_ma, p.ndv_ma, p.is_dai_dien, p.nhom_phong_ma,
+              dmp.dmp_ten, tt.ttdp_ma, ts.ttdp_ten
+         FROM ${TABLE} p
+         LEFT JOIN danhmucphong dmp ON p.dmp_ma = dmp.dmp_ma
+         LEFT JOIN LATERAL (
+           SELECT c.ttdp_ma
+             FROM chi_tiet_tt_duyet_phong c
+            WHERE c.phong_ma = p.phong_ma
+            ORDER BY c.thoigian DESC, c.id DESC
+            LIMIT 1
+         ) tt ON true
+         LEFT JOIN trang_thai_duyet_phong ts ON tt.ttdp_ma = ts.ttdp_ma
+        WHERE p.nhom_phong_ma = $1
+        ORDER BY p.is_dai_dien DESC, p.phong_ten ASC`,
+      [nhomPhongMa]
+    );
+    return rows;
   },
 
   /** Phòng thuộc khách sạn đang đăng nhập (BE-AUTH-10). */
