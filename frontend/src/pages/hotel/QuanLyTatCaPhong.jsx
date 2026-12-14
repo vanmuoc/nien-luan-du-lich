@@ -196,9 +196,19 @@ const QuanLyTatCaPhong = () => {
   };
 
   const handleBulkGia = async (payload) => {
-    await phongService.bulkUpdateGia(payload);
-    showToast("Cập nhật bảng giá hàng loạt thành công!");
+    const data = await phongService.bulkUpdateGia(payload);
+    const soPhong = data?.so_phong || payload.phongMas.length;
+    const soCapNhat = data?.so_cap_nhat || 0;
+    const soGiuNguyen = data?.so_giu_nguyen || 0;
+    const message =
+      soCapNhat === 0
+        ? `Không có thay đổi: ${soGiuNguyen} phòng đã có đúng giá này.`
+        : `Đã cập nhật ${soCapNhat}/${soPhong} phòng${
+            soGiuNguyen > 0 ? `, ${soGiuNguyen} phòng đã có giá này` : ""
+          }.`;
+    showToast(message, soCapNhat > 0 ? "success" : "info");
     refreshAfterBulk();
+    return data;
   };
 
   // Popup đã tự hiện toast chi tiết (X/N phòng, Y phòng đã có sẵn); ở đây chỉ
@@ -402,13 +412,16 @@ const QuanLyTatCaPhong = () => {
         onOpenTienNghi={() => setTnModalOpen(true)}
       />
 
-      <BulkGiaModal
-        isOpen={giaModalOpen}
-        onClose={() => setGiaModalOpen(false)}
-        selectedMas={selectedMas}
-        ksMa={ksMa}
-        onSuccess={handleBulkGia}
-      />
+      {giaModalOpen && (
+        <BulkGiaModal
+          isOpen={giaModalOpen}
+          onClose={() => setGiaModalOpen(false)}
+          selectedMas={selectedMas}
+          ksMa={ksMa}
+          onSuccess={handleBulkGia}
+          showToast={showToast}
+        />
+      )}
       {tnModalOpen && (
         <BulkTienNghiModal
           onClose={() => setTnModalOpen(false)}

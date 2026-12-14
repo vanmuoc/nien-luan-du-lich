@@ -34,4 +34,15 @@ function previousDateOnly(ngay) {
   return formatDateOnly(new Date(year, month - 1, day - 1));
 }
 
-module.exports = { formatDateOnly, previousDateOnly };
+/**
+ * Ngày liền sau `ngay` theo lịch địa phương.
+ *
+ * @param {Date|string} ngay
+ * @returns {string} `YYYY-MM-DD`
+ */
+function nextDateOnly(ngay) {
+  const [year, month, day] = formatDateOnly(ngay).split('-').map(Number);
+  return formatDateOnly(new Date(year, month - 1, day + 1));
+}
+
+module.exports = { formatDateOnly, previousDateOnly, nextDateOnly };

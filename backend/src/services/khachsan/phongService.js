@@ -5,10 +5,12 @@ const PhongModel = require('../../models/khachsan/phongModel');
 const GiaPhongModel = require('../../models/khachsan/giaPhongModel');
 const TienNghiPhongModel = require('../../models/khachsan/tienNghiPhongModel');
 const HinhAnhPhongModel = require('../../models/khachsan/hinhAnhPhongModel');
+const KhungGioModel = require('../../models/san/khungGioModel');
 const { AppError } = require('../../shared/errors/AppError');
 const { isForeignKeyError } = require('../../shared/errors/codes');
 const { nextCodeWithLock } = require('../../shared/utils/codeGenerator');
 const { buildMeta } = require('../../shared/utils/paging');
+const { buildBulkGiaPlan } = require('../../shared/utils/bulkGia');
 const { formatDateOnly, previousDateOnly } = require('../../shared/utils/dateOnly');
 const { removeUploadedFile } = require('../../shared/utils/fileStorage');
 const { missingRoomInfo } = require('../../shared/utils/phongCompleteness');
@@ -30,6 +32,12 @@ const newImageCode = () => `PHA${crypto.randomBytes(4).toString('hex').slice(0, 
 /** Ngày (YYYY-MM-DD) liền trước `ngay`. */
 function previousDay(ngay) {
   return previousDateOnly(ngay);
+}
+
+/** Ngày `YYYY-MM-DD` → `dd/mm/yyyy` cho thông báo lỗi. */
+function formatVnDate(ngay) {
+  const [year, month, day] = formatDateOnly(ngay).split('-');
+  return `${day}/${month}/${year}`;
 }
 
 /** Tên phòng theo tiền tố/hậu tố; không có thì "Phòng X" (giữ hành vi cũ). */
@@ -83,14 +91,6 @@ async function assertUniqueNames(ksMa, names, excludePhongMa = null) {
       `Tên phòng [${duplicates.join(', ')}] đã tồn tại trong khách sạn này. Vui lòng chọn tên khác.`
     );
   }
-}
-
-/** Mở rộng nhóm phòng và chỉ giữ phòng thuộc khách sạn đang đăng nhập. */
-async function resolveOwnedRooms(client, ksMa, phongMas) {
-  const owned = await PhongModel.filterOwned(phongMas, ksMa, client);
-  if (!owned.length) throw AppError.notFound('Không tìm thấy phòng');
-  const expanded = await PhongModel.expandRoomList(owned, client);
-  return PhongModel.filterOwned(expanded, ksMa, client);
 }
 
 /** Ghi trạng thái chờ duyệt cho phòng đại diện nếu chưa ở trạng thái đó (BE-BR-05). */
@@ -434,7 +434,44 @@ const PhongService = {
     return { message: 'Đã gửi duyệt thành công' };
   },
 
-  /** Cập nhật bảng giá mặc định cho nhiều phòng (mở rộng theo nhóm). */
+  /**
+   * Tổng hợp bảng giá mặc định đang mở của các phòng đang chọn (UC-KS-PHONG-02).
+   * Trả cả khung giờ của khách sạn để hộp thoại hàng loạt chỉ gọi một request.
+   */
+  getBulkGiaSummary: async (ksMa, phongMas) => {
+    const owned = await PhongModel.filterOwned(phongMas, ksMa);
+    if (owned.length !== phongMas.length) throw AppError.notFound('Không tìm thấy phòng');
+
+    const rooms = await PhongModel.mapRepresentatives(phongMas);
+    const daiDienMas = [...new Set(rooms.map((room) => room.dai_dien_ma))];
+    const [khungGio, prices] = await Promise.all([
+      KhungGioModel.getByKs(ksMa),
+      GiaPhongModel.listOpenMacDinhByRooms(daiDienMas),
+    ]);
+
+    return {
+      tong_phong: rooms.length,
+      phong: rooms.map((room) => ({
+        phong_ma: room.phong_ma,
+        phong_ten: room.phong_ten,
+        dai_dien_ma: room.dai_dien_ma,
+      })),
+      khung_gio: khungGio,
+      gia: prices.map((row) => ({
+        phong_ma: row.phong_ma,
+        kg_ma: row.kg_ma,
+        gp_giathue: Number(row.gp_giathue),
+        gp_ngaybatdau: row.gp_ngaybatdau ? formatDateOnly(row.gp_ngaybatdau) : null,
+      })),
+    };
+  },
+
+  /**
+   * Cập nhật bảng giá mặc định cho nhiều phòng (mở rộng theo nhóm).
+   * - Chỉ đóng dòng giá của đúng khung giờ được sửa;
+   * - Phòng đã đúng giá mới ⇒ bỏ qua, không sinh dòng lịch sử;
+   * - Ngày áp dụng vướng ngày mở giá hiện tại ⇒ chặn cả lô (422).
+   */
   bulkUpdateGia: async (ksMa, phongMas, dataArray, ngayApDung) => {
     const ngayKetThucCu = previousDay(ngayApDung);
 
@@ -442,23 +479,83 @@ const PhongService = {
     try {
       await client.query('BEGIN');
 
-      const targetRooms = await resolveOwnedRooms(client, ksMa, phongMas);
+      const owned = await PhongModel.filterOwned(phongMas, ksMa, client);
+      if (owned.length !== phongMas.length) throw AppError.notFound('Không tìm thấy phòng');
 
-      for (const phongMa of targetRooms) {
-        const group = await PhongModel.getRoomGroup(phongMa, client);
-        const soLuong =
-          group?.is_dai_dien && group?.nhom_phong_ma
-            ? Math.max(await PhongModel.countChildren(group.nhom_phong_ma, client), 1)
-            : 1;
+      // Khung giờ phải thuộc đúng khách sạn đang đăng nhập.
+      const khungGio = await KhungGioModel.getByKs(ksMa);
+      const ownedKg = new Set(khungGio.map((item) => item.kg_ma));
+      const invalidKg = [...new Set(dataArray.map((item) => item.kg_ma))].filter(
+        (kgMa) => !ownedKg.has(kgMa)
+      );
+      if (invalidKg.length) {
+        throw AppError.validation(
+          invalidKg.map((kgMa) => ({
+            field: 'dataArray',
+            message: `Khung giờ ${kgMa} không thuộc khách sạn`,
+          })),
+          'Khung giờ không thuộc khách sạn đang đăng nhập'
+        );
+      }
 
-        await GiaPhongModel.closeOpenMacDinh(client, phongMa, ngayKetThucCu);
+      const rooms = await PhongModel.mapRepresentatives(phongMas, client);
+      const daiDienMas = [...new Set(rooms.map((room) => room.dai_dien_ma))];
+      const prices = await GiaPhongModel.listOpenMacDinhByRooms(daiDienMas, client);
+      const plan = buildBulkGiaPlan({ rooms, prices, dataArray, ngayApDung });
 
-        for (const item of dataArray) {
-          if (Number(item.gp_giathue) > 0) {
+      if (plan.conflicts.length) {
+        const somNhat = plan.conflicts.reduce(
+          (min, item) => (item.ngay_som_nhat < min ? item.ngay_som_nhat : min),
+          plan.conflicts[0].ngay_som_nhat
+        );
+        const tenPhong = [...new Set(plan.conflicts.map((item) => item.phong_ten))];
+        throw AppError.validation(
+          plan.conflicts.map((item) => ({
+            field: 'ngayApDung',
+            message: `Phòng ${item.phong_ten}: giá hiện tại bắt đầu ${formatVnDate(
+              item.ngay_bat_dau
+            )}, chọn ngày từ ${formatVnDate(item.ngay_som_nhat)}.`,
+          })),
+          `Ngày áp dụng phải từ ${formatVnDate(somNhat)}: ${tenPhong.join(
+            ', '
+          )} đang có giá bắt đầu từ ngày này hoặc sau đó.`
+        );
+      }
+
+      if (plan.writes.length) {
+        // Ghi cho mọi phòng vật lý trong nhóm để phòng con không lệch giá.
+        const changedReps = [...new Set(plan.writes.map((item) => item.dai_dien_ma))];
+        const expanded = await PhongModel.expandRoomList(changedReps, client);
+        const physical = await PhongModel.mapRepresentatives(expanded, client);
+
+        const theoNhom = new Map();
+        for (const item of plan.writes) {
+          if (!theoNhom.has(item.dai_dien_ma)) theoNhom.set(item.dai_dien_ma, new Map());
+          theoNhom.get(item.dai_dien_ma).set(item.kg_ma, item.gp_giathue);
+        }
+
+        const soLuongTheoNhom = physical.reduce((map, room) => {
+          map.set(room.dai_dien_ma, (map.get(room.dai_dien_ma) || 0) + 1);
+          return map;
+        }, new Map());
+
+        for (const room of physical) {
+          const giaTheoKg = theoNhom.get(room.dai_dien_ma);
+          if (!giaTheoKg) continue;
+          const laDaiDien = room.dai_dien_ma === room.phong_ma;
+          const soLuong = laDaiDien ? soLuongTheoNhom.get(room.dai_dien_ma) || 1 : 1;
+
+          for (const [kgMa, gia] of giaTheoKg) {
+            await GiaPhongModel.closeOpenMacDinhByKg(
+              client,
+              room.phong_ma,
+              kgMa,
+              ngayKetThucCu
+            );
             await GiaPhongModel.insertMacDinh(client, {
-              phong_ma: phongMa,
-              kg_ma: item.kg_ma,
-              gp_giathue: item.gp_giathue,
+              phong_ma: room.phong_ma,
+              kg_ma: kgMa,
+              gp_giathue: gia,
               ngay_bat_dau: ngayApDung,
               so_luong: soLuong,
             });
@@ -467,7 +564,13 @@ const PhongService = {
       }
 
       await client.query('COMMIT');
-      return targetRooms.length;
+      return {
+        so_phong: rooms.length,
+        so_cap_nhat: plan.updated.length,
+        so_giu_nguyen: plan.skipped.length,
+        cap_nhat: plan.updated,
+        giu_nguyen: plan.skipped,
+      };
     } catch (error) {
       await client.query('ROLLBACK');
       throw error;

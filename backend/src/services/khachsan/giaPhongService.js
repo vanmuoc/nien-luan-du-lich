@@ -3,11 +3,18 @@ const db = require('../../config/db');
 const GiaPhongModel = require('../../models/khachsan/giaPhongModel');
 const { TEN_DOT_MAC_DINH, STMDTL_MAC_DINH } = require('../../shared/constants/giaPhong');
 const { AppError } = require('../../shared/errors/AppError');
-const { formatDateOnly, previousDateOnly } = require('../../shared/utils/dateOnly');
+const { formatDateOnly, previousDateOnly, nextDateOnly } = require('../../shared/utils/dateOnly');
+const { planMacDinhSave } = require('../../shared/utils/giaMacDinh');
 
 /** Ngày (YYYY-MM-DD) liền trước `ngay`, dùng để đóng dòng giá cũ. */
 function previousDay(ngay) {
   return previousDateOnly(ngay);
+}
+
+/** `dd/mm/yyyy` cho message lỗi. */
+function formatVnDate(ngay) {
+  const [year, month, day] = formatDateOnly(ngay).split('-');
+  return `${day}/${month}/${year}`;
 }
 
 /** Phòng đại diện thì thao tác áp cho cả nhóm, ngược lại chỉ phòng đó. */
@@ -26,11 +33,19 @@ async function requireOwnedRoom(ksMa, phongMa, client = db) {
 }
 
 const GiaPhongService = {
-  /** Cấu hình giá của một phòng: giá mặc định, đợt giá, lịch sử và % chiết khấu sàn. */
+  /**
+   * Cấu hình giá của một phòng: giá mặc định, đợt giá, lịch sử và % chiết khấu sàn.
+   *
+   * `giaMacDinh` lấy **dòng đang mở** của từng khung giờ (dòng mà lần lưu kế
+   * tiếp sẽ sửa/đóng), không chỉ dòng đang hiệu lực hôm nay — nhờ vậy giá hẹn
+   * áp dụng trong tương lai vẫn hiện ra kèm `gp_ngaybatdau` để giao diện báo
+   * "chờ áp dụng". Khung giờ không có dòng mở nào thì lấy dòng đang hiệu lực.
+   */
   getCauHinhGia: async (ksMa, phongMa) => {
     const room = await requireOwnedRoom(ksMa, phongMa);
 
-    const [giaMacDinh, lichSuGia, chiecKhauPhanTram] = await Promise.all([
+    const [openRows, hienTaiRows, lichSuGia, chiecKhauPhanTram] = await Promise.all([
+      GiaPhongModel.listOpenMacDinhByRooms([phongMa]),
       GiaPhongModel.getGiaMacDinh(phongMa, formatDateOnly()),
       GiaPhongModel.getLichSuGia(phongMa),
       GiaPhongModel.getChiecKhauPhanTram(room.ndv_ma, STMDTL_MAC_DINH),
@@ -41,19 +56,41 @@ const GiaPhongService = {
         ? Math.max((await GiaPhongModel.getGroupRoomIds(room.nhom_phong_ma)).length - 1, 1)
         : 1;
 
+    const theoKhungGio = new Map();
+    const chuanHoa = (row) => ({
+      ...row,
+      gp_ngaybatdau: row.gp_ngaybatdau ? formatDateOnly(row.gp_ngaybatdau) : null,
+    });
+    for (const row of hienTaiRows) theoKhungGio.set(row.kg_ma, chuanHoa(row));
+    for (const row of openRows) theoKhungGio.set(row.kg_ma, chuanHoa(row));
+
     return {
-      giaMacDinh: giaMacDinh.map((row) => ({ ...row, so_luong: soLuongMacDinh })),
+      giaMacDinh: Array.from(theoKhungGio.values()).map((row) => ({
+        ...row,
+        so_luong: soLuongMacDinh,
+      })),
       cacDotGia: lichSuGia.filter((row) => row.gp_ten_dot !== TEN_DOT_MAC_DINH),
       lichSuGia,
       chiecKhauPhanTram,
     };
   },
 
-  /** Lưu bảng giá mặc định mới, đóng bảng giá cũ từ ngày liền trước ngày áp dụng. */
+  /**
+   * Lưu bảng giá mặc định cho các khung giờ có nhập giá.
+   *
+   * - Khung giờ không gửi lên (bỏ khỏi bảng hoặc để trống giá) **giữ nguyên**
+   *   giá đang áp dụng — chỉ ghi đúng các khung giờ có trong `dataArray`.
+   * - Dòng đang mở nhưng chưa có hiệu lực (bắt đầu từ hôm nay/tương lai) được
+   *   **ghi đè số tiền**, giữ nguyên ngày bắt đầu (xem `planMacDinhSave`).
+   * - Dòng đã có hiệu lực từ quá khứ: đóng bằng ngày liền trước ngày áp dụng
+   *   rồi chèn dòng mới; ngày áp dụng không sau ngày bắt đầu ⇒ `422`.
+   *
+   * Toàn bộ phòng trong một transaction: lỗi giữa chừng thì rollback hết.
+   */
   saveGiaMacDinh: async (ksMa, phongMa, dataArray, ngayBatDau) => {
     await requireOwnedRoom(ksMa, phongMa);
 
-    const ngayKetThucCu = previousDay(ngayBatDau);
+    const homNay = formatDateOnly();
 
     const client = await db.connect();
     try {
@@ -62,25 +99,56 @@ const GiaPhongService = {
       const soLuongMacDinh = Math.max(targetRooms.length - 1, 1);
 
       for (const currentPhongMa of targetRooms) {
-        const openStart = await GiaPhongModel.getOpenMacDinhStart(client, currentPhongMa);
-        if (openStart && formatDateOnly(openStart) >= ngayBatDau) {
-          throw AppError.validation([
-            {
-              field: 'ngayBatDau',
-              message: `Ngày áp dụng phải sau ngày bắt đầu của giá hiện tại (${formatDateOnly(openStart)})`,
-            },
-          ]);
-        }
-
-        await GiaPhongModel.closeOpenMacDinh(client, currentPhongMa, ngayKetThucCu);
+        const soLuong = currentPhongMa === phongMa ? soLuongMacDinh : 1;
 
         for (const item of dataArray) {
+          const open = await GiaPhongModel.getOpenMacDinhByKg(
+            client,
+            currentPhongMa,
+            item.kg_ma
+          );
+          const action = planMacDinhSave({
+            openStart: open?.gp_ngaybatdau,
+            ngayApDung: ngayBatDau,
+            today: homNay,
+          });
+
+          if (action === 'conflict') {
+            throw AppError.validation([
+              {
+                field: 'ngayBatDau',
+                message:
+                  `Ngày áp dụng phải sau ngày bắt đầu của giá hiện tại ` +
+                  `(${formatVnDate(open.gp_ngaybatdau)}). ` +
+                  `Chọn từ ${formatVnDate(nextDateOnly(open.gp_ngaybatdau))} trở đi.`,
+              },
+            ]);
+          }
+
+          if (action === 'overwrite') {
+            await GiaPhongModel.updateMacDinhGia(client, {
+              gp_id: open.gp_id,
+              gp_giathue: item.gp_giathue,
+              so_luong: soLuong,
+            });
+            continue;
+          }
+
+          if (action === 'replace') {
+            await GiaPhongModel.closeOpenMacDinhByKg(
+              client,
+              currentPhongMa,
+              item.kg_ma,
+              previousDay(ngayBatDau)
+            );
+          }
+
           await GiaPhongModel.insertMacDinh(client, {
             phong_ma: currentPhongMa,
             kg_ma: item.kg_ma,
             gp_giathue: item.gp_giathue,
             ngay_bat_dau: ngayBatDau,
-            so_luong: currentPhongMa === phongMa ? soLuongMacDinh : 1,
+            so_luong: soLuong,
           });
         }
       }

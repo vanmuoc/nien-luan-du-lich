@@ -5,6 +5,8 @@ const {
   validatePageQuery,
   validateListQuery,
   validateCreateBody,
+  validateBulkGiaQuery,
+  validateBulkGiaBody,
 } = require('./phongValidator');
 
 test('phong: query mặc định trang 1 / 20 dòng, chiChon = false', () => {
@@ -240,4 +242,46 @@ test('phong: mode lạ ⇒ 422', () => {
     (error) =>
       error.status === 422 && error.errors.some((item) => item.field === 'mode')
   );
+});
+
+test('phong: query bulk-gia nhận chuỗi phẩy, bỏ mã trùng', () => {
+  const result = validateBulkGiaQuery({ phongMas: 'P1, P2,P1' });
+  assert.deepEqual(result.phongMas, ['P1', 'P2']);
+});
+
+test('phong: query bulk-gia thiếu phòng ⇒ 422', () => {
+  assert.throws(
+    () => validateBulkGiaQuery({}),
+    (error) =>
+      error.status === 422 && error.errors.some((item) => item.field === 'phongMas')
+  );
+});
+
+test('phong: bulk-gia chặn giá ≤ 0 và khung giờ trùng', () => {
+  assert.throws(
+    () =>
+      validateBulkGiaBody({
+        phongMas: ['P1'],
+        dataArray: [
+          { kg_ma: 'KG1', gp_giathue: 0 },
+          { kg_ma: 'KG1', gp_giathue: 500000 },
+        ],
+        ngayApDung: '2026-12-20',
+      }),
+    (error) =>
+      error.status === 422 &&
+      error.errors.some((item) => item.field === 'dataArray[0].gp_giathue') &&
+      error.errors.some((item) => item.field === 'dataArray[1].kg_ma')
+  );
+});
+
+test('phong: bulk-gia nhận body hợp lệ', () => {
+  const result = validateBulkGiaBody({
+    phongMas: ['P1', 'P2'],
+    dataArray: [{ kg_ma: 'KG1', gp_giathue: 500000 }],
+    ngayApDung: '2026-12-20',
+  });
+  assert.deepEqual(result.phongMas, ['P1', 'P2']);
+  assert.equal(result.dataArray[0].gp_giathue, 500000);
+  assert.equal(result.ngayApDung, '2026-12-20');
 });

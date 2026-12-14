@@ -12,6 +12,7 @@ const {
   validateCreateBody,
   validateUpdateBody,
   validateSubmitBody,
+  validateBulkGiaQuery,
   validateBulkGiaBody,
   validateBulkTienNghiBody,
 } = require('../../validators/khachsan/phongValidator');
@@ -22,6 +23,12 @@ const uploadImage = createImageUpload('tiennghi_phong', 'tnp').single('image');
 const idParam = validateParam('id', validatePhongId);
 
 // Các route cố định phải đặt trước route có `:id`
+router.get(
+  '/bulk-gia/summary',
+  ...hotelOnly,
+  validateQuery(validateBulkGiaQuery),
+  Controller.bulkGiaSummary
+);
 router.post('/bulk-gia', ...hotelOnly, validate(validateBulkGiaBody), Controller.bulkUpdateGia);
 router.post(
   '/bulk-tien-nghi',

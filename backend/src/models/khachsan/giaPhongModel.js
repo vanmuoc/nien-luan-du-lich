@@ -65,6 +65,26 @@ const GiaPhongModel = {
     return rows;
   },
 
+  /**
+   * Giá mặc định **đang mở** (chưa có ngày kết thúc) của nhiều phòng.
+   * Dùng cho tổng hợp hàng loạt: đây chính là các dòng sẽ bị đóng khi lưu giá mới.
+   * Nếu dữ liệu cũ có nhiều dòng mở cùng khung giờ, lấy dòng mới nhất.
+   */
+  listOpenMacDinhByRooms: async (phongMas, client = db) => {
+    if (!phongMas.length) return [];
+    const { rows } = await client.query(
+      `SELECT DISTINCT ON (phong_ma, kg_ma)
+              phong_ma, kg_ma, gp_giathue, gp_ngaybatdau
+         FROM ${TABLE}
+        WHERE phong_ma = ANY($1)
+          AND gp_ten_dot = 'MẶC ĐỊNH'
+          AND gp_ngayketthuc IS NULL
+        ORDER BY phong_ma, kg_ma, gp_ngaybatdau DESC NULLS LAST, gp_id DESC`,
+      [phongMas]
+    );
+    return rows;
+  },
+
   /** % chiết khấu sàn mới nhất cho ngành dịch vụ của phòng. */
   getChiecKhauPhanTram: async (ndvMa, stmdtlMa) => {
     if (!ndvMa) return 0;
@@ -98,22 +118,47 @@ const GiaPhongModel = {
     return rows.length > 0;
   },
 
-  /** Ngày bắt đầu của dòng giá mặc định còn mở (chưa có ngày kết thúc). */
-  getOpenMacDinhStart: async (client, phongMa) => {
+  /**
+   * Dòng giá mặc định **đang mở** của đúng một khung giờ — dòng sẽ được sửa
+   * hoặc đóng khi lưu bảng giá. Dữ liệu cũ có thể có nhiều dòng mở cùng khung
+   * giờ, lấy dòng mới nhất (giống `listOpenMacDinhByRooms`).
+   */
+  getOpenMacDinhByKg: async (client, phongMa, kgMa) => {
     const { rows } = await client.query(
-      `SELECT gp_ngaybatdau FROM ${TABLE}
-        WHERE phong_ma = $1 AND gp_ten_dot = 'MẶC ĐỊNH' AND gp_ngayketthuc IS NULL
+      `SELECT gp_id, gp_giathue, gp_ngaybatdau
+         FROM ${TABLE}
+        WHERE phong_ma = $1 AND kg_ma = $2
+          AND gp_ten_dot = 'MẶC ĐỊNH'
+          AND gp_ngayketthuc IS NULL
+        ORDER BY gp_ngaybatdau DESC NULLS LAST, gp_id DESC
         LIMIT 1`,
-      [phongMa]
+      [phongMa, kgMa]
     );
-    return rows[0]?.gp_ngaybatdau || null;
+    return rows[0] || null;
   },
 
-  closeOpenMacDinh: async (client, phongMa, ngayKetThuc) => {
+  /**
+   * Đổi số tiền của dòng giá mặc định chưa có hiệu lực (ghi đè).
+   * Giữ nguyên `gp_ngaybatdau` để không đụng tới khoảng giá đã qua.
+   */
+  updateMacDinhGia: async (client, { gp_id, gp_giathue, so_luong }) => {
+    await client.query(
+      `UPDATE ${TABLE} SET gp_giathue = $1, so_luong = $2 WHERE gp_id = $3`,
+      [gp_giathue, so_luong, gp_id]
+    );
+  },
+
+  /**
+   * Đóng dòng giá mặc định đang mở của **đúng một khung giờ**.
+   * Cập nhật hàng loạt chỉ được đụng khung giờ có nhập giá, không làm mất
+   * giá của các khung giờ còn lại.
+   */
+  closeOpenMacDinhByKg: async (client, phongMa, kgMa, ngayKetThuc) => {
     await client.query(
       `UPDATE ${TABLE} SET gp_ngayketthuc = $1
-        WHERE phong_ma = $2 AND gp_ten_dot = 'MẶC ĐỊNH' AND gp_ngayketthuc IS NULL`,
-      [ngayKetThuc, phongMa]
+        WHERE phong_ma = $2 AND kg_ma = $3
+          AND gp_ten_dot = 'MẶC ĐỊNH' AND gp_ngayketthuc IS NULL`,
+      [ngayKetThuc, phongMa, kgMa]
     );
   },
 

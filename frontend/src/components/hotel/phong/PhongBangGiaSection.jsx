@@ -33,16 +33,28 @@ const formatDateVN = (d) => {
   return new Date(d).toLocaleDateString("vi-VN");
 };
 
+/** Hôm nay dạng `YYYY-MM-DD` theo giờ địa phương (không dùng UTC). */
+const todayYmd = () => {
+  const now = new Date();
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+};
+
+/** Ngày `YYYY-MM-DD` theo giờ địa phương từ `Date`, `YYYY-MM-DD` hoặc ISO của backend. */
+const ymdLocal = (value) => {
+  if (!value) return "";
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return String(value).slice(0, 10);
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+};
+
 const groupByDateRange = (rows) => {
   const map = new Map();
   (rows || []).forEach((r) => {
     const ten = r.gp_ten_dot || r.ten_dot || "";
-    const start = (r.gp_ngaybatdau || r.ngay_bat_dau || "")
-      .toString()
-      .split("T")[0];
-    const end = (r.gp_ngayketthuc || r.ngay_ket_thuc || "")
-      .toString()
-      .split("T")[0];
+    const start = ymdLocal(r.gp_ngaybatdau || r.ngay_bat_dau);
+    const end = ymdLocal(r.gp_ngayketthuc || r.ngay_ket_thuc);
     const key = `${ten}__${start}__${end}`;
     if (!map.has(key)) map.set(key, { key, ten, start, end, items: [] });
 
@@ -70,7 +82,7 @@ const summarizePrices = (items) => {
 };
 
 const isGroupActive = (group) => {
-  const today = new Date().toISOString().split("T")[0];
+  const today = todayYmd();
   if (!group.end) return true;
   return group.end >= today;
 };
@@ -106,9 +118,7 @@ const PhongBangGiaSection = ({
   const [activeTab, setActiveTab] = useState("mac-dinh");
   const [saving, setSaving] = useState(false);
 
-  const [ngayApDung, setNgayApDung] = useState(
-    new Date().toISOString().split("T")[0],
-  );
+  const [ngayApDung, setNgayApDung] = useState(todayYmd);
 
   const [dotOpen, setDotOpen] = useState(false);
   const [dotData, setDotData] = useState(EMPTY_DOT);
@@ -148,6 +158,12 @@ const PhongBangGiaSection = ({
 
   const slotLabel = (kg) =>
     `${fmtTimeShort(kg.kg_checkin)} - ${fmtTimeShort(kg.kg_checkout)}`;
+
+  /** Khung giờ đang có dòng giá hẹn áp dụng từ ngày mai trở đi. */
+  const laChoApDung = (kgMa) => {
+    const batDau = giaMacDinh?.[kgMa]?.gp_ngaybatdau;
+    return Boolean(batDau) && String(batDau).slice(0, 10) > todayYmd();
+  };
 
   const handleAddKhungGio = () => {
     if (!selectedKgToAdd) return;
@@ -194,11 +210,17 @@ const PhongBangGiaSection = ({
         dataToSave,
         ngayApDung,
       );
-      showToast("Lưu giá mặc định thành công! Giá cũ đã được đưa vào lịch sử.");
+      showToast(
+        `Đã lưu bảng giá mặc định cho ${dataToSave.length} khung giờ.`,
+      );
 
       if (refreshGiaMacDinh) await refreshGiaMacDinh();
     } catch (e) {
-      showToast(e.response?.data?.message || "Lỗi khi lưu", "error");
+      const loiDauTien = e.response?.data?.errors?.[0]?.message;
+      showToast(
+        loiDauTien || e.response?.data?.message || "Lỗi khi lưu",
+        "error",
+      );
     } finally {
       setSaving(false);
     }
@@ -470,25 +492,25 @@ const PhongBangGiaSection = ({
             <div className="animate-fade-in space-y-4">
               {!isReadOnly && (
                 <div className="bg-blue-50/50 p-4 rounded-xl border border-blue-100 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-                  <div>
+                  <div className="min-w-0">
                     <label className="text-sm font-semibold text-slate-800 block">
                       Ngày bắt đầu áp dụng giá mới
                     </label>
                     <p className="text-xs text-slate-500 mt-1">
-                      Giá cũ sẽ tự động đóng lại vào ngày{" "}
-                      {formatDateVN(
-                        new Date(
-                          new Date(ngayApDung).getTime() - 86400000,
-                        ).toISOString(),
-                      )}
-                      .
+                      Giá mới có hiệu lực từ ngày đã chọn; giá cũ đóng lại từ
+                      ngày liền trước. Khung giờ đang hẹn giá (nhãn{" "}
+                      <span className="font-semibold text-amber-600">
+                        Chờ áp dụng
+                      </span>
+                      ) chỉ đổi số tiền, giữ nguyên ngày hẹn.
                     </p>
                   </div>
                   <input
                     type="date"
                     value={ngayApDung}
+                    min={todayYmd()}
                     onChange={(e) => setNgayApDung(e.target.value)}
-                    className="border border-slate-200 rounded-lg px-3 py-2 text-sm focus:border-blue-500 outline-none w-full sm:w-auto"
+                    className="border border-slate-200 rounded-lg px-3 py-2 text-sm focus:border-blue-500 outline-none w-full sm:w-auto sm:shrink-0"
                   />
                 </div>
               )}
@@ -609,6 +631,12 @@ const PhongBangGiaSection = ({
                                 </button>
                               )}
                             </div>
+                            {laChoApDung(kg.kg_ma) && (
+                              <span className="mt-0.5 block text-[11px] font-semibold text-amber-600">
+                                Chờ áp dụng từ{" "}
+                                {formatDateVN(giaMacDinh[kg.kg_ma].gp_ngaybatdau)}
+                              </span>
+                            )}
                           </td>
                           <td className="px-4 py-2 text-slate-500">
                             {slotLabel(kg)}
@@ -631,8 +659,8 @@ const PhongBangGiaSection = ({
                                       },
                                     }))
                                   }
-                                  className="w-full bg-transparent text-right font-semibold text-blue-600 focus:outline-none"
-                                  placeholder="0"
+                                  className="w-full bg-transparent text-right font-semibold text-blue-600 focus:outline-none placeholder:font-normal placeholder:text-[11px] placeholder:text-slate-400"
+                                  placeholder="Giữ giá cũ"
                                 />
                                 <span className="text-xs text-slate-400">
                                   đ
@@ -660,7 +688,7 @@ const PhongBangGiaSection = ({
                               <button
                                 onClick={() => handleRemoveKhungGio(kg.kg_ma)}
                                 className="text-slate-400 hover:text-red-500 p-1 rounded hover:bg-red-50 transition"
-                                title="Bỏ khung giờ này khỏi bảng giá"
+                                title="Bỏ khung giờ khỏi lần lưu này (giá đang áp dụng vẫn giữ)"
                               >
                                 <span className="material-symbols-outlined text-[18px]">
                                   delete
@@ -674,6 +702,13 @@ const PhongBangGiaSection = ({
                   </tbody>
                 </table>
               </div>
+
+              {!isReadOnly && (
+                <p className="text-[11px] italic leading-relaxed text-slate-400">
+                  Bỏ trống ô giá hoặc bỏ một khung giờ chỉ để không cập nhật lần
+                  này — giá đang áp dụng vẫn giữ nguyên.
+                </p>
+              )}
             </div>
           )}
 

@@ -1,7 +1,7 @@
 // src/shared/utils/dateOnly.test.js
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { formatDateOnly, previousDateOnly } = require('./dateOnly');
+const { formatDateOnly, previousDateOnly, nextDateOnly } = require('./dateOnly');
 
 test('formatDateOnly: giữ nguyên chuỗi ngày đúng dạng', () => {
   assert.equal(formatDateOnly('2026-03-01'), '2026-03-01');
@@ -22,4 +22,12 @@ test('previousDateOnly: lùi qua đầu tháng', () => {
 
 test('previousDateOnly: lùi qua đầu năm', () => {
   assert.equal(previousDateOnly('2026-01-01'), '2025-12-31');
+});
+
+test('nextDateOnly: tiến qua cuối tháng', () => {
+  assert.equal(nextDateOnly('2026-02-28'), '2026-03-01');
+});
+
+test('nextDateOnly: tiến qua cuối năm', () => {
+  assert.equal(nextDateOnly('2026-12-31'), '2027-01-01');
 });

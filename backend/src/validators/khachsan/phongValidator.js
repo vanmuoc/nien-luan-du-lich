@@ -276,26 +276,60 @@ function validateSubmitBody(body = {}) {
   return { yeu_cau_ks: yeuCau };
 }
 
-/** Danh sách mã phòng dạng mảng hoặc chuỗi JSON (FormData). */
+/**
+ * Danh sách mã phòng: mảng, chuỗi JSON (FormData) hoặc `"P1,P2"` (query).
+ * Tự bỏ mã trùng và chặn vượt trần một request.
+ */
 function readPhongMas(errors, raw) {
   let list = raw;
   if (typeof raw === 'string') {
-    try {
-      list = JSON.parse(raw);
-    } catch {
-      errors.push({ field: 'phongMas', message: 'Danh sách phòng không hợp lệ' });
-      return [];
+    const text = raw.trim();
+    if (!text) {
+      list = [];
+    } else if (text.startsWith('[')) {
+      try {
+        list = JSON.parse(text);
+      } catch {
+        errors.push({ field: 'phongMas', message: 'Danh sách phòng không hợp lệ' });
+        return [];
+      }
+    } else {
+      list = text
+        .split(',')
+        .map((item) => item.trim())
+        .filter(Boolean);
     }
   }
   if (!Array.isArray(list) || list.length === 0) {
     errors.push({ field: 'phongMas', message: 'Chưa chọn phòng' });
     return [];
   }
+  if (list.length > MAX_ROOMS_PER_REQUEST) {
+    errors.push({
+      field: 'phongMas',
+      message: `Mỗi lần chỉ xử lý tối đa ${MAX_ROOMS_PER_REQUEST} phòng`,
+    });
+    return [];
+  }
 
-  const result = list.map((item, index) =>
-    readCode(errors, `phongMas[${index}]`, item, 'mã phòng', { required: true })
-  );
+  const result = [];
+  const seen = new Set();
+  list.forEach((item, index) => {
+    const ma = readCode(errors, `phongMas[${index}]`, item, 'mã phòng', { required: true });
+    if (!ma || seen.has(ma)) return;
+    seen.add(ma);
+    result.push(ma);
+  });
   return result;
+}
+
+/** Query tổng hợp bảng giá hàng loạt: `?phongMas=P1,P2`. */
+function validateBulkGiaQuery(query = {}) {
+  const errors = [];
+  const phongMas = readPhongMas(errors, query.phongMas);
+  if (errors.length) fail(errors);
+
+  return { phongMas };
 }
 
 /** Body cập nhật giá hàng loạt. */
@@ -305,6 +339,21 @@ function validateBulkGiaBody(body = {}) {
   const dataArray = readRates(errors, body.dataArray, 'dataArray');
   const ngayApDung = readDate(errors, 'ngayApDung', body.ngayApDung);
   if (!ngayApDung) errors.push({ field: 'ngayApDung', message: 'Thiếu ngày áp dụng' });
+
+  if (!dataArray.length) {
+    errors.push({ field: 'dataArray', message: 'Chưa nhập mức giá nào' });
+  }
+  const seenKg = new Set();
+  dataArray.forEach((item, index) => {
+    if (Number(item.gp_giathue) <= 0) {
+      errors.push({ field: `dataArray[${index}].gp_giathue`, message: 'Giá phải lớn hơn 0' });
+    }
+    if (seenKg.has(item.kg_ma)) {
+      errors.push({ field: `dataArray[${index}].kg_ma`, message: 'Khung giờ bị trùng' });
+    }
+    seenKg.add(item.kg_ma);
+  });
+
   if (errors.length) fail(errors);
 
   return { phongMas, dataArray, ngayApDung };
@@ -330,6 +379,7 @@ module.exports = {
   validateCreateBody,
   validateUpdateBody,
   validateSubmitBody,
+  validateBulkGiaQuery,
   validateBulkGiaBody,
   validateBulkTienNghiBody,
 };

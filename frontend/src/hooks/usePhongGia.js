@@ -34,7 +34,11 @@ const usePhongGia = (phongMa, ksMa) => {
       
       const obj = {};
       (cauHinh?.giaMacDinh || []).forEach((item) => {
-        obj[item.kg_ma] = { gp_giathue: item.gp_giathue, so_luong: item.so_luong || 1 };
+        obj[item.kg_ma] = {
+          gp_giathue: item.gp_giathue,
+          so_luong: item.so_luong || 1,
+          gp_ngaybatdau: item.gp_ngaybatdau || null,
+        };
       });
       setGiaMacDinh(obj);
       
@@ -47,7 +51,7 @@ const usePhongGia = (phongMa, ksMa) => {
       // ✅ Lưu % chiết khấu
       setChiecKhauPhanTram(Number(cauHinh?.chiecKhauPhanTram) || 0);
 
-    } catch (err) {
+    } catch {
       setError("Lỗi tải cấu hình giá");
     } finally {
       setLoadingGia(false);

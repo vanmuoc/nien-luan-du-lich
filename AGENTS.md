@@ -5,6 +5,26 @@
 
 ---
 
+## 0. Ghi file: gom nháp rồi apply một lượt
+
+> Người dùng cần test app trong lúc AI code. Mỗi lần lưu file làm Vite/nodemon
+> restart, nên **không sửa lắt nhắt trong repo**. Áp dụng cho mọi task: code,
+> docs, cấu hình.
+
+1. **Không ghi vào repo khi đang code.** Soạn đầy đủ nội dung — kể cả file mới —
+   trong `%TEMP%\opencode\stage\<task>\`, rà cú pháp/lint trên **bản nháp**.
+   Trong thời gian này repo không đổi để người dùng test.
+2. **Apply một lượt** khi đã xong: một lệnh copy/xoá duy nhất đưa toàn bộ file
+   vào repo. Trước khi ghi, báo rõ: **"Chuẩn bị ghi N file trong một lượt"**.
+3. **Kiểm ngay sau apply**: `npm test`, eslint file đã sửa, `vite build`, rồi
+   kiểm API/UI; báo cáo phải có output thật.
+4. **Dọn thư mục stage** sau khi apply và kiểm xong.
+5. Không chạy formatter tự động, không sửa lặt vặt khi người dùng đang test.
+6. Ngoại lệ duy nhất: người dùng yêu cầu rõ "sửa trực tiếp file X" → chỉ ghi
+   đúng file đó, không kèm thay đổi khác.
+
+---
+
 ## 1. Bốn việc bắt buộc trước khi code
 
 1. **Tìm UC** trong `docs/use-cases/` cho đúng task (grep theo API, màn hình, entity).
@@ -239,10 +259,15 @@ Hai tài khoản khách sạn dùng thường xuyên (đã xác minh bằng logi
 muocb230376@student.ctu.edu.vn
 1QAZ2wsx?
 
-# Khách sạn KS0000002 (seed Vinpearl) — /login
-seed.vinpearl@example.local
-Test@12345
+# Khách sạn KS0000002 — “Khách Sạn Châu Á” (dữ liệu seed Vinpearl) — /login
+muocb23037@student.ctu.edu.vn
+1QAZ2wsx?
 ```
+
+- Email `KS0000002` **thiếu một số 6** so với email `KS0000001`; chép đúng từng ký tự.
+  Email seed cũ `seed.vinpearl@example.local` đã **không còn** trong DB (đăng nhập trả
+  `401`); nếu chạy lại `node db/seed/seedVinpearl.js` thì email quay về seed — cập nhật
+  lại mục này khi đó.
 
 - Bảng đầy đủ (thêm 2 quản trị sàn `ST00000001`, `ST00000002`) nằm ở
   **`docs/TAI_KHOAN_DEV.md`** — file cục bộ đã gitignore.

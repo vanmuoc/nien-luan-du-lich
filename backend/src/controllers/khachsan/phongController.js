@@ -102,13 +102,34 @@ const PhongController = {
   bulkUpdateGia: async (req, res, next) => {
     try {
       const { phongMas, dataArray, ngayApDung } = req.body;
-      const count = await PhongService.bulkUpdateGia(
+      const data = await PhongService.bulkUpdateGia(
         getHotelId(req),
         phongMas,
         dataArray,
         ngayApDung
       );
-      return ok(res, null, `Đã cập nhật bảng giá cho ${count} phòng`);
+      const message =
+        data.so_cap_nhat === 0
+          ? `Không có thay đổi: ${data.so_giu_nguyen} phòng đã có đúng giá này`
+          : `Đã cập nhật ${data.so_cap_nhat}/${data.so_phong} phòng${
+              data.so_giu_nguyen > 0
+                ? `, ${data.so_giu_nguyen} phòng đã có giá này`
+                : ''
+            }`;
+      return ok(res, data, message);
+    } catch (error) {
+      return next(error);
+    }
+  },
+
+  /** Tổng hợp khung giờ + giá đang mở của các phòng đang chọn (UC-KS-PHONG-02). */
+  bulkGiaSummary: async (req, res, next) => {
+    try {
+      const data = await PhongService.getBulkGiaSummary(
+        getHotelId(req),
+        req.validatedQuery.phongMas
+      );
+      return ok(res, data);
     } catch (error) {
       return next(error);
     }

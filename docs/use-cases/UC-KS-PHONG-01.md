@@ -6,7 +6,7 @@
 |---|---|
 | ID | `UC-KS-PHONG-01` |
 | Actor | `khachsan` |
-| API | `GET /api/phong/page?tangStt&chiChon=true&q&page&pageSize` (danh sách chọn), `GET /api/phong/thong-ke?tangStt` (đếm), `GET /api/phong/:id` (chi tiết + nhóm), `GET /api/phong?tangStt` (tương thích cũ), `POST/PUT/DELETE /api/phong...`, `POST /api/tien-nghi-phong/bulk` (thêm nhiều tiện nghi cùng lúc), `POST /api/phong/upload-image` (tải ảnh tiện nghi trước khi gắn) |
+| API | `GET /api/phong/page?tangStt&chiChon=true&q&page&pageSize` (danh sách chọn), `GET /api/phong/thong-ke?tangStt` (đếm), `GET /api/phong/:id` (chi tiết + nhóm), `GET /api/phong?tangStt` (tương thích cũ), `POST/PUT/DELETE /api/phong...`, `POST /api/tien-nghi-phong/bulk` (thêm nhiều tiện nghi cùng lúc), `POST /api/phong/upload-image` (tải ảnh tiện nghi trước khi gắn), `GET /api/gia-phong/cau-hinh?phongMa` (giá mặc định đang mở + lịch sử giá + % phí sàn), `POST /api/gia-phong/mac-dinh` (lưu bảng giá mặc định của một phòng) |
 | Màn hình | `/hotel/khu-tang/tang/:tangStt` — mở từ `/hotel/khu-tang`; route lazy `PhongTangPage` |
 | Quy tắc liên quan | `BE-AUTH-10`, `BE-SV-04`, `BE-MD-01`, `API-07`, `PERF-07`, `FE-PAG-01..14`, `FE-LZY-01..08`, `FE-RSP-01..18`, `FE-AR-01..03`, `E2E-01..07` |
 | Trạng thái | `implemented` |
@@ -43,6 +43,15 @@ Khách sạn chọn nhanh một phòng trong tầng ở **cột trái**, xem và
 - URL giữ cả `phong` (phòng đang xem) và `phongPage`/`phongPageSize`/`q`; đổi phòng không xoá tham số phân trang.
 - Thêm/sửa/gửi duyệt/xoá phòng cập nhật lại danh sách, số đếm và phòng đang xem.
 - Độ rộng cột trái (240–400px) được ghi nhớ trong `localStorage` của trình duyệt.
+- **Bảng giá mặc định** (hộp thoại *Cấu hình Bảng giá*, tab **Giá Mặc Định**): mỗi khung giờ hiện giá của **dòng đang mở** (dòng mà lần lưu kế tiếp sẽ sửa), kể cả dòng hẹn áp dụng trong tương lai — các dòng đó ghi thêm nhãn **Chờ áp dụng từ dd/mm/yyyy**. Ngày áp dụng mặc định là **hôm nay theo giờ địa phương**, ô ngày có `min` = hôm nay.
+- Lưu bảng giá chỉ ghi **các khung giờ có nhập giá** trong lần lưu đó:
+  - Khung giờ chưa có dòng mở ⇒ chèn dòng mới từ ngày áp dụng.
+  - Dòng đang mở **chưa có hiệu lực** (bắt đầu từ hôm nay hoặc tương lai) ⇒ **ghi đè số tiền**, giữ nguyên ngày bắt đầu, không sinh dòng lịch sử.
+  - Dòng đang mở đã có hiệu lực từ quá khứ ⇒ đóng bằng ngày liền trước ngày áp dụng rồi chèn dòng mới.
+  - Dòng đã có hiệu lực từ quá khứ mà ngày áp dụng không sau ngày bắt đầu ⇒ `422`, không ghi gì.
+- Bỏ một khung giờ khỏi bảng hoặc để trống ô giá **không** đóng giá: khung giờ đó giữ nguyên giá đang áp dụng (chỉ các khung giờ gửi lên mới bị đụng tới).
+- Lỗi lưu bảng giá hiện **message chi tiết của trường sai** (`errors[0].message`), không chỉ câu “Dữ liệu không hợp lệ”.
+- Toàn bộ phòng trong nhóm (khi sửa ở phòng đại diện) ghi trong **một transaction**: lỗi giữa chừng rollback hết.
 
 ## §4. Dữ liệu vào
 
@@ -71,6 +80,20 @@ Khách sạn chọn nhanh một phòng trong tầng ở **cột trái**, xem và
 | `amenities[]` | mảng | Có | 1–50 phần tử, không trùng `tn_ma` trong cùng lần gửi |
 | `amenities[].tn_ma` | chuỗi | Có | ≤ 10 ký tự, tồn tại trong `tien_nghi`, chưa gắn với phòng |
 | `amenities[].images[]` | mảng | Không | tối đa 10 ảnh; `link` bắt đầu bằng `/uploads/` ≤ 500 ký tự; `mota` ≤ 255 ký tự; `anhchinh` boolean |
+
+`GET /api/gia-phong/cau-hinh`:
+
+| Trường | Kiểu | Bắt buộc | Ràng buộc |
+|---|---|---|---|
+| `phongMa` | chuỗi | Có | ≤ 10 ký tự, phòng thuộc khách sạn đang đăng nhập |
+
+`POST /api/gia-phong/mac-dinh` — body JSON:
+
+| Trường | Kiểu | Bắt buộc | Ràng buộc |
+|---|---|---|---|
+| `phongMa` | chuỗi | Có | ≤ 10 ký tự, phòng thuộc khách sạn đang đăng nhập |
+| `dataArray` | mảng | Có | ≥ 1 phần tử, mỗi phần tử `{ kg_ma, gp_giathue }`; `kg_ma` ≤ 10 ký tự; `gp_giathue` ≥ 0 (giao diện chỉ gửi khung giờ có giá > 0) |
+| `ngayBatDau` | `YYYY-MM-DD` | Có | Ngày áp dụng; với dòng đang mở **đã có hiệu lực từ quá khứ** phải sau `gp_ngaybatdau` của dòng đó |
 
 ## §5. Dữ liệu ra
 
@@ -110,6 +133,23 @@ Chi tiết (`GET /api/phong/:id`):
   }
 }
 ```
+
+Cấu hình giá (`GET /api/gia-phong/cau-hinh`):
+
+```json
+{
+  "data": {
+    "giaMacDinh": [
+      { "kg_ma": "KG00000003", "gp_giathue": "5000000.00", "gp_ngaybatdau": "2026-12-18", "so_luong": 1 }
+    ],
+    "cacDotGia": [],
+    "lichSuGia": [],
+    "chiecKhauPhanTram": 10
+  }
+}
+```
+
+`gp_ngaybatdau` là ngày bắt đầu của **dòng đang mở** (dòng sẽ bị sửa khi lưu); lớn hơn hôm nay ⇒ giao diện ghi thêm **Chờ áp dụng từ dd/mm/yyyy**.
 
 ## §6. Luồng chính
 
@@ -154,6 +194,8 @@ Chi tiết (`GET /api/phong/:id`):
 | E5 | 422 | `VALIDATION_ERROR` | Gửi duyệt khi hồ sơ phòng còn thiếu mục (danh mục phòng, ngành dịch vụ, loại phòng, tiện nghi, hình ảnh, bảng giá) | `Phòng chưa đủ thông tin để gửi duyệt: <danh sách mục thiếu>` + `errors[]` từng mục |
 | E6 | 422 | `VALIDATION_ERROR` | `POST /tien-nghi-phong/bulk` thiếu `phong_ma`, danh sách rỗng, trùng `tn_ma`, > 50 tiện nghi, > 10 ảnh/tiện nghi, `link` không bắt đầu `/uploads/` | `Dữ liệu không hợp lệ` + `errors[]` từng trường |
 | E7 | 409 | `CONFLICT` | Tiện nghi gửi lên đã gắn cho phòng | `Phòng đã có tiện nghi: <danh sách mã>` |
+| E8 | 422 | `VALIDATION_ERROR` | `POST /gia-phong/mac-dinh` thiếu `phongMa`/`dataArray` rỗng/`kg_ma` > 10 ký tự, `ngayBatDau` sai hoặc không sau `gp_ngaybatdau` của dòng đang mở đã có hiệu lực từ quá khứ | `Ngày áp dụng phải sau ngày bắt đầu của giá hiện tại (dd/mm/yyyy). Chọn từ dd/mm/yyyy trở đi.` — hộp thoại hiện đúng message này, không ghi phòng nào |
+| E9 | 404 | `NOT_FOUND` | `phongMa` không thuộc khách sạn đang đăng nhập | `Không tìm thấy phòng` |
 
 ## §9. Ánh xạ code
 
@@ -174,6 +216,7 @@ Chi tiết (`GET /api/phong/:id`):
 | FE Hook | `frontend/src/hooks/usePagedList.js`, `useDebouncedValue.js`, `frontend/src/hooks/useColumnResize.js` (mới) |
 | FE Component | `frontend/src/components/hotel/phong/PhongChonDanhSach.jsx` (mới), `PhongChonDrawer.jsx` (mới), `PhongHinhAnhSection.jsx` (mới — thư viện ảnh phòng), `PhongThongTinPanel.jsx` (checklist 6 mục + khoá nút Gửi duyệt), `frontend/src/components/common/Pagination.jsx` (thêm prop `stacked`) |
 | FE Page | `frontend/src/pages/hotel/PhongTangPage.jsx` |
+| Bảng giá mặc định | `backend/src/shared/utils/giaMacDinh.js` (`planMacDinhSave` — quyết định insert/overwrite/replace/conflict, có test), `backend/src/services/khachsan/giaPhongService.js` (`getCauHinhGia` gộp dòng đang mở + dòng đang hiệu lực, `saveGiaMacDinh`), `backend/src/models/khachsan/giaPhongModel.js` (`getOpenMacDinhByKg`, `updateMacDinhGia`, `closeOpenMacDinhByKg`, `insertMacDinh`), `frontend/src/components/hotel/phong/PhongBangGiaSection.jsx`, `frontend/src/hooks/usePhongGia.js`, `frontend/src/services/khachsan/giaPhongService.js` |
 | Tạo phòng (3 chế độ) | `frontend/src/components/hotel/phong/ThemPhongPanel.jsx`, `PhongTienNghiSection.jsx`, `TienNghiPickerModal.jsx` (hộp thoại chọn nhiều tiện nghi dùng chung), `frontend/src/services/khachsan/phongService.js` (`create`, `uploadImage`) — hợp đồng tại `UC-KS-PHONG-03` |
 | FE Route | `frontend/src/routes/HotelRoutes.jsx` (`khu-tang/tang/:tangStt`, đã lazy + Suspense) |
 
@@ -200,6 +243,11 @@ Chi tiết (`GET /api/phong/:id`):
 - [ ] Given gửi 11 ảnh hoặc `link` ngoài `/uploads/`, Then `422 VALIDATION_ERROR`.
 - [ ] Given bấm **+ Thêm ảnh** ở khối tiện nghi đã có, Then hộp thoại chỉ hiện tiện nghi đó (không có lưới chọn) và lưu qua `POST /tien-nghi-phong`; ảnh mới có `pha_sothutu` = ảnh cuối + 1 và nằm cuối khối.
 - [ ] Given lỗi giữa transaction của `bulk`, Then rollback: không có tiện nghi nào được ghi, trạng thái phòng không đổi.
+- [ ] Given phòng có dòng giá mặc định hẹn áp dụng từ 18/12 (hôm nay 14/12), When mở **Cấu hình Bảng giá**, Then khung giờ hiện giá của dòng đang mở kèm nhãn **Chờ áp dụng từ 18/12/2026**.
+- [ ] Given lưu bảng giá ngày 14/12 cho khung giờ đang hẹn 18/12, Then `200`, dòng đó chỉ đổi `gp_giathue` (giữ `gp_ngaybatdau = 18/12`), không sinh dòng lịch sử mới và không trả `422`.
+- [ ] Given dòng giá đang mở đã hiệu lực từ 01/12, When lưu ngày 20/12, Then dòng cũ có `gp_ngayketthuc = 19/12` và có dòng mới từ 20/12.
+- [ ] Given bảng có 2 khung giờ, When bỏ 1 khung giờ (hoặc để trống ô giá) rồi Lưu, Then khung giờ đó **không** bị đóng, giá đang áp dụng giữ nguyên và hiện lại khi mở hộp thoại.
+- [ ] Given lưu với ngày áp dụng không sau ngày bắt đầu của dòng đã hiệu lực từ quá khứ, Then `422`, message nêu ngày theo `dd/mm/yyyy` hiện ngay trong hộp thoại và không ghi phòng nào.
 - [ ] Given kéo vách ngăn/←/→/Home/End/double-click, Then bề rộng cột trái đổi trong 240–400px, tải lại trang vẫn giữ; dưới 1024px không cho kéo.
 - [ ] Given màn hình 320 / 375 / 768 / 1024 / 1280 / 1920 / 2560 / 3440px, Then không cuộn ngang, không cắt chữ, drawer `max-w-[90vw]`.
 - [ ] Given xoá phòng cuối của trang cuối, Then danh sách lùi 1 trang và chọn phòng đầu trang.
@@ -217,6 +265,9 @@ Chi tiết (`GET /api/phong/:id`):
 - Trước đây `submitForApproval` chỉ kiểm trạng thái, nên phòng trống hồ sơ vẫn gửi duyệt được; nay service kiểm thêm 6 mục (danh mục phòng, ngành dịch vụ, loại phòng, tiện nghi, ảnh phòng **hoặc** ảnh tiện nghi, giá mặc định đang hiệu lực) và trả `422` kèm danh sách mục thiếu. Panel thông tin trước đây chỉ hiển thị checklist 3 mục để tham khảo; nay checklist 6 mục và khoá nút gửi duyệt.
 - Trước đây phòng chỉ có ảnh thông qua tiện nghi; nay có thêm thư viện ảnh phòng độc lập (`hinhanhphong`) — chi tiết ở `UC-KS-PHONG-04`.
 - Trước đây khối tiện nghi chỉ cho chọn **một** tiện nghi mỗi lần mở hộp thoại (phải mở lại N lần) và mỗi tiện nghi gọi API riêng; nay hộp thoại lưới card cho chọn nhiều tiện nghi, tải ảnh ngay trong hộp thoại và ghi một lần qua `POST /tien-nghi-phong/bulk` trong một transaction.
+- Trước đây `saveGiaMacDinh` chặn mọi trường hợp ngày áp dụng không sau ngày bắt đầu của giá đang mở, nên phòng có giá hẹn áp dụng tương lai (ví dụ AA.101 hẹn 5.000.000 từ một ngày tương lai) **không sửa được giá**; giao diện lại chỉ hiện message chung “Dữ liệu không hợp lệ”, ô ngày mặc định theo UTC (lệch một ngày từ 00:00–06:59 giờ VN). Nay dòng chưa có hiệu lực được **ghi đè số tiền** (giữ ngày hẹn), giao diện hiện giá của dòng đang mở kèm nhãn **Chờ áp dụng**, ô ngày dùng giờ địa phương + `min` hôm nay và hiện `errors[0].message`.
+- Trước đây lưu bảng giá **đóng mọi khung giờ** rồi chỉ chèn lại các khung giờ còn trong bảng, nên bỏ một khung giờ là mất giá khung đó; nay chỉ ghi các khung giờ gửi lên (`closeOpenMacDinhByKg` / `updateMacDinhGia`).
+- Trước đây tab **Lịch sử giá** / **Đợt Giá Đặc Biệt** trong hộp thoại cắt chuỗi ISO của backend (`...T17:00:00.000Z`) nên hiện **sớm hơn một ngày** so với ngày thật (dòng từ 18/12 hiện 17/12); nay đổi ngày theo giờ địa phương (`ymdLocal`) như tab “Lịch giá theo khung giờ”.
 
 ## §12. Câu hỏi mở
 
@@ -224,3 +275,4 @@ Chi tiết (`GET /api/phong/:id`):
 - Cần chốt sau (không chặn): có thêm bộ lọc trạng thái duyệt cho cột trái không; có hiện ảnh thumbnail phòng trong danh sách không (tăng payload).
 - Chốt 14/12/2026 (không cần hỏi lại): “đầy đủ thông tin” = 6 mục ở §3; **hình ảnh** = có ít nhất một ảnh phòng (`hinhanhphong`) **hoặc** ảnh tiện nghi (`tiennghi_phong`); **bảng giá** = ≥ 1 khung giờ có giá mặc định đang hiệu lực > 0 (không đòi đủ mọi khung giờ); chặn ở **cả backend (422) và frontend (khoá nút + checklist)**.
 - Chốt 14/12/2026: thêm nhiều tiện nghi cùng lúc bằng hộp thoại lưới card + vùng Đã chọn (ảnh thêm ngay trong hộp thoại, 10 ảnh/tiện nghi); tiện nghi đã có bị ẩn; phòng đã tạo lưu một transaction qua `POST /tien-nghi-phong/bulk`.
+- Chốt 14/12/2026 (sửa lỗi “không sửa được giá” ở AA.101): dòng giá đang mở **chưa có hiệu lực** (bắt đầu từ hôm nay/tương lai) thì lưu = **ghi đè số tiền, giữ ngày bắt đầu**, không sinh lịch sử; dòng đã hiệu lực từ quá khứ vẫn bắt buộc ngày áp dụng sau ngày bắt đầu; bỏ khung giờ khỏi bảng thì **giữ nguyên giá cũ** (không đóng).
