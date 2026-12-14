@@ -201,9 +201,9 @@ const QuanLyTatCaPhong = () => {
     refreshAfterBulk();
   };
 
-  const handleBulkTienNghi = async (formData) => {
-    await phongService.bulkUpdateTienNghi(formData);
-    showToast("Cập nhật tiện nghi hàng loạt thành công!");
+  // Popup đã tự hiện toast chi tiết (X/N phòng, Y phòng đã có sẵn); ở đây chỉ
+  // bỏ tick + tải lại danh sách & số đếm để không ghi đè thông báo đó.
+  const handleBulkTienNghiSaved = () => {
     refreshAfterBulk();
   };
 
@@ -409,12 +409,14 @@ const QuanLyTatCaPhong = () => {
         ksMa={ksMa}
         onSuccess={handleBulkGia}
       />
-      <BulkTienNghiModal
-        isOpen={tnModalOpen}
-        onClose={() => setTnModalOpen(false)}
-        selectedMas={selectedMas}
-        onSuccess={handleBulkTienNghi}
-      />
+      {tnModalOpen && (
+        <BulkTienNghiModal
+          onClose={() => setTnModalOpen(false)}
+          selectedMas={selectedMas}
+          showToast={showToast}
+          onSaved={handleBulkTienNghiSaved}
+        />
+      )}
       <ToastNotification toast={toast} />
     </div>
   );

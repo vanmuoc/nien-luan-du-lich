@@ -148,7 +148,7 @@ Khách sạn thêm phòng vào một tầng theo đúng 3 chế độ: **Hàng l
 | Middleware | `backend/src/middlewares/upload.js` (`createImageUpload('tiennghi_phong', 'tnp')`), `verifyToken`, `requireRole('hotel')` |
 | Test | `backend/src/validators/khachsan/phongValidator.test.js` (các ca `validateCreateBody`, kể cả `images[]`), `backend/src/validators/khachsan/hinhAnhPhongValidator.test.js` |
 | FE Service | `frontend/src/services/khachsan/phongService.js` (`create`, `uploadImage`), `frontend/src/services/khachsan/hinhAnhPhongService.js` (`upload`) |
-| FE Component | `frontend/src/components/hotel/phong/ThemPhongPanel.jsx` (3 tab + validate), `PhongTienNghiSection.jsx` (tiện nghi + ảnh nháp), `PhongHinhAnhSection.jsx` (ảnh phòng nháp) |
+| FE Component | `frontend/src/components/hotel/phong/ThemPhongPanel.jsx` (3 tab + validate), `PhongTienNghiSection.jsx` (tiện nghi + ảnh nháp), `TienNghiPickerModal.jsx` (hộp thoại chọn nhiều tiện nghi, chế độ `draft`/`single`/`bulk`), `PhongHinhAnhSection.jsx` (ảnh phòng nháp) |
 | FE Page | `frontend/src/pages/hotel/PhongTangPage.jsx` (`handleCreate`, `creationMode`, preview) |
 
 ## §10. Tiêu chí nghiệm thu

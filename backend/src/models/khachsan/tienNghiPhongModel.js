@@ -114,9 +114,58 @@ const TienNghiPhongModel = {
   },
 
   /**
-   * Vị trí kế tiếp khi nối thêm một ảnh vào tiện nghi của phòng.
-   * Nếu tiện nghi chưa có dòng nào thì `tn_sothutu` nối sau tiện nghi cuối cùng.
+   * Đếm số phòng (đã quy về đại diện) đang có từng tiện nghi.
+   * Dùng cho nhãn "x/N phòng" của hộp thoại hàng loạt.
    */
+  countByRooms: async (phongMas, client = db) => {
+    if (!phongMas.length) return [];
+    const { rows } = await client.query(
+      `SELECT tn_ma, COUNT(DISTINCT phong_ma)::int AS so_phong
+         FROM ${TABLE}
+        WHERE phong_ma = ANY($1)
+        GROUP BY tn_ma`,
+      [phongMas]
+    );
+    return rows;
+  },
+
+  /**
+   * Trạng thái thứ tự hiện có để nối thêm tiện nghi/ảnh cho nhiều phòng:
+   * `images` = thứ tự ảnh lớn nhất của từng cặp (phòng, tiện nghi) đã có,
+   * `rooms`  = thứ tự tiện nghi lớn nhất của từng phòng.
+   */
+  getBulkOrderState: async (phongMas, tnMas, client = db) => {
+    if (!phongMas.length) return { images: [], rooms: [] };
+    const images = await client.query(
+      `SELECT phong_ma, tn_ma,
+              MAX(pha_sothutu)::int AS max_pha,
+              MIN(tn_sothutu)::int AS tn_stt
+         FROM ${TABLE}
+        WHERE phong_ma = ANY($1) AND tn_ma = ANY($2)
+        GROUP BY phong_ma, tn_ma`,
+      [phongMas, tnMas]
+    );
+    const rooms = await client.query(
+      `SELECT phong_ma, MAX(tn_sothutu)::int AS max_tn
+         FROM ${TABLE}
+        WHERE phong_ma = ANY($1)
+        GROUP BY phong_ma`,
+      [phongMas]
+    );
+    return { images: images.rows, rooms: rooms.rows };
+  },
+
+  /** Cặp (phòng, tiện nghi) đang tồn tại — dùng cho tổng hợp hàng loạt. */
+  listPairsByRooms: async (phongMas, client = db) => {
+    if (!phongMas.length) return [];
+    const { rows } = await client.query(
+      `SELECT DISTINCT phong_ma, tn_ma FROM ${TABLE} WHERE phong_ma = ANY($1)`,
+      [phongMas]
+    );
+    return rows;
+  },
+
+  /** Vị trí kế tiếp khi nối thêm một ảnh vào tiện nghi của phòng. */
   nextImageSeq: async (phongMa, tnMa, client = db) => {
     const image = await client.query(
       `SELECT COALESCE(MAX(pha_sothutu) + 1, 0)::int AS pha_sothutu,

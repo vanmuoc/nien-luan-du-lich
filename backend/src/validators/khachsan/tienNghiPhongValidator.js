@@ -4,6 +4,7 @@ const { str, optionalStr } = require('../common');
 
 const MAX_AMENITIES_PER_REQUEST = 50;
 const MAX_IMAGES_PER_AMENITY = 10;
+const MAX_ROOMS_PER_REQUEST = 200;
 const MAX_LINK = 500;
 const MAX_MOTA = 255;
 
@@ -114,20 +115,15 @@ function validateImageOrder(body = {}) {
 }
 
 /**
- * Body thêm **nhiều tiện nghi** cùng lúc cho phòng đã tạo:
- * `{ phong_ma, amenities: [{ tn_ma, images: [{ link, mota, anhchinh }] }] }`.
- * Ảnh đã được upload trước qua `POST /phong/upload-image`.
+ * Đọc danh sách tiện nghi kèm ảnh (dùng chung cho phòng đơn và nhiều phòng).
+ * Trả `{ amenities }`, đẩy lỗi chi tiết vào `errors`.
  */
-function validateBulkAddBody(body = {}) {
-  const errors = [];
-  const phongMa = readCode(errors, 'phong_ma', body.phong_ma, 'mã phòng');
-
-  if (!Array.isArray(body.amenities) || body.amenities.length === 0) {
+function readAmenities(errors, raw) {
+  if (!Array.isArray(raw) || raw.length === 0) {
     errors.push({ field: 'amenities', message: 'Chọn ít nhất một tiện nghi' });
-    if (errors.length) fail(errors);
-    return { phong_ma: phongMa, amenities: [] };
+    return [];
   }
-  if (body.amenities.length > MAX_AMENITIES_PER_REQUEST) {
+  if (raw.length > MAX_AMENITIES_PER_REQUEST) {
     errors.push({
       field: 'amenities',
       message: `Mỗi lần chỉ thêm tối đa ${MAX_AMENITIES_PER_REQUEST} tiện nghi`,
@@ -135,7 +131,7 @@ function validateBulkAddBody(body = {}) {
   }
 
   const seen = new Set();
-  const amenities = body.amenities.map((amenity, index) => {
+  const amenities = raw.map((amenity, index) => {
     const tnMa = readCode(errors, `amenities[${index}].tn_ma`, amenity?.tn_ma, 'mã tiện nghi');
     if (tnMa && seen.has(tnMa)) {
       errors.push({
@@ -189,8 +185,71 @@ function validateBulkAddBody(body = {}) {
     return { tn_ma: tnMa, images };
   });
 
+  return amenities;
+}
+
+/**
+ * Body thêm **nhiều tiện nghi** cùng lúc cho phòng đã tạo:
+ * `{ phong_ma, amenities: [{ tn_ma, images: [{ link, mota, anhchinh }] }] }`.
+ * Ảnh đã được upload trước qua `POST /phong/upload-image`.
+ */
+function validateBulkAddBody(body = {}) {
+  const errors = [];
+  const phongMa = readCode(errors, 'phong_ma', body.phong_ma, 'mã phòng');
+  const amenities = readAmenities(errors, body.amenities);
+
   if (errors.length) fail(errors);
   return { phong_ma: phongMa, amenities };
+}
+
+/** Danh sách mã phòng dạng mảng hoặc chuỗi phân cách dấu phẩy (query/JSON). */
+function readPhongMas(errors, raw, field = 'phongMas') {
+  let list = raw;
+  if (typeof raw === 'string') list = raw.split(',');
+  const cleaned = (Array.isArray(list) ? list : [])
+    .map((item) => str(item))
+    .filter(Boolean);
+
+  if (cleaned.length === 0) {
+    errors.push({ field, message: 'Chưa chọn phòng' });
+    return [];
+  }
+  if (cleaned.length > MAX_ROOMS_PER_REQUEST) {
+    errors.push({
+      field,
+      message: `Mỗi lần chỉ áp dụng tối đa ${MAX_ROOMS_PER_REQUEST} phòng`,
+    });
+  }
+  if (new Set(cleaned).size !== cleaned.length) {
+    errors.push({ field, message: 'Danh sách phòng bị lặp' });
+  }
+  cleaned.forEach((ma, index) => {
+    if (ma.length > 10) {
+      errors.push({ field: `${field}[${index}]`, message: 'mã phòng tối đa 10 ký tự' });
+    }
+  });
+  return cleaned;
+}
+
+/**
+ * Body thêm nhiều tiện nghi cho **nhiều phòng**:
+ * `{ phongMas: [...], amenities: [{ tn_ma, images: [...] }] }`.
+ */
+function validateBulkRoomsBody(body = {}) {
+  const errors = [];
+  const phongMas = readPhongMas(errors, body.phongMas);
+  const amenities = readAmenities(errors, body.amenities);
+
+  if (errors.length) fail(errors);
+  return { phongMas, amenities };
+}
+
+/** Query tổng hợp tiện nghi của nhiều phòng: `?phongMas=P1,P2`. */
+function validateSummaryQuery(query = {}) {
+  const errors = [];
+  const phongMas = readPhongMas(errors, query.phongMas);
+  if (errors.length) fail(errors);
+  return { phongMas };
 }
 
 module.exports = {
@@ -198,6 +257,12 @@ module.exports = {
   validateRemoveQuery,
   validateAddImageBody,
   validateBulkAddBody,
+  validateBulkRoomsBody,
+  validateSummaryQuery,
   validateAmenityOrder,
   validateImageOrder,
+  MAX_ROOMS_PER_REQUEST,
+  MAX_AMENITIES_PER_REQUEST,
+  MAX_IMAGES_PER_AMENITY,
 };
+

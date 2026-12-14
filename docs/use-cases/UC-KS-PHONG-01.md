@@ -174,7 +174,7 @@ Chi tiết (`GET /api/phong/:id`):
 | FE Hook | `frontend/src/hooks/usePagedList.js`, `useDebouncedValue.js`, `frontend/src/hooks/useColumnResize.js` (mới) |
 | FE Component | `frontend/src/components/hotel/phong/PhongChonDanhSach.jsx` (mới), `PhongChonDrawer.jsx` (mới), `PhongHinhAnhSection.jsx` (mới — thư viện ảnh phòng), `PhongThongTinPanel.jsx` (checklist 6 mục + khoá nút Gửi duyệt), `frontend/src/components/common/Pagination.jsx` (thêm prop `stacked`) |
 | FE Page | `frontend/src/pages/hotel/PhongTangPage.jsx` |
-| Tạo phòng (3 chế độ) | `frontend/src/components/hotel/phong/ThemPhongPanel.jsx`, `PhongTienNghiSection.jsx`, `frontend/src/services/khachsan/phongService.js` (`create`, `uploadImage`) — hợp đồng tại `UC-KS-PHONG-03` |
+| Tạo phòng (3 chế độ) | `frontend/src/components/hotel/phong/ThemPhongPanel.jsx`, `PhongTienNghiSection.jsx`, `TienNghiPickerModal.jsx` (hộp thoại chọn nhiều tiện nghi dùng chung), `frontend/src/services/khachsan/phongService.js` (`create`, `uploadImage`) — hợp đồng tại `UC-KS-PHONG-03` |
 | FE Route | `frontend/src/routes/HotelRoutes.jsx` (`khu-tang/tang/:tangStt`, đã lazy + Suspense) |
 
 ## §10. Tiêu chí nghiệm thu

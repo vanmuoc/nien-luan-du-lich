@@ -79,6 +79,38 @@ const TienNghiPhongController = {
     }
   },
 
+  /** Tổng hợp tiện nghi đã có của nhiều phòng (nhãn "x/N phòng"). */
+  getSummaryByRooms: async (req, res, next) => {
+    try {
+      const data = await TienNghiPhongService.getSummaryByRooms(
+        getHotelId(req),
+        req.validatedQuery.phongMas
+      );
+      return ok(res, data);
+    } catch (error) {
+      return next(error);
+    }
+  },
+
+  /** Thêm nhiều tiện nghi cho nhiều phòng cùng lúc (ảnh đã upload trước). */
+  bulkAddMany: async (req, res, next) => {
+    try {
+      const { phongMas, amenities } = req.body;
+      const data = await TienNghiPhongService.bulkAddMany(
+        getHotelId(req),
+        phongMas,
+        amenities
+      );
+      return created(
+        res,
+        data,
+        `Đã thêm ${amenities.length} tiện nghi cho ${data.them_moi}/${data.tong_phong} phòng`
+      );
+    } catch (error) {
+      return next(error);
+    }
+  },
+
   removeTienNghi: async (req, res, next) => {
     try {
       const { phongMa, tnMa } = req.validatedQuery;

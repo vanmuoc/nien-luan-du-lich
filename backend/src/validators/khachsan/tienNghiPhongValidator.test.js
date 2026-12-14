@@ -1,7 +1,11 @@
 // src/validators/khachsan/tienNghiPhongValidator.test.js
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { validateBulkAddBody } = require('./tienNghiPhongValidator');
+const {
+  validateBulkAddBody,
+  validateBulkRoomsBody,
+  validateSummaryQuery,
+} = require('./tienNghiPhongValidator');
 
 const image = { link: '/uploads/tiennghi_phong/tnp-1.png', mota: '  View biển  ', anhchinh: true };
 
@@ -102,5 +106,61 @@ test('tiện nghi: tối đa 50 tiện nghi mỗi lần ⇒ 422', () => {
   assert.throws(
     () => validateBulkAddBody({ phong_ma: 'P0000001', amenities }),
     (error) => error.errors.some((item) => item.field === 'amenities')
+  );
+});
+
+test('tiện nghi hàng loạt: nhận mảng hoặc chuỗi phòng phân cách dấu phẩy', () => {
+  const byArray = validateBulkRoomsBody({
+    phongMas: [' P0000001 ', 'P0000002'],
+    amenities: [{ tn_ma: 'TNC001', images: [image] }],
+  });
+  assert.deepEqual(byArray.phongMas, ['P0000001', 'P0000002']);
+  assert.equal(byArray.amenities[0].images[0].anhchinh, true);
+
+  const byString = validateSummaryQuery({ phongMas: 'P0000001, P0000002' });
+  assert.deepEqual(byString.phongMas, ['P0000001', 'P0000002']);
+});
+
+test('tiện nghi hàng loạt: thiếu phòng, phòng lặp, mã quá 10 ký tự ⇒ 422', () => {
+  for (const body of [
+    { amenities: [{ tn_ma: 'TNC001' }] },
+    { phongMas: '', amenities: [{ tn_ma: 'TNC001' }] },
+    { phongMas: ['P0000001', 'P0000001'], amenities: [{ tn_ma: 'TNC001' }] },
+    { phongMas: ['P0000000001'], amenities: [{ tn_ma: 'TNC001' }] },
+    { phongMas: ['P0000001'], amenities: [] },
+  ]) {
+    assert.throws(
+      () => validateBulkRoomsBody(body),
+      (error) => error.status === 422 && error.errors.length > 0
+    );
+  }
+});
+
+test('tiện nghi hàng loạt: tối đa 200 phòng mỗi lần ⇒ 422', () => {
+  const make = (count) =>
+    Array.from({ length: count }, (_, index) => `P${String(index).padStart(9, '0')}`);
+
+  assert.throws(
+    () =>
+      validateBulkRoomsBody({
+        phongMas: make(201),
+        amenities: [{ tn_ma: 'TNC001' }],
+      }),
+    (error) => error.errors.some((item) => item.field === 'phongMas')
+  );
+
+  assert.equal(
+    validateBulkRoomsBody({
+      phongMas: make(200),
+      amenities: [{ tn_ma: 'TNC001' }],
+    }).phongMas.length,
+    200
+  );
+});
+
+test('tiện nghi hàng loạt: query summary thiếu phòng ⇒ 422', () => {
+  assert.throws(
+    () => validateSummaryQuery({}),
+    (error) => error.status === 422 && error.errors[0].field === 'phongMas'
   );
 });

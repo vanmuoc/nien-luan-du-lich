@@ -416,6 +416,29 @@ const PhongModel = {
     return rows.map((row) => row.phong_ma);
   },
 
+  /**
+   * Ánh xạ từng phòng sang phòng đại diện của nhóm (phòng độc lập ⇒ chính nó).
+   * Dùng khi cần biết mỗi phòng được chọn thực sự đọc tiện nghi từ phòng nào.
+   */
+  mapRepresentatives: async (phongMas, client = db) => {
+    if (!phongMas.length) return [];
+    const { rows } = await client.query(
+      `SELECT p.phong_ma, p.phong_ten,
+              COALESCE(
+                (SELECT r.phong_ma
+                   FROM phong r
+                  WHERE r.nhom_phong_ma = p.nhom_phong_ma
+                    AND r.is_dai_dien = TRUE
+                  LIMIT 1),
+                p.phong_ma) AS dai_dien_ma
+         FROM phong p
+        WHERE p.phong_ma = ANY($1)
+        ORDER BY p.phong_ten ASC`,
+      [phongMas]
+    );
+    return rows;
+  },
+
   /** Mở rộng danh sách phòng: phòng đại diện ⇒ cả nhóm. */
   expandRoomList: async (phongMas, client = db) => {    if (!phongMas.length) return [];
     const { rows } = await client.query(

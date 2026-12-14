@@ -1,179 +1,143 @@
-import { useState, useEffect } from "react";
+// src/components/hotel/phong/BulkTienNghiModal.jsx
+import { useEffect, useMemo, useState } from "react";
 import { tienNghiService } from "../../../services/san/tienNghiService";
-import { inputCls, labelCls, primaryBtnCls, ghostBtnCls } from "./phongShared";
+import { tienNghiPhongService } from "../../../services/khachsan/tienNghiPhongService";
+import { phongService } from "../../../services/khachsan/phongService";
+import TienNghiPickerModal from "./TienNghiPickerModal";
 
-const BulkTienNghiModal = ({ isOpen, onClose, selectedMas, onSuccess }) => {
+/**
+ * Thêm tiện nghi cho **nhiều phòng đang chọn** (UC-KS-PHONG-02).
+ * Dùng chung hộp thoại chọn tiện nghi với luồng tạo phòng; tiện nghi đã có ở
+ * một phần phòng vẫn chọn được và chỉ chèn cho phòng còn thiếu.
+ */
+const BulkTienNghiModal = ({
+  onClose,
+  selectedMas = [],
+  showToast,
+  onSaved,
+}) => {
   const [options, setOptions] = useState([]);
-  const [tnMa, setTnMa] = useState("");
-  const [mota, setMota] = useState("");
-  const [anhchinh, setAnhchinh] = useState(false);
-  const [file, setFile] = useState(null);
-  const [preview, setPreview] = useState(null);
-  const [saving, setSaving] = useState(false);
-  const [formError, setFormError] = useState("");
+  const [summary, setSummary] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
 
+  // Chỉ gắn khi mở hộp thoại: tải danh mục tiện nghi + số phòng đã có.
   useEffect(() => {
-    if (isOpen) {
-      tienNghiService.lookup().then(setOptions);
-      setTnMa("");
-      setMota("");
-      setAnhchinh(false);
-      setFile(null);
-      setPreview(null);
-      setFormError("");
-    }
-  }, [isOpen]);
+    let active = true;
+    Promise.all([
+      tienNghiService.lookup(),
+      tienNghiPhongService.getSummaryByRooms(selectedMas),
+    ])
+      .then(([list, data]) => {
+        if (!active) return;
+        setOptions(list);
+        setSummary(data);
+      })
+      .catch((error) => {
+        if (!active) return;
+        setLoadError(
+          error.response?.data?.message ||
+            "Không tải được danh sách tiện nghi. Vui lòng thử lại.",
+        );
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [selectedMas, reloadKey]);
 
-  const handleFileChange = (e) => {
-    const f = e.target.files[0];
-    if (f) {
-      setFile(f);
-      setPreview(URL.createObjectURL(f));
-    }
+  const retry = () => {
+    setLoading(true);
+    setLoadError("");
+    setReloadKey((value) => value + 1);
   };
 
-  if (!isOpen) return null;
+  /** `{ [tn_ma]: số phòng đã có }` cho nhãn "x/N phòng". */
+  const existingCounts = useMemo(() => {
+    const map = {};
+    (summary?.tien_nghi || []).forEach((row) => {
+      map[row.tn_ma] = row.so_phong;
+    });
+    return map;
+  }, [summary]);
 
-  const handleSave = async () => {
-    setFormError("");
-    if (!tnMa) {
-      setFormError("Vui lòng chọn tiện nghi.");
-      return;
-    }
+  /** `{ [tn_ma]: [mã phòng đã có] }` cho popup chi tiết "Đã có / Chưa có". */
+  const existingRooms = useMemo(() => {
+    const map = {};
+    (summary?.tien_nghi || []).forEach((row) => {
+      map[row.tn_ma] = row.phong_mas || [];
+    });
+    return map;
+  }, [summary]);
 
-    setSaving(true);
+  const handleSave = async (picked) => {
     try {
-      const fd = new FormData();
-      fd.append("phongMas", JSON.stringify(selectedMas));
-      fd.append("tn_ma", tnMa);
-      fd.append("mota", mota);
-      fd.append("anhchinh", anhchinh);
-      if (file) fd.append("image", file);
+      // Upload ảnh trước rồi ghi tất cả phòng trong một transaction.
+      const amenities = [];
+      for (const item of picked) {
+        const images = [];
+        for (const image of item.images) {
+          const formData = new FormData();
+          formData.append("image", image.file);
+          const uploaded = await phongService.uploadImage(formData);
+          images.push({
+            link: uploaded.url,
+            mota: image.mota,
+            anhchinh: image.isMain,
+          });
+        }
+        amenities.push({ tn_ma: item.tn_ma, images });
+      }
 
-      await onSuccess(fd);
+      const result = await tienNghiPhongService.bulkAddRooms({
+        phongMas: selectedMas,
+        amenities,
+      });
+
+      if (result.them_moi === 0) {
+        showToast?.(
+          `Cả ${result.tong_phong} phòng đã có ${result.tong_tien_nghi} tiện nghi này.`,
+        );
+      } else {
+        const daCo = result.da_co
+          ? `, ${result.da_co} phòng đã có sẵn`
+          : "";
+        showToast?.(
+          `Đã thêm cho ${result.them_moi}/${result.tong_phong} phòng${daCo}.`,
+        );
+      }
+      onSaved?.(result);
       onClose();
-    } catch (error) {
-      setFormError(error.response?.data?.message || "Lỗi khi lưu");
-    } finally {
-      setSaving(false);
+    } catch (e) {
+      showToast?.(
+        e.response?.data?.message || e.message || "Lỗi khi thêm tiện nghi",
+        "error",
+      );
+      throw e;
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div
-        className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm"
-        onClick={onClose}
-      />
-      <div className="relative w-full max-w-lg bg-white rounded-2xl shadow-2xl flex flex-col max-h-[90vh]">
-        <div className="px-6 py-4 border-b flex justify-between items-center bg-slate-50 rounded-t-2xl">
-          <div>
-            <h3 className="font-bold text-lg text-slate-900">
-              Thêm Tiện nghi Hàng loạt
-            </h3>
-            <p className="text-sm text-slate-500">
-              Cộng dồn vào {selectedMas.length} phòng được chọn
-            </p>
-          </div>
-          <button
-            onClick={onClose}
-            className="p-1 hover:bg-slate-200 rounded-lg"
-          >
-            <span className="material-symbols-outlined">close</span>
-          </button>
-        </div>
-
-        <div className="p-6 overflow-y-auto space-y-5">
-          {formError && (
-            <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600" role="alert">
-              {formError}
-            </p>
-          )}
-
-          <div>
-            <label className={labelCls}>
-              Chọn Tiện nghi <span className="text-red-500">*</span>
-            </label>
-            <select
-              value={tnMa}
-              onChange={(e) => setTnMa(e.target.value)}
-              className={inputCls}
-            >
-              <option value="">-- Chọn tiện nghi --</option>
-              {options.map((o) => (
-                <option key={o.tn_ma} value={o.tn_ma}>
-                  {o.tn_ten}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label className={labelCls}>Mô tả chi tiết</label>
-            <input
-              type="text"
-              value={mota}
-              onChange={(e) => setMota(e.target.value)}
-              className={inputCls}
-              placeholder="VD: Tốc độ cao 100Mbps..."
-            />
-          </div>
-
-          <div>
-            <label className={labelCls}>Hình ảnh (Áp dụng chung)</label>
-            <label className="flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 p-4 cursor-pointer hover:border-blue-500">
-              {preview ? (
-                <img
-                  src={preview}
-                  alt="preview"
-                  className="h-24 w-24 object-cover rounded-lg shadow-sm"
-                />
-              ) : (
-                <>
-                  <span className="material-symbols-outlined text-[32px] text-slate-400">
-                    add_photo_alternate
-                  </span>
-                  <span className="text-sm text-slate-500">
-                    Nhấn để chọn ảnh
-                  </span>
-                </>
-              )}
-              <input
-                type="file"
-                accept="image/*"
-                className="hidden"
-                onChange={handleFileChange}
-              />
-            </label>
-          </div>
-
-          <label className="flex items-center gap-2 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={anhchinh}
-              onChange={(e) => setAnhchinh(e.target.checked)}
-              className="w-4 h-4 accent-blue-500"
-            />
-            <span className="text-sm font-medium text-slate-700">
-              Đặt làm ảnh chính
-            </span>
-          </label>
-        </div>
-
-        <div className="px-6 py-4 border-t bg-slate-50 rounded-b-2xl flex justify-end gap-3">
-          <button onClick={onClose} className={ghostBtnCls}>
-            Hủy
-          </button>
-          <button
-            onClick={handleSave}
-            disabled={saving}
-            className={primaryBtnCls}
-          >
-            {saving ? "Đang xử lý..." : "Áp dụng cho tất cả"}
-          </button>
-        </div>
-      </div>
-    </div>
+    <TienNghiPickerModal
+      onClose={onClose}
+      mode="bulk"
+      title="Thêm tiện nghi hàng loạt"
+      subtitle={`Áp dụng cho ${selectedMas.length} phòng đang chọn`}
+      options={options}
+      existingCounts={existingCounts}
+      existingRooms={existingRooms}
+      rooms={summary?.phong || []}
+      totalRooms={selectedMas.length}
+      shareNote={`Chế độ Hàng loạt: bộ tiện nghi này áp dụng cho cả ${selectedMas.length} phòng đang chọn. Tiện nghi đã có ở một phần phòng chỉ được thêm cho phòng còn thiếu.`}
+      loading={loading}
+      loadError={loadError}
+      onReload={retry}
+      onSave={handleSave}
+      showToast={showToast}
+    />
   );
 };
 
