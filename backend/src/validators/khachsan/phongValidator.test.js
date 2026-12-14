@@ -213,19 +213,25 @@ test('phong: ảnh phòng sai đường dẫn, quá 20 ảnh ⇒ 422', () => {
   );
 });
 
-test('phong: tạo hàng loạt không nhận ảnh phòng', () => {
-  assert.throws(
-    () =>
-      validateCreateBody({
-        mode: 'bulk',
-        tang_stt: 'T1',
-        ndv_ma: 'NDV_1',
-        tu_phong: 1,
-        den_phong: 2,
-        images: [{ link: '/uploads/hinhanh_phong/a.jpg' }],
-      }),
-    (error) => error.errors.some((item) => item.field === 'images')
-  );
+test('phong: tạo hàng loạt nhận ảnh phòng cho mọi phòng trong dải', () => {
+  const result = validateCreateBody({
+    mode: 'bulk',
+    tang_stt: 'T1',
+    ndv_ma: 'NDV_1',
+    tu_phong: 1,
+    den_phong: 2,
+    images: [
+      { link: '/uploads/hinhanh_phong/a.jpg', mota: 'View biển' },
+      { link: '/uploads/hinhanh_phong/b.jpg', anhchinh: true },
+    ],
+  });
+  assert.equal(result.images.length, 2);
+  assert.deepEqual(result.images[1], {
+    link: '/uploads/hinhanh_phong/b.jpg',
+    mota: null,
+    anhchinh: true,
+    sothutu: 1,
+  });
 });
 
 test('phong: mode lạ ⇒ 422', () => {

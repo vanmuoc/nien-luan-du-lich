@@ -30,7 +30,7 @@ Khách sạn thêm phòng vào một tầng theo đúng 3 chế độ: **Hàng l
 - **Đại diện** (`representative`): tạo 1 phòng đại diện (`is_dai_dien = true`) + `đến − từ + 1` phòng vật lý cùng `nhom_phong_ma` dạng `GRP<timestamp>`; tên phòng con = `tiền tố + số + hậu tố`.
 - Mỗi phòng đại diện hoặc phòng độc lập có **một** bản ghi trạng thái `TTDP01` (Chưa gửi duyệt); phòng vật lý **không** có bản ghi trạng thái riêng và kế thừa trạng thái của đại diện.
 - Tiện nghi + ảnh chỉ ghi cho phòng đại diện hoặc phòng độc lập; phòng vật lý đọc ké của đại diện (`TienNghiPhongModel.getByPhong`).
-- Ảnh phòng (`images[]`) chỉ ghi cho phòng đại diện hoặc phòng độc lập (bảng `hinhanhphong`, ảnh đầu tiên là ảnh chính nếu client không chỉ định); phòng vật lý đọc ké qua `HinhAnhPhongModel.getByPhong`. Chế độ **Hàng loạt** không nhận ảnh phòng (`422`).
+- Ảnh phòng (`images[]`) ghi cho phòng đại diện hoặc phòng độc lập (bảng `hinhanhphong`, ảnh đầu tiên là ảnh chính nếu client không chỉ định); phòng vật lý đọc ké qua `HinhAnhPhongModel.getByPhong`. Cả **3 chế độ** đều nhận ảnh phòng: `single` (1 phòng), `representative` (chỉ phòng đại diện lưu, phòng con đọc ké), `bulk` (mỗi phòng trong dải nhận cùng bộ ảnh, tối đa 20 ảnh/phòng).
 - Bảng giá mặc định (`rates`) chỉ ghi khi `gp_giathue > 0`; với phòng đại diện, `so_luong = max(số phòng vật lý, 1)`. Đợt giá đặc biệt (`dots`) ghi cho từng phòng được tạo.
 - Toàn bộ phòng + trạng thái + bảng giá + tiện nghi/ảnh nằm trong **một transaction**: lỗi giữa chừng thì rollback, không để lại bản ghi dở.
 - API trả `201` kèm **mảng** phòng đã tạo; thông điệp `Đã thêm <n> phòng thành công` cho `bulk`, `Thêm phòng thành công` cho hai chế độ còn lại.
@@ -155,7 +155,7 @@ Khách sạn thêm phòng vào một tầng theo đúng 3 chế độ: **Hàng l
 - [ ] Given chọn **Đại diện**, nhập `Family 1`, tiền tố `Family`, từ 2 đến 4, When gửi, Then tạo `Family 1` (đại diện) + `Family2..Family4` cùng `nhom_phong_ma`, chỉ đại diện có `TTDP01`.
 - [ ] Given tạo kèm tiện nghi có 3 ảnh, Then phòng đại diện/độc lập có 3 dòng `tiennghi_phong`; phòng vật lý cùng nhóm đọc được đúng 3 ảnh đó.
 - [ ] Given tạo 1 phòng/Đại diện kèm 3 ảnh phòng nháp, Then phòng đại diện/độc lập có 3 dòng `hinhanhphong`, ảnh đầu là ảnh chính; phòng vật lý cùng nhóm đọc được đúng 3 ảnh đó.
-- [ ] Given chế độ Hàng loạt mà gửi `images[]`, Then `422` và không tạo phòng nào.
+- [ ] Given chế độ Hàng loạt tạo 4 phòng kèm 3 ảnh nháp, Then cả 4 phòng đều có 3 dòng `hinhanhphong` cùng thứ tự 0/1/2, ảnh đầu là ảnh chính.
 - [ ] Given mở chi tiết phòng vật lý, Then thấy ảnh/tiện nghi kế thừa, ghi chú thuộc đại diện và không có nút **Gửi duyệt**.
 - [ ] Given nhập `đến < từ`, Then nút gửi bị khoá và API trả `422` nếu vẫn gửi.
 - [ ] Given dải > 200 phòng, Then `422` với `Mỗi lần tạo tối đa 200 phòng`.

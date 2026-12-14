@@ -44,7 +44,7 @@ const PhongHinhAnhSection = ({
   phong,
   isCreating,
   isReadOnly,
-  canEdit = true,
+  shareNote = "",
   data,
   loading,
   error = "",
@@ -56,7 +56,7 @@ const PhongHinhAnhSection = ({
 }) => {
   const confirm = useConfirm();
   const locked = !phong && !isCreating;
-  const editable = !locked && !isReadOnly && canEdit;
+  const editable = !locked && !isReadOnly;
 
   const images = useMemo(
     () => (isCreating ? draftImages : data || []),
@@ -65,15 +65,22 @@ const PhongHinhAnhSection = ({
 
   const [addOpen, setAddOpen] = useState(false);
   const [files, setFiles] = useState([]);
+  // Người dùng đã tự chọn ảnh chính bằng radio chưa? Nếu chưa, ảnh chính mặc
+  // định bám theo ảnh #1 khi sắp xếp lại trong hộp thoại thêm ảnh.
+  const [mainTouched, setMainTouched] = useState(false);
   const [saving, setSaving] = useState(false);
   const [editing, setEditing] = useState(null);
   const [editMota, setEditMota] = useState("");
   const [dragFrom, setDragFrom] = useState(null);
   const [dragOver, setDragOver] = useState(null);
+  // Kéo-thả ngay trong hộp thoại thêm ảnh (file chưa lưu).
+  const [fileDragFrom, setFileDragFrom] = useState(null);
+  const [fileDragOver, setFileDragOver] = useState(null);
   // Thứ tự hiển thị tạm thời (optimistic) trong lúc chờ server trả danh sách mới.
   const [orderOverride, setOrderOverride] = useState(null);
 
   const dragRef = useRef({ from: null, over: null });
+  const fileDragRef = useRef({ from: null, over: null });
 
   const filesRef = useRef(files);
 
@@ -89,6 +96,7 @@ const PhongHinhAnhSection = ({
   const resetFiles = () => {
     filesRef.current.forEach((item) => URL.revokeObjectURL(item.preview));
     setFiles([]);
+    setMainTouched(false);
   };
 
   const openAdd = () => {
@@ -137,8 +145,10 @@ const PhongHinhAnhSection = ({
   const handleFileMota = (index, value) =>
     setFiles((prev) => prev.map((item, i) => (i === index ? { ...item, mota: value } : item)));
 
-  const handleFileMain = (index) =>
+  const handleFileMain = (index) => {
+    setMainTouched(true);
     setFiles((prev) => prev.map((item, i) => ({ ...item, isMain: i === index })));
+  };
 
   const uploadDraftFile = async (file) => {
     const formData = new FormData();
@@ -307,7 +317,7 @@ const PhongHinhAnhSection = ({
 
   // Kéo-thả bằng Pointer Events: chạy được cả chuột và cảm ứng, không phụ thuộc
   // HTML5 drag-and-drop (ảnh `<img>` hay bị trình duyệt giành mất thao tác kéo).
-  const handleDragMove = (event) => {
+  const handleImageDragMove = (event) => {
     if (dragRef.current.from == null) return;
     event.preventDefault();
 
@@ -319,11 +329,76 @@ const PhongHinhAnhSection = ({
     setDrag({ from: dragRef.current.from, over: index });
   };
 
-  const handleDragEnd = () => {
+  const handleImageDragEnd = () => {
     const { from, over } = dragRef.current;
+    if (from == null) return;
     setDrag({ from: null, over: null });
-    if (from == null || over == null || from === over) return;
+    if (over == null || from === over) return;
     moveImage(from, over);
+  };
+
+  // Đổi thứ tự ngay trong hộp thoại "Thêm ảnh": file chưa lưu vẫn sắp xếp được
+  // trước khi bấm Lưu ảnh, thứ tự này trở thành `haphong_sothutu`.
+  const moveFile = (from, to) => {
+    if (to < 0 || to >= filesRef.current.length || from === to) return;
+    setFiles((prev) => {
+      if (from >= prev.length || to >= prev.length) return prev;
+      const next = [...prev];
+      const [moved] = next.splice(from, 1);
+      next.splice(to, 0, moved);
+      // Chưa tự chọn ảnh chính: ảnh #1 luôn là ảnh chính sau khi sắp xếp, để
+      // lưới ảnh và gallery đầu trang không lệch nhau.
+      if (mainTouched) return next;
+      return next.map((item, index) => ({ ...item, isMain: index === 0 }));
+    });
+  };
+
+  const setFileDrag = (next) => {
+    fileDragRef.current = next;
+    setFileDragFrom(next.from);
+    setFileDragOver(next.over);
+  };
+
+  const startFileDrag = (event, index) => {
+    event.preventDefault();
+    event.stopPropagation();
+    try {
+      event.currentTarget.setPointerCapture?.(event.pointerId);
+    } catch {
+      // Không giữ được pointer: vẫn kéo được trong phạm vi hộp thoại.
+    }
+    setFileDrag({ from: index, over: index });
+  };
+
+  const handleFileDragMove = (event) => {
+    if (fileDragRef.current.from == null) return;
+    event.preventDefault();
+
+    const element = document.elementFromPoint(event.clientX, event.clientY);
+    const row = element?.closest?.("[data-file-index]");
+    if (!row) return;
+    const index = Number(row.dataset.fileIndex);
+    if (Number.isNaN(index) || index === fileDragRef.current.over) return;
+    setFileDrag({ from: fileDragRef.current.from, over: index });
+  };
+
+  const handleFileDragEnd = () => {
+    const { from, over } = fileDragRef.current;
+    if (from == null) return;
+    setFileDrag({ from: null, over: null });
+    if (over == null || from === over) return;
+    moveFile(from, over);
+  };
+
+  // Một cặp handler chung cho cả lưới ảnh và danh sách file trong hộp thoại.
+  const handlePointerMove = (event) => {
+    if (dragRef.current.from != null) handleImageDragMove(event);
+    else if (fileDragRef.current.from != null) handleFileDragMove(event);
+  };
+
+  const handlePointerUp = () => {
+    if (dragRef.current.from != null) handleImageDragEnd();
+    else if (fileDragRef.current.from != null) handleFileDragEnd();
   };
 
   const handleRemove = async (image) => {
@@ -415,7 +490,11 @@ const PhongHinhAnhSection = ({
         })();
 
   return (
-    <section onPointerMove={handleDragMove} onPointerUp={handleDragEnd} onPointerCancel={handleDragEnd}>
+    <section
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerUp}
+      onPointerCancel={handlePointerUp}
+    >
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <h2 className={sectionTitleCls}>Thư viện ảnh phòng</h2>
@@ -449,6 +528,13 @@ const PhongHinhAnhSection = ({
         </p>
       )}
 
+      {editable && shareNote && (
+        <p className="mb-3 flex items-start gap-1.5 rounded-sm border border-dashed border-blue-300 bg-blue-50 px-3 py-2 text-xs text-blue-700">
+          <span className="material-symbols-outlined text-[16px]">info</span>
+          <span className="min-w-0">{shareNote}</span>
+        </p>
+      )}
+
       {locked ? (
         <div className="flex items-center gap-3 rounded-sm border border-dashed border-blue-500/40 bg-blue-50 px-4 py-5 text-sm text-slate-600">
           <span className="material-symbols-outlined text-blue-600">lock</span>
@@ -458,11 +544,6 @@ const PhongHinhAnhSection = ({
         <div className="flex items-center gap-3 rounded-sm border border-dashed border-amber-400/60 bg-amber-50 px-4 py-5 text-sm text-amber-700">
           <span className="material-symbols-outlined">info</span>
           Phòng vật lý kế thừa ảnh của phòng đại diện; muốn đổi ảnh hãy mở phòng đại diện.
-        </div>
-      ) : !canEdit ? (
-        <div className="flex items-center gap-3 rounded-sm border border-dashed border-slate-300 bg-slate-50 px-4 py-5 text-sm text-slate-600">
-          <span className="material-symbols-outlined">info</span>
-          Chế độ hàng loạt không hỗ trợ ảnh phòng. Chuyển sang “1 phòng” hoặc “Đại diện” để thêm.
         </div>
       ) : error ? (
         <div className="flex flex-wrap items-center gap-3 rounded-sm border border-dashed border-red-300 bg-red-50 px-4 py-5 text-sm text-red-700">
@@ -525,9 +606,9 @@ const PhongHinhAnhSection = ({
                     aria-label="Giữ và kéo để đổi thứ tự ảnh"
                     title="Giữ và kéo để đổi thứ tự ảnh"
                     onPointerDown={(event) => startDrag(event, index)}
-                    onPointerMove={handleDragMove}
-                    onPointerUp={handleDragEnd}
-                    onPointerCancel={handleDragEnd}
+                    onPointerMove={handlePointerMove}
+                    onPointerUp={handlePointerUp}
+                    onPointerCancel={handlePointerUp}
                     className="absolute bottom-1.5 left-1.5 z-10 flex h-8 w-8 cursor-grab touch-none items-center justify-center rounded-full bg-black/55 text-white shadow-sm transition hover:bg-blue-600 active:cursor-grabbing"
                   >
                     <span className="material-symbols-outlined text-[18px]">drag_indicator</span>
@@ -628,6 +709,15 @@ const PhongHinhAnhSection = ({
             <p className="mt-1 text-[11px] italic text-slate-400">
               Tối đa {MAX_FILES_PER_UPLOAD} ảnh/lần, 5MB/ảnh, chỉ nhận JPEG/PNG/WebP.
             </p>
+            <p className="mt-1 flex items-start gap-1 text-[11px] text-slate-500">
+              <span className="material-symbols-outlined text-[14px] text-slate-400">
+                drag_indicator
+              </span>
+              <span>
+                Giữ nút kéo ở ảnh (hoặc dùng nút ↑/↓) để sắp xếp thứ tự ngay khi thêm; ảnh{" "}
+                <span className="font-semibold text-slate-700">#1</span> hiện đầu thư viện.
+              </span>
+            </p>
           </div>
 
           {files.length > 0 && (
@@ -635,10 +725,24 @@ const PhongHinhAnhSection = ({
               {files.map((item, index) => (
                 <div
                   key={`${item.file.name}-${index}`}
-                  className="flex gap-3 rounded-lg border border-slate-200 bg-white p-3"
+                  data-file-index={index}
+                  className={`flex gap-3 rounded-lg border bg-white p-3 transition ${
+                    fileDragOver === index && fileDragFrom != null
+                      ? "border-blue-500 ring-2 ring-blue-200"
+                      : "border-slate-200"
+                  } ${fileDragFrom === index ? "opacity-60" : ""}`}
                 >
                   <div className="relative h-24 w-24 shrink-0 overflow-hidden rounded-lg border border-slate-200">
-                    <img src={item.preview} alt="" className="h-full w-full object-cover" />
+                    <img
+                      src={item.preview}
+                      alt=""
+                      draggable={false}
+                      onDragStart={(event) => event.preventDefault()}
+                      className="h-full w-full object-cover"
+                    />
+                    <span className="absolute left-1 top-1 rounded bg-black/55 px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                      #{index + 1}
+                    </span>
                     <button
                       type="button"
                       onClick={() => handleRemoveFile(index)}
@@ -647,6 +751,15 @@ const PhongHinhAnhSection = ({
                       className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-red-500 text-white shadow-sm hover:bg-red-600"
                     >
                       <span className="material-symbols-outlined text-[14px]">close</span>
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Giữ và kéo để đổi thứ tự ảnh"
+                      title="Giữ và kéo để đổi thứ tự ảnh"
+                      onPointerDown={(event) => startFileDrag(event, index)}
+                      className="absolute bottom-1 left-1 z-10 flex h-7 w-7 cursor-grab touch-none items-center justify-center rounded-full bg-black/55 text-white shadow-sm transition hover:bg-blue-600 active:cursor-grabbing"
+                    >
+                      <span className="material-symbols-outlined text-[16px]">drag_indicator</span>
                     </button>
                   </div>
 
@@ -659,22 +772,48 @@ const PhongHinhAnhSection = ({
                       value={item.mota}
                       onChange={(event) => handleFileMota(index, event.target.value)}
                     />
-                    <label className="flex cursor-pointer items-center gap-2">
-                      <input
-                        type="radio"
-                        name="mainRoomImage"
-                        checked={item.isMain}
-                        onChange={() => handleFileMain(index)}
-                        className="h-4 w-4 accent-blue-500"
-                      />
-                      <span
-                        className={`text-sm ${
-                          item.isMain ? "font-semibold text-blue-600" : "text-slate-600"
-                        }`}
-                      >
-                        Chọn làm ảnh chính
-                      </span>
-                    </label>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label className="flex cursor-pointer items-center gap-2">
+                        <input
+                          type="radio"
+                          name="mainRoomImage"
+                          checked={item.isMain}
+                          onChange={() => handleFileMain(index)}
+                          className="h-4 w-4 accent-blue-500"
+                        />
+                        <span
+                          className={`text-sm ${
+                            item.isMain ? "font-semibold text-blue-600" : "text-slate-600"
+                          }`}
+                        >
+                          Chọn làm ảnh chính
+                        </span>
+                      </label>
+
+                      <div className="flex items-center gap-1">
+                        <CardButton
+                          label="Đưa lên đầu"
+                          onClick={() => moveFile(index, 0)}
+                          disabled={index === 0}
+                        >
+                          vertical_align_top
+                        </CardButton>
+                        <CardButton
+                          label="Di chuyển lên"
+                          onClick={() => moveFile(index, index - 1)}
+                          disabled={index === 0}
+                        >
+                          arrow_upward
+                        </CardButton>
+                        <CardButton
+                          label="Di chuyển xuống"
+                          onClick={() => moveFile(index, index + 1)}
+                          disabled={index === files.length - 1}
+                        >
+                          arrow_downward
+                        </CardButton>
+                      </div>
+                    </div>
                   </div>
                 </div>
               ))}

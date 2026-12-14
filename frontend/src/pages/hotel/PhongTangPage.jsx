@@ -313,14 +313,11 @@ const PhongTangPage = () => {
       ...baseInfo,
       rates: ratesPayload,
       dots: draftDots,
-      images:
-        creationMode === "bulk"
-          ? []
-          : draftImages.map((img) => ({
-              link: img.haphong_link,
-              mota: img.haphong_mota,
-              anhchinh: img.haphong_anhchinh,
-            })),
+      images: draftImages.map((img) => ({
+        link: img.haphong_link,
+        mota: img.haphong_mota,
+        anhchinh: img.haphong_anhchinh,
+      })),
       amenities: draftAmenities.map((item) => ({
         tn_ma: item.tn_ma,
         images: item.images.map((img) => ({
@@ -591,7 +588,11 @@ const PhongTangPage = () => {
                   phong={isCreating ? null : selectedPhong}
                   isCreating={isCreating}
                   isReadOnly={!!parentRoom}
-                  canEdit={!isCreating || creationMode !== "bulk"}
+                  shareNote={
+                    isCreating && creationMode === "bulk"
+                      ? `Chế độ Hàng loạt: bộ ảnh này áp dụng cho cả ${draftQuantity} phòng trong dải.`
+                      : ""
+                  }
                   data={isCreating ? [] : hinhAnh.data}
                   loading={isCreating ? false : hinhAnh.loading}
                   error={isCreating ? "" : hinhAnh.error}

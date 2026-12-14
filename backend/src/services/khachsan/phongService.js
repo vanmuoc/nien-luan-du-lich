@@ -263,8 +263,9 @@ const PhongService = {
           }
         }
 
-        // Ảnh phòng độc lập: chỉ phòng đại diện (hoặc phòng độc lập) lưu bản ghi.
-        if (payload.mode !== 'bulk' && (plan.isDaiDien || !plan.nhomPhongMa)) {
+        // Ảnh phòng độc lập: phòng đại diện (hoặc phòng độc lập, gồm mọi phòng
+        // của chế độ Hàng loạt) đều lưu bản ghi; phòng vật lý đọc ké.
+        if (plan.isDaiDien || !plan.nhomPhongMa) {
           const images = payload.images || [];
           const requestedMain = images.findIndex((image) => image.anhchinh === true);
 

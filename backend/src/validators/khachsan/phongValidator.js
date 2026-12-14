@@ -223,13 +223,9 @@ function validateCreateBody(body = {}) {
   const rates = readRates(errors, body.rates, 'rates');
   const dots = readDots(errors, body.dots);
   const amenities = readAmenities(errors, body.amenities);
+  // Ảnh phòng áp dụng cho cả 3 chế độ: 1 phòng, Hàng loạt (mỗi phòng trong dải
+  // nhận cùng bộ ảnh) và Đại diện (chỉ phòng đại diện lưu ảnh).
   const images = readRoomImages(errors, body.images);
-  if (mode === 'bulk' && images.length > 0) {
-    errors.push({
-      field: 'images',
-      message: 'Chế độ hàng loạt không hỗ trợ ảnh phòng; dùng chế độ 1 phòng hoặc Đại diện',
-    });
-  }
 
   if (errors.length) fail(errors);
 

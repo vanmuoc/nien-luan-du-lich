@@ -99,7 +99,7 @@ Bắt buộc gửi ít nhất một trong hai trường; `:id` ≤ 10 ký tự.
 
 1. Mở `/hotel/khu-tang/tang/:tangStt?phong=<mã>`: dashboard tải `GET /phong/:id` và `GET /hinh-anh-phong?phongMa=`; gallery đầu trang gộp ảnh phòng (ảnh chính trước, rồi `haphong_sothutu`) với ảnh tiện nghi, khử trùng URL.
 2. Khối **Thư viện ảnh phòng** nằm trên mục Tiện nghi, hiện `n/20 ảnh`, trạng thái tải (skeleton) / rỗng / lỗi.
-3. Bấm **Thêm ảnh**: chọn tối đa 10 file (hoặc phần còn lại của hạn mức 20), nhập mô tả từng ảnh, chọn **ảnh chính** bằng radio; bấm **Lưu ảnh**.
+3. Bấm **Thêm ảnh**: chọn tối đa 10 file (hoặc phần còn lại của hạn mức 20). Trong hộp thoại, mỗi ảnh có số thứ tự `#n`, ô mô tả, radio **Chọn làm ảnh chính**; đổi thứ tự ngay bằng cách giữ nút kéo `drag_indicator` ở thumbnail hoặc bấm **Đưa lên đầu** / **↑** / **↓** trước khi lưu. Khi phòng chưa có ảnh chính, ảnh `#1` mặc định là ảnh chính và bám theo vị trí đầu sau mỗi lần sắp xếp; nếu người dùng tự bấm radio thì lựa chọn đó được giữ nguyên. Bấm **Lưu ảnh**.
 4. FE gửi `POST /hinh-anh-phong` (`images`, `phong_ma`, `metadata` JSON). Service kiểm sở hữu phòng, chặn phòng vật lý (`409`), kiểm hạn mức 20 ảnh, mở transaction: bỏ cờ chính cũ nếu client chỉ định ảnh chính, chèn từng dòng với mã `HP......` (`nextCodeWithLock`), đưa phòng về `TTDP02` nếu cần, commit.
 5. Thành công: toast **Thêm ảnh phòng thành công!**, tải lại danh sách ảnh + chi tiết phòng (badge trạng thái + checklist hồ sơ).
 6. Đổi thứ tự: giữ nút **kéo** (`drag_indicator`) ở góc ảnh rồi thả lên ảnh khác, hoặc bấm **Đưa lên đầu** / **←** / **→**. Lưới ảnh đổi ngay tại chỗ (optimistic), FE gửi `PUT /hinh-anh-phong/order` với toàn bộ `items` theo thứ tự mới; service kiểm mọi ảnh thuộc phòng rồi cập nhật `haphong_sothutu`. Nếu ảnh đứng đầu chưa phải ảnh chính, FE gọi tiếp `PUT /hinh-anh-phong/:id` `{ haphong_anhchinh: true }` để ảnh đầu thành ảnh bìa, rồi mới tải lại danh sách. Lỗi mạng ⇒ trả lưới về thứ tự server và báo toast đỏ.
@@ -107,7 +107,7 @@ Bắt buộc gửi ít nhất một trong hai trường; `:id` ≤ 10 ký tự.
 8. Bấm **Sửa mô tả**: modal nhập ≤ 255 ký tự, gửi `PUT /hinh-anh-phong/:id` body `{ haphong_mota }`.
 9. Bấm **Xoá ảnh**: xác nhận, gửi `DELETE /hinh-anh-phong/:id`; nếu là ảnh chính thì ảnh đầu còn lại thành ảnh chính; file vật lý bị xoá khi không còn tham chiếu.
 10. Mọi thao tác ghi thành công đều tải lại phòng đang xem + danh sách cột trái + badge thống kê của tầng.
-11. Tạo phòng mới (`?phong=new`): khối ảnh phòng chuyển sang chế độ nháp — mỗi lần thêm, FE upload từng file qua `POST /hinh-anh-phong/upload`, giữ URL + mô tả + ảnh chính trong state; khi bấm tạo phòng, `images[]` gửi kèm `POST /phong` và được ghi trong cùng transaction. Chế độ **Hàng loạt** tắt khối này (ảnh phòng không hỗ trợ tạo hàng loạt).
+11. Tạo phòng mới (`?phong=new`): khối ảnh phòng chuyển sang chế độ nháp — mỗi lần thêm, FE upload từng file qua `POST /hinh-anh-phong/upload`, giữ URL + mô tả + ảnh chính trong state; khi bấm tạo phòng, `images[]` gửi kèm `POST /phong` và được ghi trong cùng transaction. Khối này dùng được ở **cả 3 chế độ**; với chế độ **Hàng loạt**, bộ ảnh nháp áp dụng cho **mọi phòng trong dải** (banner nhắc số phòng) và thứ tự vẫn đổi được trước khi lưu.
 
 ## §7. Luồng thay thế
 
@@ -121,7 +121,8 @@ Bắt buộc gửi ít nhất một trong hai trường; `:id` ≤ 10 ký tự.
 | A5 | Xoá ảnh chính | Ảnh đầu còn lại theo `haphong_sothutu` thành ảnh chính |
 | A6 | Xoá ảnh mà URL còn được ảnh tiện nghi dùng | Chỉ xoá dòng `hinhanhphong`; file vật lý giữ nguyên |
 | A7 | Đang xem phòng vật lý | Khối ảnh phòng chỉ đọc, ghi chú kế thừa ảnh của phòng đại diện, không có nút thêm/sửa/xoá |
-| A8 | Mở khoá khi đang ở chế độ **Hàng loạt** | Khối ảnh phòng hiện thông báo không hỗ trợ, không cho thêm ảnh nháp |
+| A8 | Mở khoá khi đang ở chế độ **Hàng loạt** | Khối ảnh phòng hoạt động bình thường; banner nhắc bộ ảnh áp dụng cho mọi phòng trong dải, `images[]` ghi cho từng phòng |
+| A8b | Đổi thứ tự ảnh ngay trong hộp thoại **Thêm ảnh** (kéo thumbnail hoặc nút ↑/↓) | Danh sách file đổi thứ tự tại chỗ trước khi lưu; khi lưu, thứ tự này thành `haphong_sothutu` của ảnh mới |
 | A9 | Đổi sang phòng khác / rời trang tạo phòng | Ảnh nháp bị xoá khỏi state, giải phóng `objectURL` |
 | A10 | Ảnh lỗi tải | `ImageThumb` hiện khối chữ viết tắt thay vì ảnh vỡ |
 | A11 | Phòng đang ở `TTDP01`/`TTDP04` và thêm ảnh | Ghi thêm bản ghi `TTDP02`; nếu đã `TTDP02` thì không ghi trùng |
@@ -175,7 +176,8 @@ Bắt buộc gửi ít nhất một trong hai trường; `:id` ≤ 10 ký tự.
 - [ ] Given gọi API ghi với phòng vật lý, Then `409` và ảnh của phòng đại diện không đổi.
 - [ ] Given phòng của khách sạn khác, Then `404 Không tìm thấy phòng`/`Không tìm thấy ảnh phòng`.
 - [ ] Given thao tác ảnh thành công ở phòng `TTDP01` hoặc `TTDP04`, Then phòng chuyển `TTDP02` kèm lý do; phòng đã `TTDP02` không phát sinh bản ghi trùng.
-- [ ] Given tạo phòng 1 phòng/Đại diện kèm 3 ảnh nháp, Then phòng mới có 3 dòng `hinhanhphong`; chế độ Hàng loạt gửi `images[]` trả `422`.
+- [ ] Given tạo phòng kèm 3 ảnh nháp ở chế độ **1 phòng** hoặc **Đại diện**, Then phòng mới có 3 dòng `hinhanhphong`; chế độ **Hàng loạt** tạo 4 phòng cũng ghi đủ 3 dòng cho cả 4 phòng.
+- [ ] Given đổi thứ tự 3 ảnh trong hộp thoại **Thêm ảnh** rồi lưu, Then ảnh mới lưu theo đúng thứ tự vừa sắp (`haphong_sothutu` tăng dần), ảnh `#1` hiện đầu thư viện.
 - [ ] Given gallery đầu trang, Then ảnh phòng và ảnh tiện nghi cùng hiện, ảnh chính đứng đầu, URL trùng chỉ hiện một lần; checklist “Có ảnh phòng” đạt khi có một trong hai loại.
 - [ ] Given drawer duyệt phòng admin, Then gallery gộp `hinhAnh` + ảnh tiện nghi và không có nút sửa/xoá.
 - [ ] Given màn hình 320 / 375 / 768 / 1024 / 1280 / 1920 / 2560 / 3440px, Then lưới ảnh tăng cột theo mốc, không cuộn ngang; modal `max-w-[90vw] max-h-[90dvh]`.
@@ -187,7 +189,7 @@ Bắt buộc gửi ít nhất một trong hai trường; `:id` ≤ 10 ký tự.
 - Trước đây repo chỉ có ảnh phòng thông qua `tiennghi_phong.pha_link`; bảng `hinhanhphong` tồn tại nhưng không có API, không có thứ tự, chỉ seed ghi trực tiếp. Nay có đủ 5 lớp cho ảnh phòng độc lập.
 - Trước đây checklist hồ sơ coi “hình ảnh” = tiện nghi có ảnh; nay = ảnh phòng **hoặc** ảnh tiện nghi (`getHoSo` cộng hai nguồn).
 - Trước đây gallery dashboard và drawer admin chỉ lấy ảnh tiện nghi; nay gộp cả hai nguồn qua `buildGalleryImages`, khử trùng URL.
-- Trước đây form tạo phòng không gửi ảnh phòng; nay `POST /phong` nhận `images[]` và ghi trong cùng transaction, chỉ với chế độ 1 phòng/Đại diện.
+- Trước đây form tạo phòng không gửi ảnh phòng; nay `POST /phong` nhận `images[]` và ghi trong cùng transaction cho **cả 3 chế độ** (Hàng loạt: mỗi phòng trong dải nhận cùng bộ ảnh). Trước đây khối ảnh phòng bị tắt ở chế độ Hàng loạt; nay dùng được như hai chế độ còn lại.
 - Migration `005` đã được chạy trên DB dev ngày 14/12/2026 (xác nhận bằng đọc `information_schema.columns` + `pg_indexes`); mọi thay đổi CSDL khác vẫn theo `DB-RO-01..07`.
 - Đổi thứ tự ảnh trước đây dùng HTML5 drag-and-drop trên `<article>`; trình duyệt giành thao tác kéo cho `<img>` nên kéo-thả không ăn. Nay dùng Pointer Events trên nút kéo `drag_indicator` (`setPointerCapture` + `document.elementFromPoint`), chạy được cả chuột và cảm ứng; lưới đổi ngay (optimistic) và **ảnh đứng đầu tự thành ảnh chính** để gallery không lệch với thứ tự người dùng đặt.
 
