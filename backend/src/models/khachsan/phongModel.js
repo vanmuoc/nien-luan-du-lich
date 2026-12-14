@@ -68,8 +68,15 @@ const PhongModel = {
       clauses.push(`p.dmp_ma = $${params.length}`);
     }
     // Cột chọn phòng chỉ cần đại diện/độc lập; phòng vật lý xem ở panel phòng cha.
+    // Nhóm không còn phòng đại diện được coi là phòng độc lập (dữ liệu cũ).
     if (chiChon) {
-      clauses.push('(p.is_dai_dien = TRUE OR p.nhom_phong_ma IS NULL)');
+      clauses.push(`(p.is_dai_dien = TRUE
+        OR p.nhom_phong_ma IS NULL
+        OR NOT EXISTS (
+             SELECT 1 FROM phong dai
+              WHERE dai.nhom_phong_ma = p.nhom_phong_ma
+                AND dai.is_dai_dien = TRUE
+           ))`);
     }
 
     const where = `WHERE ${clauses.join(' AND ')}`;
@@ -81,6 +88,10 @@ const PhongModel = {
                 p.tang_stt, p.dmp_ma, p.lp_ma, p.ndv_ma, p.is_dai_dien, p.nhom_phong_ma,
                 t.tang_ten, k.khu_ten, k.khu_ma, dmp.dmp_ten,
                 tt.ttdp_ma, tt.ttdp_ten,
+                dai.phong_ma AS dai_dien_ma,
+                COALESCE(dai.phong_ten, p.phong_ten) AS dai_dien_ten,
+                dai_tang.tang_stt AS dai_dien_tang_stt,
+                dai_tang.tang_ten AS dai_dien_tang_ten,
                 COALESCE((
                   SELECT COUNT(*)::int
                     FROM phong con
@@ -91,6 +102,14 @@ const PhongModel = {
            JOIN tang t ON p.tang_stt = t.tang_stt
            JOIN khu k ON t.khu_ma = k.khu_ma
            LEFT JOIN danhmucphong dmp ON p.dmp_ma = dmp.dmp_ma
+           LEFT JOIN LATERAL (
+             SELECT r.phong_ma, r.phong_ten, r.tang_stt
+               FROM phong r
+              WHERE r.nhom_phong_ma = p.nhom_phong_ma
+                AND r.is_dai_dien = TRUE
+              LIMIT 1
+           ) dai ON TRUE
+           LEFT JOIN tang dai_tang ON dai_tang.tang_stt = dai.tang_stt
            ${EFFECTIVE_STATUS_JOIN}
            ${where}
           ORDER BY k.khu_ten ASC, t.tang_ten ASC, p.phong_ten ASC
@@ -122,6 +141,29 @@ const PhongModel = {
       [tangStt]
     );
     return rows[0] || { tong: 0, cho_duyet: 0, da_duyet: 0 };
+  },
+
+  /**
+   * Đếm phòng theo từng tầng của cả khách sạn (cây Khu → Tầng).
+   * Trạng thái theo trạng thái hiệu lực: phòng vật lý kế thừa đại diện.
+   */
+  countByKhuTang: async (ksMa) => {
+    const { rows } = await db.query(
+      `SELECT k.khu_ma, k.khu_ten, t.tang_stt, t.tang_ten, t.thu_tu,
+              COUNT(*)::int AS tong,
+              COUNT(*) FILTER (WHERE tt.ttdp_ma = 'TTDP02')::int AS cho_duyet,
+              COUNT(*) FILTER (WHERE tt.ttdp_ma = 'TTDP03')::int AS da_duyet
+         FROM ${TABLE} p
+         JOIN tang t ON t.tang_stt = p.tang_stt
+         JOIN khu k ON k.khu_ma = t.khu_ma
+         ${EFFECTIVE_STATUS_JOIN}
+        WHERE k.ks_ma = $1
+        GROUP BY k.khu_ma, k.khu_ten, t.tang_stt, t.tang_ten, t.thu_tu
+        ORDER BY k.khu_ten ASC, t.thu_tu ASC, t.tang_ten ASC
+        LIMIT 1000`,
+      [ksMa]
+    );
+    return rows;
   },
 
   /** Một phòng kèm trạng thái duyệt hiệu lực + thông tin khu (kiểm sở hữu bằng `ks_ma`). */
@@ -159,7 +201,12 @@ const PhongModel = {
   /** Phòng thuộc khách sạn đang đăng nhập (BE-AUTH-10). */
   findOwned: async (id, ksMa, client = db) => {
     const { rows } = await client.query(
-      `SELECT p.*, k.ks_ma
+      `SELECT p.*, k.ks_ma,
+              (SELECT r.phong_ma
+                 FROM phong r
+                WHERE r.nhom_phong_ma = p.nhom_phong_ma
+                  AND r.is_dai_dien = TRUE
+                LIMIT 1) AS dai_dien_ma
          FROM ${TABLE} p
          JOIN tang t ON t.tang_stt = p.tang_stt
          JOIN khu k ON k.khu_ma = t.khu_ma
@@ -183,7 +230,14 @@ const PhongModel = {
 
   getRoomGroup: async (id, client = db) => {
     const { rows } = await client.query(
-      'SELECT phong_ma, is_dai_dien, nhom_phong_ma FROM phong WHERE phong_ma = $1',
+      `SELECT p.phong_ma, p.is_dai_dien, p.nhom_phong_ma,
+              (SELECT r.phong_ma
+                 FROM phong r
+                WHERE r.nhom_phong_ma = p.nhom_phong_ma
+                  AND r.is_dai_dien = TRUE
+                LIMIT 1) AS dai_dien_ma
+         FROM phong p
+        WHERE p.phong_ma = $1`,
       [id]
     );
     return rows[0] || null;

@@ -29,6 +29,7 @@ Mỗi UC có đủ 13 mục §0–§12, theo `_TEMPLATE.md`. Mục không áp d�
 | ENTITY | Bảng / màn hình |
 |---|---|
 | `DUYETPHONG` | `phong`, `chi_tiet_tt_duyet_phong` — `/admin/duyet-phong` |
+| `PHONG` | `phong`, `chi_tiet_tt_duyet_phong`, `tiennghi_phong`, `gia_phong` — `/hotel/khu-tang/tang/:tangStt`, `/hotel/quan-ly-tat-ca-phong` |
 | `KHACHSAN` | `khachsan`, `dia_chi`, `xa`, `tinh` — `/admin/thong-tin-khach-san` |
 | `TIENNGHI` | `tien_nghi`, `tiennghi_phong`, `tiennghi_sanh` — `/admin/tien-nghi` |
 | `LOAIPHONG` | `loaiphong`, `phong` — `/admin/loai-phong` |
@@ -44,3 +45,9 @@ Mỗi UC có đủ 13 mục §0–§12, theo `_TEMPLATE.md`. Mục không áp d�
 | `UC-ADM-LOAIPHONG-01` | Lọc danh mục loại phòng theo tỉnh → xã → khách sạn | `GET /api/loai-phong` | `/admin/loai-phong` | `implemented` |
 | `UC-ADM-THONGBAO-01` | Gửi thông báo cho nhiều khách sạn, nhiều ảnh + nhiều tệp | `GET/POST /api/thong-bao-admin`, `GET/DELETE /api/thong-bao-admin/:id` | `/admin/thong-bao` | `implemented` |
 | `UC-KS-THONGBAO-01` | Hộp thư thông báo của khách sạn, đánh dấu đã đọc | `GET /api/thong-bao-ks`, `GET /api/thong-bao-ks/:id`, `PATCH /api/thong-bao-ks/:id/da-xem`, `PATCH /api/thong-bao-ks/da-xem-tat-ca` | `/hotel/thong-bao` | `implemented` |
+| `UC-KS-PHONG-01` | Quản lý phòng theo tầng: cột chọn phòng + dashboard, phòng vật lý kế thừa đại diện | `GET /api/phong/page?tangStt&chiChon`, `GET /api/phong/thong-ke`, `GET /api/phong/:id`, `PUT /api/phong/:id/submit` | `/hotel/khu-tang/tang/:tangStt` | `implemented` |
+| `UC-KS-PHONG-02` | Quản lý tất cả phòng theo cây Khu → Tầng, sửa hàng loạt | `GET /api/phong/thong-ke-khu`, `GET /api/phong/page` | `/hotel/quan-ly-tat-ca-phong` | `implemented` |
+| `UC-KS-PHONG-03` | Thêm phòng theo 3 chế độ: Hàng loạt / 1 phòng / Đại diện | `POST /api/phong`, `POST /api/phong/upload-image` | `/hotel/khu-tang/tang/:tangStt?phong=new` | `implemented` |
+| `UC-KS-TAIKHOAN-01` | Hiện/ẩn mật khẩu ở mọi ô nhập mật khẩu | Không có API mới | `/admin/login`, `/admin/register`, `/hotel/login`, `/hotel/register`, `/hotel/thong-tin-khach-san` | `implemented` |
+| `UC-KS-DASHBOARD-01` | Ẩn/hẳn sidebar menu dashboard, nhớ trạng thái bằng `localStorage` | Không có API mới | Mọi trang con của `/hotel/*` và `/admin/*` dùng `DashboardLayout` | `implemented` |
+| `UC-KS-DANHGIA-01` | Đánh giá sao khách sạn do hệ thống tự tính, khóa nhập ở UI + API | `GET/PUT /api/auth/profile/:id` (bỏ qua `ks_danhgia`) | `/hotel/thong-tin-khach-san`, `/admin/thong-tin-khach-san` | `implemented` |

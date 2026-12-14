@@ -132,9 +132,18 @@ const AdminHotelManagement = () => {
               </div>
               <div className="flex items-center justify-between mt-2 pt-4 border-t border-slate-100">
                 <div className="flex items-center gap-4 text-xs font-medium">
-                  <span className="flex items-center gap-1 text-amber-600">
+                  <span
+                    className="flex items-center gap-1 text-amber-600"
+                    title="Đánh giá do hệ thống tự tính, không chỉnh sửa được"
+                  >
                     <span className="material-symbols-outlined text-[16px]">star</span>{" "}
                     {h.ks_danhgia || "0.0"}
+                    <span
+                      className="material-symbols-outlined text-[13px] text-slate-400"
+                      aria-hidden="true"
+                    >
+                      lock
+                    </span>
                   </span>
                   <span className="flex items-center gap-1 text-slate-600">
                     <span className="material-symbols-outlined text-[16px]">bed</span>{" "}

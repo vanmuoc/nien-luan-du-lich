@@ -1,6 +1,7 @@
 import { useState, useContext } from "react";
 import { useNavigate, useLocation, Link } from "react-router-dom";
 import { AuthContext } from "../../../contexts/AuthContext";
+import PasswordInput from "../../../components/common/PasswordInput";
 
 const HotelLogin = () => {
   const [email, setEmail] = useState("");
@@ -109,19 +110,15 @@ const HotelLogin = () => {
               <label className="text-label-md font-label-md text-on-surface block mb-1.5">
                 Mật khẩu
               </label>
-              <div className="relative">
-                <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-outline text-lg">
-                  lock
-                </span>
-                <input
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                  placeholder="••••••••"
-                  className="w-full pl-10 pr-4 py-2.5 bg-surface-container-low border border-outline-variant rounded-lg text-body-md text-on-surface focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary transition-all"
-                />
-              </div>
+              <PasswordInput
+                icon="lock"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+                autoComplete="current-password"
+                placeholder="••••••••"
+                className="w-full pl-10 py-2.5 bg-surface-container-low border border-outline-variant rounded-lg text-body-md text-on-surface focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary transition-all"
+              />
             </div>
 
             <button

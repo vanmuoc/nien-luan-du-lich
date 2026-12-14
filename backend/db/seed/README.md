@@ -33,11 +33,16 @@ Kết quả mặc định:
 
 - 1 khách sạn `KS0000002` – VinHolidays Fiesta Phú Quốc
 - 1 khu, 8 tầng, 7 hạng phòng
-- 140 phòng (20 phòng/hạng)
-- 8 ảnh khách sạn, 420 ảnh phòng (lưu ở `hinhanhkhachsan` / `hinhanhphong`)
-- 2.100 dòng tiện nghi phòng, trong đó 420 dòng là ảnh phòng gắn vào tiện nghi `TNP020`
-- 980 dòng giá phòng mô phỏng (7 ngày tới)
-- 140 dòng trạng thái duyệt (trộn TTDP01/TTDP02/TTDP03)
+- **124 phòng**: 120 phòng độc lập (6 hạng × 20) + 1 nhóm demo gồm 1 phòng đại diện và 3 phòng con cùng tầng
+- 8 ảnh khách sạn, 372 ảnh phòng (lưu ở `hinhanhkhachsan` / `hinhanhphong`)
+- 1.815 dòng tiện nghi phòng, trong đó 363 dòng là ảnh phòng gắn vào tiện nghi `TNP020`
+- 868 dòng giá phòng mô phỏng (124 phòng × 7 ngày tới)
+- 121 dòng trạng thái duyệt `TTDP01`: 120 phòng độc lập + phòng đại diện; 3 phòng con kế thừa trạng thái của đại diện
+
+Mô hình phòng của seed:
+
+- Các hạng đầu tạo kiểu **hàng loạt**: mỗi phòng là phòng độc lập (`nhom_phong_ma = NULL`), có trạng thái và tiện nghi riêng.
+- Hạng cuối tạo kiểu **đại diện + số lượng**: 1 phòng đại diện + tối đa 3 phòng con cùng tầng; chỉ đại diện có trạng thái/tiện nghi, phòng con kế thừa khi đọc.
 
 Tài khoản đăng nhập:
 
@@ -49,7 +54,7 @@ Tài khoản đăng nhập:
 | Tham số | Ý nghĩa |
 |---|---|
 | `--dry-run` | Chạy toàn bộ rồi ROLLBACK |
-| `--rooms-per-type=20` | Số phòng vật lý mỗi hạng |
+| `--rooms-per-type=20` | Số phòng mỗi hạng; hạng cuối là nhóm demo (1 đại diện + tối đa 3 phòng con) |
 | `--floors=8` | Số tầng |
 | `--password=...` | Mật khẩu tài khoản test |
 | `--no-images` | Không chèn ảnh |
@@ -57,7 +62,7 @@ Tài khoản đăng nhập:
 | `--no-prices` | Không chèn giá phòng |
 | `--help` | In hướng dẫn |
 
-Ví dụ tạo 98 phòng/hạng (686 phòng, gần với 687 phòng thực tế của khách sạn):
+Ví dụ tạo 98 phòng cho mỗi hạng độc lập (6 hạng × 98 + 4 phòng nhóm demo = 592 phòng):
 
 ```bash
 node db/seed/seedVinpearl.js --rooms-per-type=98 --floors=12

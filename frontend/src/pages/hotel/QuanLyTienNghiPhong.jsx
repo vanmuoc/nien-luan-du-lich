@@ -21,13 +21,14 @@ const QuanLyTienNghiPhong = () => {
 
   const q = useDebouncedValue(search);
 
-  // Danh sách phòng của tầng: phân trang phía server (FE-PAG-01/02)
+  // Danh sách phòng của tầng: phân trang phía server (FE-PAG-01/02).
+  // Chỉ phòng đại diện (hoặc phòng độc lập) có tiện nghi riêng; phòng vật lý đọc ké.
   const roomList = usePagedList(phongService.getPage, {
     q,
     paramKey: "phongPage",
     pageSizeKey: "phongPageSize",
     enabled: !!ksMa && !!selectedTang,
-    params: { tangStt: selectedTang?.tang_stt || "" },
+    params: { tangStt: selectedTang?.tang_stt || "", chiChon: "true" },
   });
 
   // Tải danh sách Khu (bảng tra cứu cho selector, trần 1000 dòng)
@@ -174,7 +175,7 @@ const QuanLyTienNghiPhong = () => {
                     : "Chưa chọn tầng"}
                 </h2>
                 <p className="text-xs text-slate-500">
-                  {roomList.total} phòng
+                  {roomList.total} phòng đại diện · phòng vật lý dùng chung tiện nghi
                 </p>
               </div>
               <div className="relative sm:w-64">

@@ -9,7 +9,8 @@
 //
 // Tùy chọn:
 //   --dry-run                 Chạy toàn bộ trong transaction rồi ROLLBACK, không ghi dữ liệu.
-//   --rooms-per-type=<n>      Số phòng vật lý cho mỗi hạng (mặc định lấy từ JSON, 20).
+//   --rooms-per-type=<n>      Số phòng cho mỗi hạng (mặc định lấy từ JSON, 20).
+//                             Hạng cuối là nhóm demo: 1 đại diện + tối đa 3 phòng con.
 //   --floors=<n>              Số tầng tạo cho khách sạn (mặc định lấy từ JSON, 8).
 //   --password=<chuỗi>        Mật khẩu tài khoản khách sạn test (mặc định Test@12345).
 //   --no-images               Không chèn ảnh khách sạn/phòng.
@@ -87,7 +88,8 @@ function printHelp() {
   console.log(`Cách dùng: node db/seed/seedVinpearl.js [tùy chọn]
 
   --dry-run                 Chạy thử rồi ROLLBACK, không ghi dữ liệu
-  --rooms-per-type=<n>      Số phòng mỗi hạng (mặc định 20)
+  --rooms-per-type=<n>      Số phòng mỗi hạng (mặc định 20); hạng cuối là
+                            nhóm demo 1 đại diện + tối đa 3 phòng con
   --floors=<n>              Số tầng (mặc định 8)
   --password=<chuỗi>        Mật khẩu tài khoản test (mặc định Test@12345)
   --no-images               Bỏ qua ảnh
@@ -213,6 +215,16 @@ async function seed(client, data, options) {
   const roomsPerType = options.roomsPerType ?? data.roomsPerType ?? 20;
   const floors = options.floors ?? data.floors ?? 8;
 
+  // Mô hình phòng:
+  // - Các hạng đầu: phòng tạo kiểu "hàng loạt" ⇒ độc lập, mỗi phòng có
+  //   trạng thái + tiện nghi riêng (`nhom_phong_ma = NULL`).
+  // - Hạng cuối: nhóm demo "đại diện + phòng con" ⇒ chỉ đại diện có trạng thái
+  //   và tiện nghi; phòng con cùng tầng kế thừa khi đọc.
+  const demoChildren = Math.max(Math.min(roomsPerType - 1, 3), 0);
+  const independentTypes = Math.max(data.roomTypes.length - 1, 0);
+  const totalRooms =
+    roomsPerType * independentTypes + (data.roomTypes.length ? 1 + demoChildren : 0);
+
   const removed = await clearSeedHotel(client, data.hotel.email);
   if (removed) {
     console.log(`Đã xóa ${removed} khách sạn seed cũ (email ${data.hotel.email}).`);
@@ -244,7 +256,7 @@ async function seed(client, data, options) {
       data.hotel.name,
       data.hotel.phone,
       floors,
-      data.roomTypes.length * roomsPerType,
+      totalRooms,
       data.hotel.rating,
       data.hotel.email,
       hash,
@@ -322,7 +334,8 @@ async function seed(client, data, options) {
   const today = new Date();
   let roomIndex = 0;
 
-  for (const type of data.roomTypes) {
+  for (let typeIndex = 0; typeIndex < data.roomTypes.length; typeIndex += 1) {
+    const type = data.roomTypes[typeIndex];
     assertLength(type.name, 50, 'Tên hạng phòng');
     const dmpMa = await nextCode('danhmucphong', 'dmp_ma', 'DMP', 7);
 
@@ -333,12 +346,20 @@ async function seed(client, data, options) {
     );
     stats.roomTypes += 1;
 
-    for (let i = 0; i < roomsPerType; i += 1) {
+    const isDemoType = typeIndex === data.roomTypes.length - 1;
+    const nhomPhongMa = isDemoType ? `GRP${Date.now()}` : null;
+    const typeRoomCount = isDemoType ? 1 + demoChildren : roomsPerType;
+
+    for (let i = 0; i < typeRoomCount; i += 1) {
       const phongMa = await nextCode('phong', 'phong_ma', 'P', 7);
       const phongTen = `${type.name} ${String(i + 1).padStart(2, '0')}`;
       assertLength(phongTen, 50, 'Tên phòng');
 
-      const tangMa = floorCodes[roomIndex % floorCodes.length];
+      const isDaiDien = isDemoType && i === 0;
+      // Nhóm demo nằm trọn trên tầng đầu để thấy rõ đại diện + phòng con.
+      const tangMa = isDemoType
+        ? floorCodes[0]
+        : floorCodes[roomIndex % floorCodes.length];
 
       await client.query(
         `INSERT INTO phong
@@ -354,8 +375,8 @@ async function seed(client, data, options) {
           dmpMa,
           type.lpMa,
           NDV_MA,
-          i === 0,
-          dmpMa,
+          isDaiDien,
+          nhomPhongMa,
         ]
       );
       stats.rooms += 1;
@@ -374,9 +395,11 @@ async function seed(client, data, options) {
         }
       }
 
-      // Tiện nghi phòng. Riêng tiện nghi `photoAmenity` nhận thêm ảnh của hạng phòng,
-      // vì giao diện lấy gallery ảnh phòng từ `tiennghi_phong.pha_link`.
-      if (options.amenities && amenityNames.size) {
+      // Tiện nghi phòng: phòng độc lập và phòng đại diện giữ bản ghi riêng;
+      // phòng con đọc ké tiện nghi của phòng đại diện. Riêng tiện nghi
+      // `photoAmenity` nhận thêm ảnh của hạng phòng, vì giao diện lấy gallery
+      // ảnh từ `tiennghi_phong.pha_link`.
+      if ((!nhomPhongMa || isDaiDien) && options.amenities && amenityNames.size) {
         const photoAmenity = data.photoAmenity || DEFAULT_PHOTO_AMENITY;
         let order = 0;
         for (const [tnMa, tnTen] of amenityNames) {
@@ -435,9 +458,9 @@ async function seed(client, data, options) {
         }
       }
 
-      // Trạng thái duyệt: cả 7 hạng phòng đều "Chưa gửi duyệt".
-      // Chỉ phòng đại diện có bản ghi; phòng vật lý kế thừa trạng thái của đại diện.
-      if (i === 0) {
+      // Trạng thái duyệt: phòng độc lập và phòng đại diện có bản ghi;
+      // phòng con kế thừa trạng thái của đại diện.
+      if (!nhomPhongMa || isDaiDien) {
         await client.query(
           `INSERT INTO chi_tiet_tt_duyet_phong (phong_ma, ttdp_ma, yeu_cau_ks)
            VALUES ($1, 'TTDP01', $2)`,

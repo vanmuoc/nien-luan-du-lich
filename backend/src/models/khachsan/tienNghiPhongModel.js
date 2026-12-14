@@ -8,7 +8,11 @@ const TABLE = 'tiennghi_phong';
  * Các hàm nhận `client` để service chạy trong transaction.
  */
 const TienNghiPhongModel = {
-  /** Ảnh/chi tiết tiện nghi của một phòng, kèm tên tiện nghi gốc. */
+  /**
+   * Ảnh/chi tiết tiện nghi **hiệu lực** của một phòng, kèm tên tiện nghi gốc.
+   * Phòng vật lý dùng tiện nghi của phòng đại diện cùng `nhom_phong_ma`;
+   * phòng đại diện/phòng độc lập dùng của chính nó.
+   */
   getByPhong: async (phongMa) => {
     const { rows } = await db.query(
       `SELECT tp.tn_ma, tn.tn_ten,
@@ -16,7 +20,15 @@ const TienNghiPhongModel = {
               tp.pha_sothutu, tp.tn_sothutu
          FROM ${TABLE} tp
          JOIN tien_nghi tn ON tn.tn_ma = tp.tn_ma
-        WHERE tp.phong_ma = $1
+        WHERE tp.phong_ma = COALESCE(
+                (SELECT r.phong_ma
+                   FROM phong p
+                   JOIN phong r
+                     ON r.nhom_phong_ma = p.nhom_phong_ma
+                    AND r.is_dai_dien = TRUE
+                  WHERE p.phong_ma = $1
+                  LIMIT 1),
+                $1)
         ORDER BY tp.tn_sothutu ASC, tn.tn_ten ASC, tp.pha_sothutu ASC, tp.pha_ma ASC
         LIMIT 1000`,
       [phongMa]
@@ -43,28 +55,17 @@ const TienNghiPhongModel = {
   /** Thông tin nhóm phòng của một phòng (dùng cho cascade trạng thái duyệt). */
   getRoomGroup: async (client, phongMa) => {
     const { rows } = await client.query(
-      'SELECT is_dai_dien, nhom_phong_ma FROM phong WHERE phong_ma = $1',
+      `SELECT p.phong_ma, p.is_dai_dien, p.nhom_phong_ma,
+              (SELECT r.phong_ma
+                 FROM phong r
+                WHERE r.nhom_phong_ma = p.nhom_phong_ma
+                  AND r.is_dai_dien = TRUE
+                LIMIT 1) AS dai_dien_ma
+         FROM phong p
+        WHERE p.phong_ma = $1`,
       [phongMa]
     );
     return rows[0] || null;
-  },
-
-  /** Các phòng con cùng nhóm với phòng đại diện. */
-  getGroupRoomIds: async (client, nhomPhongMa) => {
-    const { rows } = await client.query(
-      'SELECT phong_ma FROM phong WHERE nhom_phong_ma = $1',
-      [nhomPhongMa]
-    );
-    return rows.map((row) => row.phong_ma);
-  },
-
-  /** Phòng đại diện của nhóm (chỉ phòng này được ghi trạng thái duyệt). */
-  getRepresentativeRoomId: async (client, nhomPhongMa) => {
-    const { rows } = await client.query(
-      'SELECT phong_ma FROM phong WHERE nhom_phong_ma = $1 AND is_dai_dien = TRUE LIMIT 1',
-      [nhomPhongMa]
-    );
-    return rows[0]?.phong_ma || null;
   },
 
   getLatestStatus: async (client, phongMa) => {
@@ -110,25 +111,25 @@ const TienNghiPhongModel = {
     return rows;
   },
 
-  /** Đổi thứ tự tiện nghi trên tất cả phòng cùng nhóm. */
-  updateAmenityOrder: async (client, phongMas, tnMa, soThuTu) => {
+  /** Đổi thứ tự tiện nghi của phòng đại diện (phòng vật lý đọc ké). */
+  updateAmenityOrder: async (client, phongMa, tnMa, soThuTu) => {
     await client.query(
-      `UPDATE ${TABLE} SET tn_sothutu = $1 WHERE phong_ma = ANY($2) AND tn_ma = $3`,
-      [soThuTu, phongMas, tnMa]
+      `UPDATE ${TABLE} SET tn_sothutu = $1 WHERE phong_ma = $2 AND tn_ma = $3`,
+      [soThuTu, phongMa, tnMa]
     );
   },
 
   /**
-   * Đổi thứ tự/ảnh chính của một ảnh trên tất cả phòng cùng nhóm (khớp theo link ảnh).
+   * Đổi thứ tự/ảnh chính của một ảnh của phòng đại diện (khớp theo link ảnh).
    * Dùng `IS NOT DISTINCT FROM` vì dòng tiện nghi chỉ có mô tả sẽ có `pha_link` NULL.
    */
-  updateImageOrder: async (client, phongMas, tnMa, phaLink, soThuTu, anhChinh) => {
+  updateImageOrder: async (client, phongMa, tnMa, phaLink, soThuTu, anhChinh) => {
     await client.query(
       `UPDATE ${TABLE}
           SET pha_sothutu = $1, pha_anhchinh = $2
-        WHERE phong_ma = ANY($3) AND tn_ma = $4
+        WHERE phong_ma = $3 AND tn_ma = $4
           AND pha_link IS NOT DISTINCT FROM $5`,
-      [soThuTu, anhChinh, phongMas, tnMa, phaLink]
+      [soThuTu, anhChinh, phongMa, tnMa, phaLink]
     );
   },
 };

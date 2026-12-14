@@ -152,7 +152,7 @@ Bốn cột `dvks_danhgia`, `dvks_luotxem`, `dvks_luotthich`, `dvks_luotmua` **k
 - [x] Given danh mục còn 1 dịch vụ, When xoá danh mục, Then hộp xác nhận nêu rõ số dịch vụ; dịch vụ không bị xoá, chuyển sang nhóm "Chưa phân loại" (đã kiểm qua UI + DB, dọn dữ liệu thử).
 - [x] Danh sách phân trang server (`?page&pageSize`), thanh phân trang vẫn hiện khi rỗng (`0–0 / 0`); cột trái dùng biến thể `compact` để không vỡ dòng ở panel 320px.
 - [x] Không tràn ngang ở 320 / 768 / 1440 / 2560px (`documentElement.scrollWidth = clientWidth` trên từng bề rộng); mobile xếp dọc, desktop master–detail.
-- [x] Drawer rộng 720px, form 2 cột từ `md`, cuộn dọc trong drawer.
+- [x] Hộp thoại thêm/sửa là popup giữa, chiếm 80% vùng nội dung còn lại (trừ sidebar; mobile 92% × 88%), form 2 cột từ `md`, cuộn dọc trong thân, không che sidebar.
 
 ## §11. Chênh lệch với code hiện tại
 

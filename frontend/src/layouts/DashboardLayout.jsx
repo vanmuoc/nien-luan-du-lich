@@ -1,5 +1,5 @@
 // src/layouts/DashboardLayout.jsx
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Outlet, NavLink, useLocation } from "react-router-dom";
 
 const DEFAULT_THEME = {
@@ -11,6 +11,17 @@ const DEFAULT_THEME = {
   borderColor: "rgba(255,255,255,0.08)",
   logoutBtnColor: "#ef4444",
   accent: "#3b82f6",
+};
+
+// Nhớ trạng thái ẩn/hiện sidebar trên desktop (UC-KS-DASHBOARD-01).
+const SIDEBAR_STORAGE_KEY = "layout:sidebar-collapsed";
+
+const readSidebarCollapsed = () => {
+  try {
+    return window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === "true";
+  } catch {
+    return false;
+  }
 };
 
 const getInitials = (name = "") =>
@@ -65,7 +76,7 @@ const Sidebar = ({ title, menuConfig, theme, collapsed, onNavigate }) => {
 
   return (
     <aside
-      className="h-full flex flex-col border-r shadow-xl"
+      className="h-full w-64 shrink-0 flex flex-col border-r shadow-xl"
       style={{ background: theme.sidebarBg, borderColor: theme.borderColor }}
     >
       {/* Tiêu đề */}
@@ -154,6 +165,7 @@ const Header = ({
   userRole,
   onLogout,
   onToggleSidebar,
+  menuOpen,
   theme,
 }) => {
   const today = new Date().toLocaleDateString("vi-VN", {
@@ -167,11 +179,32 @@ const Header = ({
     <header className="sticky top-0 z-30 h-16 bg-white/80 backdrop-blur-md border-b border-slate-200/80 flex items-center justify-between px-4 md:px-6">
       <div className="flex items-center gap-3 min-w-0">
         <button
+          type="button"
           onClick={onToggleSidebar}
-          aria-label="Đóng/mở menu"
-          className="px-2.5 py-1.5 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100 transition"
+          aria-label={menuOpen ? "Ẩn menu điều hướng" : "Mở menu điều hướng"}
+          aria-expanded={menuOpen}
+          aria-controls="dashboard-sidebar"
+          title={menuOpen ? "Ẩn menu" : "Mở menu"}
+          className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-all duration-200 active:scale-95 ${
+            menuOpen
+              ? "bg-white hover:bg-slate-50"
+              : "text-white hover:opacity-90"
+          }`}
+          style={
+            menuOpen
+              ? { color: theme.accent, boxShadow: `inset 0 0 0 1.5px ${theme.accent}` }
+              : {
+                  background: theme.accent,
+                  boxShadow: `0 8px 20px -8px ${theme.accent}`,
+                }
+          }
         >
-          Menu
+          <span
+            className="material-symbols-outlined text-[22px] leading-none"
+            aria-hidden="true"
+          >
+            {menuOpen ? "menu_open" : "menu"}
+          </span>
         </button>
         <div className="min-w-0">
           <h1 className="text-base md:text-lg font-semibold text-slate-800 truncate">
@@ -221,8 +254,33 @@ const DashboardLayout = ({
   const theme = { ...DEFAULT_THEME, ...customTheme };
   const location = useLocation();
 
-  const [collapsed, setCollapsed] = useState(false); // desktop: thu gọn
+  const [collapsed, setCollapsed] = useState(readSidebarCollapsed); // desktop: ẩn hẳn
   const [mobileOpen, setMobileOpen] = useState(false); // mobile: drawer
+  const [isDesktop, setIsDesktop] = useState(() =>
+    typeof window !== "undefined" && window.matchMedia
+      ? window.matchMedia("(min-width: 1024px)").matches
+      : true,
+  );
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(SIDEBAR_STORAGE_KEY, String(collapsed));
+    } catch {
+      // localStorage bị chặn: vẫn ẩn/hiện trong phiên, không báo lỗi.
+    }
+  }, [collapsed]);
+
+  // Phóng to lên desktop thì đóng drawer mobile, tránh lớp phủ còn sót (UC-KS-DASHBOARD-01 §7 A4).
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.matchMedia) return undefined;
+    const desktopQuery = window.matchMedia("(min-width: 1024px)");
+    const handleChange = (event) => {
+      setIsDesktop(event.matches);
+      if (event.matches) setMobileOpen(false);
+    };
+    desktopQuery.addEventListener("change", handleChange);
+    return () => desktopQuery.removeEventListener("change", handleChange);
+  }, []);
 
   const pageTitle = useMemo(
     () =>
@@ -238,7 +296,7 @@ const DashboardLayout = ({
   );
 
   const handleToggle = () => {
-    if (window.matchMedia("(min-width: 1024px)").matches) {
+    if (isDesktop) {
       setCollapsed((c) => !c);
     } else {
       setMobileOpen((o) => !o);
@@ -246,7 +304,11 @@ const DashboardLayout = ({
   };
 
   return (
-    <div className="flex min-h-dvh bg-slate-100 font-sans text-slate-800">
+    // Bề rộng sidebar đang chiếm (desktop, không thu gọn) để popup canh giữa phần nội dung còn lại (FE-RSP-22).
+    <div
+      className="flex min-h-dvh bg-slate-100 font-sans text-slate-800"
+      style={{ "--sidebar-offset": isDesktop && !collapsed ? "16rem" : "0px" }}
+    >
       <style>{`
         @keyframes fadeUp {
           from { opacity: 0; transform: translateY(8px); }
@@ -264,15 +326,16 @@ const DashboardLayout = ({
 
       {/* SIDEBAR */}
       <div
-        className={`fixed inset-y-0 left-0 z-50 transition-all duration-300 ease-in-out lg:sticky lg:top-0 lg:h-dvh lg:translate-x-0 ${
+        id="dashboard-sidebar"
+        className={`fixed inset-y-0 left-0 z-50 w-64 overflow-hidden transition-all duration-300 ease-in-out lg:sticky lg:top-0 lg:h-dvh lg:translate-x-0 ${
           mobileOpen ? "translate-x-0" : "-translate-x-full"
-        } ${collapsed ? "w-20" : "w-64"}`}
+        } ${collapsed ? "lg:w-0" : "lg:w-64"}`}
       >
         <Sidebar
           title={title}
           menuConfig={menuConfig}
           theme={theme}
-          collapsed={collapsed}
+          collapsed={false}
           onNavigate={() => setMobileOpen(false)}
         />
       </div>
@@ -285,6 +348,7 @@ const DashboardLayout = ({
           userRole={userRole}
           onLogout={onLogout}
           onToggleSidebar={handleToggle}
+          menuOpen={isDesktop ? !collapsed : mobileOpen}
           theme={theme}
         />
 

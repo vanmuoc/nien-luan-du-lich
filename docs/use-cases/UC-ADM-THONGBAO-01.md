@@ -144,7 +144,7 @@ Không có UI riêng cho endpoint nội bộ — tất cả endpoint đều ph�
 - [x] Given đổi từ khoá, When tìm, Then danh sách về trang 1 và chỉ còn bản ghi khớp tiêu đề/nội dung/mã.
 - [x] Given xoá thông báo, When xác nhận, Then `204`, bản ghi + bảng con + file vật lý bị xoá; danh sách tải lại.
 - [x] Given role `hotel` gọi API admin, Then `403`; admin gọi API khách sạn cũng `403`.
-- [x] Không tràn ngang ở 320 / 375 / 768 / 1024 / 1440 / 2560 / 3440px (`scrollWidth = clientWidth` đo trong iframe cùng origin); lưới thẻ 1 → 2 → 3 cột, drawer `max-w-[90vw]`.
+- [x] Không tràn ngang ở 320 / 375 / 768 / 1024 / 1440 / 2560 / 3440px (`scrollWidth = clientWidth` đo trong iframe cùng origin); lưới thẻ 1 → 2 → 3 cột, drawer chi tiết thông báo `max-w-[90vw]`, hộp thoại soạn chiếm 80% vùng nội dung còn lại (trừ sidebar; mobile 92% × 88%).
 - [x] Route lazy + Suspense; menu "Thông báo" là mục cấp 1, tiêu đề header đổi đúng khi vào trang.
 
 ## §11. Chênh lệch với code hiện tại

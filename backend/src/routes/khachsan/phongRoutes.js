@@ -43,6 +43,7 @@ router.get(
 
 // Phòng của khách sạn đang đăng nhập (BE-AUTH-10)
 router.get('/thong-ke', ...hotelOnly, validateQuery(validateListQuery), Controller.getStats);
+router.get('/thong-ke-khu', ...hotelOnly, Controller.getTreeStats);
 router.get('/', ...hotelOnly, validateQuery(validateListQuery), Controller.getAll);
 router.post('/', ...hotelOnly, validate(validateCreateBody), Controller.create);
 router.get('/:id', ...hotelOnly, idParam, Controller.getById);

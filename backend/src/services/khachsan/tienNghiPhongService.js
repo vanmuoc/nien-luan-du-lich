@@ -10,51 +10,39 @@ const TTDP_CHO_DUYET = 'TTDP02';
 const newImageCode = () => `PHA${crypto.randomBytes(4).toString('hex').slice(0, 7).toUpperCase()}`;
 
 /**
- * Phòng đại diện trực tiếp thao tác áp cho cả nhóm phòng con (dữ liệu tiện nghi),
- * ngược lại chỉ phòng đó. Không dùng cho trạng thái duyệt.
- * @returns {Promise<string[]>}
+ * Phòng vật lý trong nhóm: không có tiện nghi riêng, kế thừa của phòng đại diện.
+ * Mọi thao tác ghi tiện nghi phải thực hiện ở phòng đại diện.
  */
-async function resolveTargetRooms(client, phongMa) {
-  const room = await TienNghiPhongModel.getRoomGroup(client, phongMa);
-  if (room?.is_dai_dien && room?.nhom_phong_ma) {
-    return TienNghiPhongModel.getGroupRoomIds(client, room.nhom_phong_ma);
-  }
-  return [phongMa];
+function isPhysicalRoom(room) {
+  return Boolean(room?.nhom_phong_ma) && !room?.is_dai_dien && Boolean(room?.dai_dien_ma);
 }
 
-/**
- * Phòng đại diện của nhóm (phòng độc lập giữ nguyên) — nơi duy nhất ghi trạng thái.
- * Phòng vật lý kế thừa trạng thái của phòng đại diện nên không ghi riêng.
- * @returns {Promise<string>}
- */
-async function resolveStatusTarget(client, phongMa) {
+/** Chặn ghi tiện nghi trên phòng vật lý (409) và trả về phòng được phép ghi. */
+async function resolveWritableRoom(client, phongMa) {
   const room = await TienNghiPhongModel.getRoomGroup(client, phongMa);
-  if (!room?.nhom_phong_ma || room.is_dai_dien) return phongMa;
-  const representative = await TienNghiPhongModel.getRepresentativeRoomId(
-    client,
-    room.nhom_phong_ma
-  );
-  return representative || phongMa;
+  if (isPhysicalRoom(room)) {
+    throw new AppError(
+      'CONFLICT',
+      409,
+      'Đây là phòng vật lý; chỉ phòng đại diện của nhóm mới được thay đổi tiện nghi'
+    );
+  }
+  return phongMa;
 }
 
 /**
  * Cập nhật tiện nghi ⇒ phòng đại diện phải được duyệt lại (BE-BR-05).
  * Chỉ ghi trạng thái mới khi phòng chưa ở trạng thái "chờ duyệt".
  */
-async function requestReapproval(client, roomIds, lyDo) {
-  const targets = new Set();
-  for (const phongMa of roomIds) {
-    targets.add(await resolveStatusTarget(client, phongMa));
-  }
-  for (const phongMa of targets) {
-    const current = await TienNghiPhongModel.getLatestStatus(client, phongMa);
-    if (current !== TTDP_CHO_DUYET) {
-      await TienNghiPhongModel.insertStatus(client, phongMa, lyDo);
-    }
+async function requestReapproval(client, phongMa, lyDo) {
+  const current = await TienNghiPhongModel.getLatestStatus(client, phongMa);
+  if (current !== TTDP_CHO_DUYET) {
+    await TienNghiPhongModel.insertStatus(client, phongMa, lyDo);
   }
 }
 
 const TienNghiPhongService = {
+  /** Tiện nghi hiệu lực: phòng vật lý đọc của phòng đại diện cùng nhóm. */
   getAllByPhong: async (ksMa, phongMa) => {
     const room = await TienNghiPhongModel.findOwnedRoom(phongMa, ksMa);
     if (!room) throw AppError.notFound('Không tìm thấy phòng');
@@ -69,10 +57,12 @@ const TienNghiPhongService = {
       const room = await TienNghiPhongModel.findOwnedRoom(payload.phong_ma, ksMa, client);
       if (!room) throw AppError.notFound('Không tìm thấy phòng');
 
+      const target = await resolveWritableRoom(client, payload.phong_ma);
+
       const row = await TienNghiPhongModel.insertImage(
         {
           tn_ma: payload.tn_ma,
-          phong_ma: payload.phong_ma,
+          phong_ma: target,
           pha_ma: newImageCode(),
           pha_link: payload.pha_link,
           pha_anhchinh: payload.pha_anhchinh,
@@ -82,10 +72,9 @@ const TienNghiPhongService = {
         client
       );
 
-      const roomIds = await resolveTargetRooms(client, payload.phong_ma);
       await requestReapproval(
         client,
-        roomIds,
+        target,
         'Tự động chuyển sang chờ duyệt do có cập nhật tiện nghi.'
       );
 
@@ -107,13 +96,13 @@ const TienNghiPhongService = {
       const room = await TienNghiPhongModel.findOwnedRoom(phongMa, ksMa, client);
       if (!room) throw AppError.notFound('Không tìm thấy phòng');
 
-      const removed = await TienNghiPhongModel.removeByTienNghi(phongMa, tnMa, client);
+      const target = await resolveWritableRoom(client, phongMa);
+      const removed = await TienNghiPhongModel.removeByTienNghi(target, tnMa, client);
       if (!removed.length) throw AppError.notFound('Phòng không có tiện nghi này');
 
-      const roomIds = await resolveTargetRooms(client, phongMa);
       await requestReapproval(
         client,
-        roomIds,
+        target,
         'Tự động chuyển sang chờ duyệt do có xóa tiện nghi.'
       );
 
@@ -134,11 +123,11 @@ const TienNghiPhongService = {
       const room = await TienNghiPhongModel.findOwnedRoom(phongMa, ksMa, client);
       if (!room) throw AppError.notFound('Không tìm thấy phòng');
 
-      const roomIds = await resolveTargetRooms(client, phongMa);
+      const target = await resolveWritableRoom(client, phongMa);
       for (const item of items) {
         await TienNghiPhongModel.updateAmenityOrder(
           client,
-          roomIds,
+          target,
           item.tn_ma,
           item.tn_sothutu
         );
@@ -161,11 +150,11 @@ const TienNghiPhongService = {
       const room = await TienNghiPhongModel.findOwnedRoom(phongMa, ksMa, client);
       if (!room) throw AppError.notFound('Không tìm thấy phòng');
 
-      const roomIds = await resolveTargetRooms(client, phongMa);
+      const target = await resolveWritableRoom(client, phongMa);
       for (const item of items) {
         await TienNghiPhongModel.updateImageOrder(
           client,
-          roomIds,
+          target,
           tnMa,
           item.pha_link,
           item.pha_sothutu,

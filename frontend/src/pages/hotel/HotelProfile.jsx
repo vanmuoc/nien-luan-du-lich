@@ -2,6 +2,7 @@ import { useState, useEffect, useContext } from "react";
 import { AuthContext } from "../../contexts/AuthContext";
 import { profileService } from "../../services/khachsan/profileService";
 import ToastNotification from "../../components/common/Crud/ToastNotification";
+import PasswordInput from "../../components/common/PasswordInput";
 import HotelAddress from "./HotelAddress";
 
 const HotelProfile = ({ isReadOnly = false, ksId = null }) => {
@@ -157,15 +158,28 @@ const HotelProfile = ({ isReadOnly = false, ksId = null }) => {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-outline block mb-1">
+                  <label className="text-outline mb-1 flex items-center gap-1">
                     Đánh giá (Sao)
+                    <span
+                      className="material-symbols-outlined text-[14px]"
+                      title="Hệ thống tự tính, không chỉnh sửa được"
+                      aria-label="Hệ thống tự tính, không chỉnh sửa được"
+                    >
+                      lock
+                    </span>
                   </label>
-                  <div className="font-semibold text-amber-500 bg-surface-container-low px-3 py-2 rounded-lg border border-outline-variant/50 flex items-center gap-1">
+                  <div
+                    className="font-semibold text-amber-500 bg-surface-container-low px-3 py-2 rounded-lg border border-outline-variant/50 flex items-center gap-1"
+                    title="Điểm đánh giá do hệ thống tự tính từ dữ liệu thật của khách sạn"
+                  >
                     <span className="material-symbols-outlined text-[16px]">
                       star
                     </span>
                     {profile.ks_danhgia || "0.00"}
                   </div>
+                  <p className="mt-1 text-[11px] text-outline">
+                    Hệ thống tự tính
+                  </p>
                 </div>
                 <div>
                   <label className="text-outline block mb-1">
@@ -265,11 +279,11 @@ const HotelProfile = ({ isReadOnly = false, ksId = null }) => {
                     <label className="text-label-md block mb-1.5">
                       Mật khẩu mới
                     </label>
-                    <input
-                      type="password"
+                    <PasswordInput
                       name="password"
                       value={formData.password}
                       onChange={handleInputChange}
+                      autoComplete="new-password"
                       placeholder="••••••••"
                       className="w-full bg-surface-container-low border border-outline-variant rounded-lg px-3 py-2 focus:ring-2 focus:ring-primary"
                     />
@@ -278,11 +292,11 @@ const HotelProfile = ({ isReadOnly = false, ksId = null }) => {
                     <label className="text-label-md block mb-1.5">
                       Xác nhận mật khẩu mới
                     </label>
-                    <input
-                      type="password"
+                    <PasswordInput
                       name="confirmPassword"
                       value={formData.confirmPassword}
                       onChange={handleInputChange}
+                      autoComplete="new-password"
                       placeholder="••••••••"
                       className="w-full bg-surface-container-low border border-outline-variant rounded-lg px-3 py-2 focus:ring-2 focus:ring-primary"
                     />

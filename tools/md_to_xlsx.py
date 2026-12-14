@@ -71,7 +71,7 @@ def is_separator(cells):
 
 
 def chapter_number(title: str):
-    m = re.match(r"^(\d+)\.\s", title)
+    m = re.match(r"^§?\s*(\d+)\.\s", title)
     return m.group(1) if m else None
 
 
@@ -569,7 +569,7 @@ def uc_meta(doc):
         return {}
     for table in ch["tables"]:
         head = [h.strip().lower() for h in table["header"][:2]]
-        if head == ["trường", "giá trị"]:
+        if head in (["trường", "giá trị"], ["mục", "giá trị"]):
             return {clean_md(r[0]): clean_md(r[1]) for r in table["rows"] if len(r) >= 2}
     return {}
 

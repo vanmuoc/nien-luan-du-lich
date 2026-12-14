@@ -1,7 +1,11 @@
 // src/validators/khachsan/phongValidator.test.js
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { validatePageQuery, validateListQuery } = require('./phongValidator');
+const {
+  validatePageQuery,
+  validateListQuery,
+  validateCreateBody,
+} = require('./phongValidator');
 
 test('phong: query mặc định trang 1 / 20 dòng, chiChon = false', () => {
   assert.deepEqual(validatePageQuery({}), {
@@ -59,5 +63,112 @@ test('phong: thống kê dùng lại validateListQuery, bắt buộc tangStt', (
     () => validateListQuery({}),
     (error) =>
       error.status === 422 && error.errors.some((item) => item.field === 'tangStt')
+  );
+});
+
+test('phong: tạo hàng loạt trim tiền tố, không bắt buộc tên phòng', () => {
+  const result = validateCreateBody({
+    mode: 'bulk',
+    tang_stt: 'TANG000002',
+    ndv_ma: 'NDV_4043',
+    tien_to: '  Deluxe  ',
+    tu_phong: '1',
+    den_phong: '4',
+    phong_succhua: '2',
+  });
+  assert.equal(result.mode, 'bulk');
+  assert.equal(result.tien_to, 'Deluxe');
+  assert.equal(result.tu_phong, 1);
+  assert.equal(result.den_phong, 4);
+  assert.equal(result.phong_ten, null);
+  assert.deepEqual(result.rates, []);
+  assert.deepEqual(result.dots, []);
+  assert.deepEqual(result.amenities, []);
+});
+
+test('phong: tạo 1 phòng trim tên và nhận tiện nghi kèm ảnh', () => {
+  const result = validateCreateBody({
+    mode: 'single',
+    tang_stt: 'TANG000002',
+    ndv_ma: 'NDV_4043',
+    phong_ten: '  Suite Colline  ',
+    amenities: [
+      { tn_ma: 'TNP020', images: [{ link: '/uploads/a.jpg', anhchinh: true }] },
+    ],
+  });
+  assert.equal(result.phong_ten, 'Suite Colline');
+  assert.equal(result.amenities[0].tn_ma, 'TNP020');
+  assert.equal(result.amenities[0].images[0].anhchinh, true);
+});
+
+test('phong: single/representative thiếu tên ⇒ 422 tại phong_ten', () => {
+  for (const mode of ['single', 'representative']) {
+    assert.throws(
+      () => validateCreateBody({ mode, tang_stt: 'T1', ndv_ma: 'NDV_1', tu_phong: 1, den_phong: 2 }),
+      (error) =>
+        error.status === 422 &&
+        error.code === 'VALIDATION_ERROR' &&
+        error.errors.some((item) => item.field === 'phong_ten')
+    );
+  }
+});
+
+test('phong: đại diện nhận tên + dải phòng con', () => {
+  const result = validateCreateBody({
+    mode: 'representative',
+    tang_stt: 'TANG000002',
+    ndv_ma: 'NDV_4043',
+    phong_ten: 'Family 1',
+    tien_to: 'Family',
+    tu_phong: 2,
+    den_phong: 4,
+  });
+  assert.equal(result.mode, 'representative');
+  assert.equal(result.phong_ten, 'Family 1');
+  assert.equal(result.tu_phong, 2);
+  assert.equal(result.den_phong, 4);
+});
+
+test('phong: dải phòng sai hoặc quá 200 ⇒ 422', () => {
+  assert.throws(
+    () => validateCreateBody({ mode: 'bulk', tang_stt: 'T1', ndv_ma: 'NDV_1', tu_phong: 5, den_phong: 4 }),
+    (error) =>
+      error.status === 422 && error.errors.some((item) => item.field === 'tu_phong')
+  );
+
+  assert.throws(
+    () => validateCreateBody({ mode: 'bulk', tang_stt: 'T1', ndv_ma: 'NDV_1', tu_phong: 1, den_phong: 201 }),
+    (error) =>
+      error.status === 422 &&
+      error.errors.some(
+        (item) => item.field === 'den_phong' && item.message.includes('200')
+      )
+  );
+});
+
+test('phong: tiền tố/hậu tố quá 10 ký tự ⇒ 422', () => {
+  assert.throws(
+    () =>
+      validateCreateBody({
+        mode: 'bulk',
+        tang_stt: 'T1',
+        ndv_ma: 'NDV_1',
+        tu_phong: 1,
+        den_phong: 2,
+        tien_to: 'a'.repeat(11),
+        hau_to: 'b'.repeat(11),
+      }),
+    (error) =>
+      error.status === 422 &&
+      error.errors.some((item) => item.field === 'tien_to') &&
+      error.errors.some((item) => item.field === 'hau_to')
+  );
+});
+
+test('phong: mode lạ ⇒ 422', () => {
+  assert.throws(
+    () => validateCreateBody({ mode: 'other', tang_stt: 'T1', ndv_ma: 'NDV_1' }),
+    (error) =>
+      error.status === 422 && error.errors.some((item) => item.field === 'mode')
   );
 });

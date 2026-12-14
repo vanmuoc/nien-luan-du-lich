@@ -34,7 +34,7 @@ const DuyetPhongService = {
 
     const room = await DuyetPhongModel.getRoom(phongMa);
     if (!room) throw AppError.notFound('Không tìm thấy phòng');
-    if (!room.is_dai_dien && room.nhom_phong_ma) {
+    if (!room.is_dai_dien && room.nhom_phong_ma && room.dai_dien_ma) {
       throw new AppError(
         'CONFLICT',
         409,

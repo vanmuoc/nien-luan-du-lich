@@ -1358,6 +1358,7 @@ Mỗi màn hình danh sách/chi tiết MUST có:
 | FE-RSP-19 | Khung nội dung MUST dùng `w-full` + padding ngang, **co giãn liên tục 320 → 3440px**; **cấm** đặt trần px (`max-w-[1600px]`, `max-w-7xl`...) cho khung chính. Không được có khoảng trắng chết hai bên ở màn ≥ 1536px. |
 | FE-RSP-20 | Bộ lọc nhiều cấp: lưới từ `lg` có **đúng số cột bằng số cấp** (2 cấp → 2 cột, 3 cấp → 3 cột); **cấm** 4 cột khi chỉ có ≤ 3 cấp. Gợi ý dưới ô lọc chỉ hiện khi danh mục rỗng; hướng dẫn thường trực dùng `placeholder`. |
 | FE-RSP-21 | Ô lọc (tỉnh/xã/khách sạn, ô lọc của trang danh sách…) và **ô tìm kiếm** MUST chiếm trọn không gian còn lại của hàng (`w-full`, `flex-1 min-w-0`) và **co giãn liên tục theo màn hình**; **cấm** đặt trần px cho các ô này (kể cả `max-w-md` = 448px). Không có "mức chặn" cố định cho nhóm lọc / tìm kiếm ở bất kỳ bề rộng nào. |
+| FE-RSP-22 | Hộp thoại dùng chung `CrudDrawer` MUST là **popup giữa, canh theo phần nội dung còn lại** (trừ bề rộng sidebar đang hiện — `--sidebar-offset`): rộng/cao **80% vùng còn lại** từ `sm` (640px), mobile `92% × 88%`; header/footer cố định, thân cuộn dọc; hiệu ứng fade + scale nhẹ (95% → 100%). Lớp phủ **không che sidebar**. Các drawer chi tiết khác vẫn theo FE-RSP-12. |
 
 #### 8.14.3. Mẫu bố cục theo bề rộng
 

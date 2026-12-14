@@ -8,7 +8,16 @@ const STATUS_REJECTED = 'TTDP04';
 /** Điều kiện lọc dùng chung cho câu đếm và câu lấy dữ liệu. */
 function buildFilter({ q, status, th_ma: thMa, xa_ma: xaMa, ks_ma: ksMa }) {
   const params = [];
-  const clauses = ["tt.ttdp_ma <> 'TTDP01'", '(p.is_dai_dien = TRUE OR p.nhom_phong_ma IS NULL)'];
+  const clauses = [
+    "tt.ttdp_ma <> 'TTDP01'",
+    `(p.is_dai_dien = TRUE
+      OR p.nhom_phong_ma IS NULL
+      OR NOT EXISTS (
+           SELECT 1 FROM phong dai
+            WHERE dai.nhom_phong_ma = p.nhom_phong_ma
+              AND dai.is_dai_dien = TRUE
+         ))`,
+  ];
 
   const keyword = likePattern(q);
   if (keyword) {
@@ -118,7 +127,14 @@ const DuyetPhongModel = {
 
   getRoom: async (phongMa, client = db) => {
     const { rows } = await client.query(
-      'SELECT phong_ma, is_dai_dien, nhom_phong_ma FROM phong WHERE phong_ma = $1',
+      `SELECT p.phong_ma, p.is_dai_dien, p.nhom_phong_ma,
+              (SELECT r.phong_ma
+                 FROM phong r
+                WHERE r.nhom_phong_ma = p.nhom_phong_ma
+                  AND r.is_dai_dien = TRUE
+                LIMIT 1) AS dai_dien_ma
+         FROM phong p
+        WHERE p.phong_ma = $1`,
       [phongMa]
     );
     return rows[0] || null;

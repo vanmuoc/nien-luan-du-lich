@@ -35,6 +35,16 @@ const PhongController = {
     }
   },
 
+  /** Đếm phòng theo khu + tầng cho cây chọn Khu → Tầng (UC-KS-PHONG-02). */
+  getTreeStats: async (req, res, next) => {
+    try {
+      const data = await PhongService.getTreeStats(getHotelId(req));
+      return ok(res, data);
+    } catch (error) {
+      return next(error);
+    }
+  },
+
   /** Chi tiết phòng + phòng cha/con cho cột chọn phòng (UC-KS-PHONG-01). */
   getById: async (req, res, next) => {
     try {

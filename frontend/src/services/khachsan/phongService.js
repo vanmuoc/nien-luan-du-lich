@@ -14,6 +14,9 @@ export const phongService = {
   getStatsByTang: (tangStt) =>
     axiosClient.get('/phong/thong-ke', { params: { tangStt } }).then(unwrap),
 
+  /** Đếm phòng theo khu + tầng cho cây Khu → Tầng (UC-KS-PHONG-02). */
+  getTreeStats: () => axiosClient.get('/phong/thong-ke-khu').then(unwrap),
+
   /** Chi tiết phòng + phòng cha/con (UC-KS-PHONG-01). */
   getById: (id) => axiosClient.get(`/phong/${id}`).then(unwrap),
 

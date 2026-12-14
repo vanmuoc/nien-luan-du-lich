@@ -37,6 +37,15 @@ function formatRoomName(index, tienTo, hauTo) {
   return `${prefix}${index}${suffix}`;
 }
 
+/**
+ * Phòng vật lý chỉ tồn tại khi nhóm **thực sự có** phòng đại diện.
+ * Nhóm còn `nhom_phong_ma` nhưng mất đại diện được coi là phòng độc lập
+ * (dữ liệu cũ/seed lỗi), không chặn gửi duyệt hay sửa tiện nghi.
+ */
+function isPhysicalRoom(room) {
+  return Boolean(room?.nhom_phong_ma) && !room?.is_dai_dien && Boolean(room?.dai_dien_ma);
+}
+
 /** Danh sách phòng cần tạo theo chế độ client chọn. */
 function buildRoomPlans(payload) {
   const { mode, phong_ten: phongTen, tu_phong: tuPhong, den_phong: denPhong } = payload;
@@ -124,6 +133,21 @@ const PhongService = {
       choDuyet: stats.cho_duyet,
       daDuyet: stats.da_duyet,
     };
+  },
+
+  /** Đếm phòng theo khu + tầng cho cây chọn Khu → Tầng (UC-KS-PHONG-02). */
+  getTreeStats: async (ksMa) => {
+    const rows = await PhongModel.countByKhuTang(ksMa);
+    return rows.map((row) => ({
+      khuMa: row.khu_ma,
+      khuTen: row.khu_ten,
+      tangStt: row.tang_stt,
+      tangTen: row.tang_ten,
+      thuTu: row.thu_tu,
+      tong: row.tong,
+      choDuyet: row.cho_duyet,
+      daDuyet: row.da_duyet,
+    }));
   },
 
   /** Chi tiết một phòng kèm phòng cha/con để panel biết nhóm mà không tải cả tầng. */
@@ -214,22 +238,25 @@ const PhongService = {
           }
         }
 
-        // Tiện nghi ban đầu (mỗi tiện nghi có thể có nhiều ảnh)
-        for (const amenity of payload.amenities) {
-          const images = amenity.images.length ? amenity.images : [null];
-          for (const image of images) {
-            await TienNghiPhongModel.insertImage(
-              {
-                tn_ma: amenity.tn_ma,
-                phong_ma: phongMa,
-                pha_ma: newImageCode(),
-                pha_link: image?.link ?? null,
-                pha_anhchinh: image?.anhchinh ?? false,
-                pha_mota: image?.mota ?? null,
-                pha_sothutu: 1,
-              },
-              client
-            );
+        // Tiện nghi ban đầu (mỗi tiện nghi có thể có nhiều ảnh).
+        // Chỉ phòng đại diện (hoặc phòng độc lập) lưu bản ghi; phòng vật lý đọc ké.
+        if (plan.isDaiDien || !plan.nhomPhongMa) {
+          for (const amenity of payload.amenities) {
+            const images = amenity.images.length ? amenity.images : [null];
+            for (const image of images) {
+              await TienNghiPhongModel.insertImage(
+                {
+                  tn_ma: amenity.tn_ma,
+                  phong_ma: phongMa,
+                  pha_ma: newImageCode(),
+                  pha_link: image?.link ?? null,
+                  pha_anhchinh: image?.anhchinh ?? false,
+                  pha_mota: image?.mota ?? null,
+                  pha_sothutu: 1,
+                },
+                client
+              );
+            }
           }
         }
       }
@@ -250,7 +277,7 @@ const PhongService = {
     if (!existing) throw AppError.notFound('Không tìm thấy phòng');
 
     // Chặn sửa trực tiếp phòng con: phải sửa qua phòng đại diện
-    if (!existing.is_dai_dien && existing.nhom_phong_ma) {
+    if (isPhysicalRoom(existing)) {
       throw AppError.validation([
         {
           field: 'phong_ma',
@@ -330,7 +357,7 @@ const PhongService = {
   submitForApproval: async (ksMa, id, yeuCauKs) => {
     const existing = await PhongModel.findOwned(id, ksMa);
     if (!existing) throw AppError.notFound('Không tìm thấy phòng');
-    if (!existing.is_dai_dien && existing.nhom_phong_ma) {
+    if (isPhysicalRoom(existing)) {
       throw new AppError(
         'INVALID_STATUS',
         409,
@@ -399,8 +426,13 @@ const PhongService = {
     try {
       await client.query('BEGIN');
 
-      const targetRooms = await resolveOwnedRooms(client, ksMa, phongMas);
+      // Phòng vật lý kế thừa tiện nghi của phòng đại diện → chỉ ghi cho đại diện
+      // (hoặc phòng độc lập) để tránh sinh bản sao lệch nhau.
+      const owned = await PhongModel.filterOwned(phongMas, ksMa, client);
+      if (!owned.length) throw AppError.notFound('Không tìm thấy phòng');
+      const targetRooms = await PhongModel.resolveRepresentatives(owned, client);
 
+      let inserted = 0;
       for (const phongMa of targetRooms) {
         const exists = await PhongModel.existsTienNghi(phongMa, tnMa, client);
         if (!exists) {
@@ -416,11 +448,18 @@ const PhongService = {
             },
             client
           );
+          inserted += 1;
+
+          // Có thay đổi tiện nghi ⇒ phòng đại diện phải được duyệt lại (BE-BR-05).
+          const current = await PhongModel.getLatestStatus(phongMa, client);
+          if (current !== 'TTDP02') {
+            await PhongModel.insertStatus({ phong_ma: phongMa, ttdp_ma: 'TTDP02' }, client);
+          }
         }
       }
 
       await client.query('COMMIT');
-      return targetRooms.length;
+      return inserted;
     } catch (error) {
       await client.query('ROLLBACK');
       throw error;

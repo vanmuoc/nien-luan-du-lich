@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 // Lưu ý: Đảm bảo đường dẫn import này đúng với cấu trúc thư mục của bạn
 import { authService } from "../../../services/khachsan/authService";
+import PasswordInput from "../../../components/common/PasswordInput";
 
 const HotelRegister = () => {
   const [formData, setFormData] = useState({
@@ -145,13 +146,12 @@ const HotelRegister = () => {
                 <label className="text-label-md font-label-md text-on-surface block mb-1.5">
                   Mật khẩu <span className="text-error">*</span>
                 </label>
-                <input
-                  type="password"
+                <PasswordInput
                   name="password"
                   value={formData.password}
                   onChange={handleChange}
                   required
-                  placeholder="••••••••"
+                  autoComplete="new-password"
                   className="w-full px-4 py-2.5 bg-surface-container-low border border-outline-variant rounded-lg text-body-md text-on-surface focus:outline-none focus:ring-2 focus:ring-primary transition-all"
                 />
               </div>
@@ -159,13 +159,12 @@ const HotelRegister = () => {
                 <label className="text-label-md font-label-md text-on-surface block mb-1.5">
                   Xác nhận mật khẩu <span className="text-error">*</span>
                 </label>
-                <input
-                  type="password"
+                <PasswordInput
                   name="confirmPassword"
                   value={formData.confirmPassword}
                   onChange={handleChange}
                   required
-                  placeholder="••••••••"
+                  autoComplete="new-password"
                   className="w-full px-4 py-2.5 bg-surface-container-low border border-outline-variant rounded-lg text-body-md text-on-surface focus:outline-none focus:ring-2 focus:ring-primary transition-all"
                 />
               </div>

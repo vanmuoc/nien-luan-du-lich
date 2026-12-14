@@ -90,6 +90,8 @@ const AuthService = {
 
   /**
    * Cập nhật hồ sơ khách sạn.
+   * Chỉ nhận tên/email/sđt/mật khẩu (whitelist); `ks_danhgia` do hệ thống tự tính
+   * (UC-KS-DANHGIA-01) nên không nằm trong payload gửi xuống model.
    * @param {string} id
    * @param {object} data
    */

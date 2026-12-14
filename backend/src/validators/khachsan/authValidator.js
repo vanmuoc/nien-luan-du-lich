@@ -35,7 +35,11 @@ function validateHotelRegister(body = {}) {
   };
 }
 
-/** Cập nhật hồ sơ: cùng ràng buộc với bảng khachsan, mật khẩu là tuỳ chọn. */
+/**
+ * Cập nhật hồ sơ: cùng ràng buộc với bảng khachsan, mật khẩu là tuỳ chọn.
+ * `ks_danhgia` do hệ thống tự tính (UC-KS-DANHGIA-01): client gửi lên cũng bị bỏ qua,
+ * chỉ trả về đúng các trường được phép cập nhật.
+ */
 function validateHotelProfileUpdate(body = {}) {
   const errors = [];
   checkRequiredText(errors, 'KS_Ten', body.KS_Ten, 50);
