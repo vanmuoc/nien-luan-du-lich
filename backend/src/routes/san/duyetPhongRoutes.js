@@ -15,6 +15,7 @@ const idParam = validateParam('id', validatePhongId);
 
 // Toàn bộ endpoint duyệt phòng chỉ dành cho admin (BE-AUTH-10)
 router.get('/', ...adminOnly, validateQuery(validateDuyetPhongListQuery), Controller.getAll);
+router.get('/:id/chi-tiet', ...adminOnly, idParam, Controller.getDetail);
 router.put(
   '/:id/status',
   ...adminOnly,

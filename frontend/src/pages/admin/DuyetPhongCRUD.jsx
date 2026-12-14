@@ -8,6 +8,7 @@ import DuyetPhongStatusModal from "../../components/san/DuyetPhongStatusModal";
 import LocationHotelFilter from "../../components/san/LocationHotelFilter";
 import { usePagedList } from "../../hooks/usePagedList";
 import { useDebouncedValue } from "../../hooks/useDebouncedValue";
+import useDuyetPhongDetail from "../../hooks/useDuyetPhongDetail";
 import { toApiError } from "../../config/http";
 
 const EMPTY_TOAST = { show: false, message: "", type: "success" };
@@ -36,6 +37,7 @@ const DuyetPhongCRUD = () => {
   const [phanHoi, setPhanHoi] = useState("");
   const [isDetailOpen, setIsDetailOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const chiTiet = useDuyetPhongDetail();
 
   const showToast = (message, type = "success") => {
     setToast({ show: true, message, type });
@@ -110,7 +112,25 @@ const DuyetPhongCRUD = () => {
     {
       key: "phong_ten",
       label: "Tên Phòng",
-      render: (i) => <span className="font-semibold">{i.phong_ten}</span>,
+      render: (i) => (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="font-semibold">{i.phong_ten}</span>
+          <span
+            title={
+              i.nhom_phong_ma
+                ? `Phòng đại diện của nhóm${i.so_phong_vat_ly > 0 ? ` · ${i.so_phong_vat_ly} phòng vật lý kế thừa` : ""}`
+                : "Phòng độc lập, không có phòng vật lý kế thừa"
+            }
+            className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
+              i.nhom_phong_ma
+                ? "border-indigo-200 bg-indigo-50 text-indigo-700"
+                : "border-teal-200 bg-teal-50 text-teal-700"
+            }`}
+          >
+            {i.nhom_phong_ma ? "Đại diện" : "Độc lập"}
+          </span>
+        </div>
+      ),
     },
     { key: "ten_khach_san", label: "Khách Sạn" },
     {
@@ -140,6 +160,7 @@ const DuyetPhongCRUD = () => {
             onClick={() => {
               setSelectedPhong(item);
               setIsDetailOpen(true);
+              chiTiet.load(item.phong_ma);
             }}
             className="p-1.5 text-blue-600 bg-blue-50 hover:bg-blue-100 rounded transition-colors"
             title="Xem chi tiết phòng"
@@ -249,6 +270,10 @@ const DuyetPhongCRUD = () => {
         isOpen={isDetailOpen}
         onClose={handleCloseDetail}
         phong={selectedPhong}
+        detail={chiTiet.data}
+        loading={chiTiet.loading}
+        error={chiTiet.error}
+        onRetry={chiTiet.reload}
         onApprove={() => openActionModal(selectedPhong, "TTDP03")}
         onReject={() => openActionModal(selectedPhong, "TTDP04")}
       />

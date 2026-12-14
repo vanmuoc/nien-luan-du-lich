@@ -125,6 +125,62 @@ const DuyetPhongModel = {
     return { items: items.rows, total: count.rows[0].total };
   },
 
+  /**
+   * Chi tiết phòng phục vụ màn duyệt (admin, chỉ đọc): thông tin phòng + tên
+   * khu/tầng/khách sạn/ngành/danh mục/loại + trạng thái mới nhất + số phòng vật lý.
+   */
+  getDetail: async (phongMa) => {
+    const { rows } = await db.query(
+      `SELECT p.phong_ma, p.phong_ten, p.phong_succhua, p.tang_stt,
+              p.nhom_phong_ma, p.is_dai_dien, p.ndv_ma,
+              k.khu_ma, k.khu_ten, t.tang_ten,
+              ks.ks_ma, ks.ks_ten AS ten_khach_san,
+              ndv.ndv_ten, dmp.dmp_ten, lp.lp_ten,
+              tt.ttdp_ma, tt.ttdp_ten, tt.thoigian, tt.yeu_cau_ks, tt.phan_hoi_san,
+              (SELECT r.phong_ma
+                 FROM phong r
+                WHERE r.nhom_phong_ma = p.nhom_phong_ma
+                  AND r.is_dai_dien = TRUE
+                LIMIT 1) AS dai_dien_ma,
+              COALESCE((
+                SELECT COUNT(*)::int
+                  FROM phong con
+                 WHERE con.nhom_phong_ma = p.nhom_phong_ma
+                   AND con.is_dai_dien = FALSE
+              ), 0) AS so_phong_vat_ly
+         FROM phong p
+         JOIN tang t ON p.tang_stt = t.tang_stt
+         JOIN khu k ON t.khu_ma = k.khu_ma
+         JOIN khachsan ks ON k.ks_ma = ks.ks_ma
+         LEFT JOIN nganhdichvu ndv ON p.ndv_ma = ndv.ndv_ma
+         LEFT JOIN danhmucphong dmp ON p.dmp_ma = dmp.dmp_ma
+         LEFT JOIN loaiphong lp ON p.lp_ma = lp.lp_ma
+         JOIN LATERAL (
+           SELECT c.ttdp_ma, t2.ttdp_ten, c.thoigian, c.yeu_cau_ks, c.phan_hoi_san
+             FROM chi_tiet_tt_duyet_phong c
+             JOIN trang_thai_duyet_phong t2 ON c.ttdp_ma = t2.ttdp_ma
+            WHERE c.phong_ma = p.phong_ma
+            ORDER BY c.thoigian DESC, c.id DESC
+            LIMIT 1
+         ) tt ON TRUE
+        WHERE p.phong_ma = $1`,
+      [phongMa]
+    );
+    return rows[0] || null;
+  },
+
+  /** Khung giờ của khách sạn, dùng để hiện tên khung giờ trong bảng giá. */
+  getKhungGio: async (ksMa) => {
+    const { rows } = await db.query(
+      `SELECT kg_ma, kg_ten, kg_checkin, kg_checkout
+         FROM phong_khung_gio
+        WHERE ks_ma = $1
+        ORDER BY kg_checkin ASC, kg_ma ASC`,
+      [ksMa]
+    );
+    return rows;
+  },
+
   getRoom: async (phongMa, client = db) => {
     const { rows } = await client.query(
       `SELECT p.phong_ma, p.is_dai_dien, p.nhom_phong_ma,

@@ -1,17 +1,9 @@
 // src/services/khachsan/giaPhongService.js
 const db = require('../../config/db');
 const GiaPhongModel = require('../../models/khachsan/giaPhongModel');
+const { TEN_DOT_MAC_DINH, STMDTL_MAC_DINH } = require('../../shared/constants/giaPhong');
 const { AppError } = require('../../shared/errors/AppError');
 const { formatDateOnly, previousDateOnly } = require('../../shared/utils/dateOnly');
-
-/** Đợt giá "mặc định" dùng chung với model; không cho xóa qua API. */
-const TEN_DOT_MAC_DINH = 'MẶC ĐỊNH';
-
-/**
- * Sàn thương mại điện tử dùng để tra % chiết khấu của ngành dịch vụ.
- * Hệ thống hiện chỉ có một sàn gốc với mã cố định này.
- */
-const STMDTL_MAC_DINH = 'ST00000002';
 
 /** Ngày (YYYY-MM-DD) liền trước `ngay`, dùng để đóng dòng giá cũ. */
 function previousDay(ngay) {

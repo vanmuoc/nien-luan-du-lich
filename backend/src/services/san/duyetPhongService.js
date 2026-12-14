@@ -1,8 +1,12 @@
 // src/services/san/duyetPhongService.js
 const db = require('../../config/db');
 const DuyetPhongModel = require('../../models/san/duyetPhongModel');
+const TienNghiPhongModel = require('../../models/khachsan/tienNghiPhongModel');
+const GiaPhongModel = require('../../models/khachsan/giaPhongModel');
 const { AppError } = require('../../shared/errors/AppError');
 const { buildMeta } = require('../../shared/utils/paging');
+const { formatDateOnly } = require('../../shared/utils/dateOnly');
+const { TEN_DOT_MAC_DINH, STMDTL_MAC_DINH } = require('../../shared/constants/giaPhong');
 
 const APPROVED = DuyetPhongModel.STATUS_APPROVED;
 const REJECTED = DuyetPhongModel.STATUS_REJECTED;
@@ -18,6 +22,40 @@ const DuyetPhongService = {
   getPage: async (query) => {
     const { items, total } = await DuyetPhongModel.getPage(query);
     return { items, meta: buildMeta(query, total) };
+  },
+
+  /**
+   * Chi tiết phòng để admin xem trước khi duyệt (chỉ đọc). Phòng vật lý có
+   * phòng đại diện bị chặn vì cả nhóm kế thừa trạng thái của đại diện.
+   */
+  getDetail: async (phongMa) => {
+    const phong = await DuyetPhongModel.getDetail(phongMa);
+    if (!phong) throw AppError.notFound('Không tìm thấy phòng');
+    if (!phong.is_dai_dien && phong.nhom_phong_ma && phong.dai_dien_ma) {
+      throw new AppError(
+        'CONFLICT',
+        409,
+        'Đây là phòng vật lý; chỉ xem chi tiết ở phòng đại diện của nhóm'
+      );
+    }
+
+    const [khungGios, tienNghi, giaMacDinh, lichSuGia, chiecKhauPhanTram] = await Promise.all([
+      DuyetPhongModel.getKhungGio(phong.ks_ma),
+      TienNghiPhongModel.getByPhong(phong.phong_ma),
+      GiaPhongModel.getGiaMacDinh(phong.phong_ma, formatDateOnly()),
+      GiaPhongModel.getLichSuGia(phong.phong_ma),
+      GiaPhongModel.getChiecKhauPhanTram(phong.ndv_ma, STMDTL_MAC_DINH),
+    ]);
+
+    return {
+      phong,
+      khungGios,
+      tienNghi,
+      giaMacDinh,
+      cacDotGia: lichSuGia.filter((row) => row.gp_ten_dot !== TEN_DOT_MAC_DINH),
+      lichSuGia,
+      chiecKhauPhanTram,
+    };
   },
 
   /**

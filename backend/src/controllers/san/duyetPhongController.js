@@ -12,6 +12,15 @@ const DuyetPhongController = {
     }
   },
 
+  getDetail: async (req, res, next) => {
+    try {
+      const data = await DuyetPhongService.getDetail(req.params.id);
+      return ok(res, data);
+    } catch (error) {
+      return next(error);
+    }
+  },
+
   updateStatus: async (req, res, next) => {
     try {
       const data = await DuyetPhongService.updateStatus(req.params.id, req.body);

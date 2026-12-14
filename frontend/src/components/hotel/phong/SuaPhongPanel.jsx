@@ -130,8 +130,8 @@ const SuaPhongPanel = ({ phong, ksMa, onSuccess, onCancel }) => {
         >
           <option value="">-- Chọn ngành --</option>
           {options.ndv.map((o) => (
-            <option key={o.NDV_Ma} value={o.NDV_Ma}>
-              {o.NDV_Ten}
+            <option key={o.ndv_ma} value={o.ndv_ma}>
+              {o.ndv_ten}
             </option>
           ))}
         </select>

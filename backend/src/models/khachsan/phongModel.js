@@ -166,6 +166,36 @@ const PhongModel = {
     return rows;
   },
 
+  /**
+   * Số liệu kiểm tra hồ sơ phòng trước khi gửi duyệt (`UC-KS-PHONG-01` §3):
+   * mã danh mục/ngành/loại phòng + số tiện nghi, số tiện nghi có ảnh,
+   * số khung giờ có giá mặc định đang hiệu lực tại `ngayXem`.
+   */
+  getHoSo: async (id, ngayXem) => {
+    const { rows } = await db.query(
+      `SELECT p.phong_ma, p.dmp_ma, p.lp_ma, p.ndv_ma,
+              (SELECT COUNT(*)::int
+                 FROM tiennghi_phong tp
+                WHERE tp.phong_ma = p.phong_ma) AS so_tien_nghi,
+              (SELECT COUNT(*)::int
+                 FROM tiennghi_phong tp
+                WHERE tp.phong_ma = p.phong_ma
+                  AND tp.pha_link IS NOT NULL
+                  AND tp.pha_link <> '') AS so_anh,
+              (SELECT COUNT(*)::int
+                 FROM gia_phong g
+                WHERE g.phong_ma = p.phong_ma
+                  AND g.gp_ten_dot = 'MẶC ĐỊNH'
+                  AND g.gp_giathue > 0
+                  AND (g.gp_ngaybatdau IS NULL OR g.gp_ngaybatdau <= $2)
+                  AND (g.gp_ngayketthuc IS NULL OR g.gp_ngayketthuc >= $2)) AS so_gia
+         FROM ${TABLE} p
+        WHERE p.phong_ma = $1`,
+      [id, ngayXem]
+    );
+    return rows[0] || null;
+  },
+
   /** Một phòng kèm trạng thái duyệt hiệu lực + thông tin khu (kiểm sở hữu bằng `ks_ma`). */
   getDetail: async (id) => {
     const { rows } = await db.query(

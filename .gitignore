@@ -11,6 +11,9 @@
 *.key
 *.pfx
 
+# Tài khoản đăng nhập dev (mật khẩu dạng chữ) — chỉ dùng cục bộ, xem AGENTS.md §6.1
+docs/TAI_KHOAN_DEV.md
+
 # --- Phụ thuộc & build (đã có ở từng package, để đây cho chắc) ---
 node_modules/
 dist/

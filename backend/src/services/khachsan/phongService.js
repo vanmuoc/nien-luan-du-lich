@@ -9,6 +9,7 @@ const { isForeignKeyError } = require('../../shared/errors/codes');
 const { nextCodeWithLock } = require('../../shared/utils/codeGenerator');
 const { buildMeta } = require('../../shared/utils/paging');
 const { formatDateOnly, previousDateOnly } = require('../../shared/utils/dateOnly');
+const { missingRoomInfo } = require('../../shared/utils/phongCompleteness');
 
 const TABLE = 'phong';
 const COLUMN = 'phong_ma';
@@ -353,7 +354,10 @@ const PhongService = {
     }
   },
 
-  /** Gửi duyệt: chỉ phòng đại diện (hoặc phòng độc lập), đang "Chưa gửi duyệt" / "Bị đình chỉ". */
+  /**
+   * Gửi duyệt: chỉ phòng đại diện (hoặc phòng độc lập), đang "Chưa gửi duyệt" /
+   * "Bị đình chỉ", và hồ sơ đủ 6 mục (UC-KS-PHONG-01 §3).
+   */
   submitForApproval: async (ksMa, id, yeuCauKs) => {
     const existing = await PhongModel.findOwned(id, ksMa);
     if (!existing) throw AppError.notFound('Không tìm thấy phòng');
@@ -371,6 +375,23 @@ const PhongService = {
         'INVALID_STATUS',
         409,
         'Chỉ có thể gửi duyệt khi phòng đang ở trạng thái Chưa gửi duyệt hoặc Bị đình chỉ'
+      );
+    }
+
+    // Hồ sơ phải đủ 6 mục mới được gửi duyệt (UC-KS-PHONG-01 §3).
+    const hoSo = await PhongModel.getHoSo(id, formatDateOnly());
+    const thieu = missingRoomInfo({
+      dmp_ma: hoSo?.dmp_ma,
+      ndv_ma: hoSo?.ndv_ma,
+      lp_ma: hoSo?.lp_ma,
+      soTienNghi: hoSo?.so_tien_nghi,
+      soAnh: hoSo?.so_anh,
+      soGia: hoSo?.so_gia,
+    });
+    if (thieu.length > 0) {
+      throw AppError.validation(
+        thieu.map((item) => ({ field: item.field, message: `Thiếu ${item.label.toLowerCase()}` })),
+        `Phòng chưa đủ thông tin để gửi duyệt: ${thieu.map((item) => item.label).join(', ')}`
       );
     }
 

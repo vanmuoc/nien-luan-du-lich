@@ -278,6 +278,9 @@ const PhongTangPage = () => {
   );
 
   const progress = {
+    danhMuc: Boolean(selectedPhong?.dmp_ma),
+    nganhDichVu: Boolean(selectedPhong?.ndv_ma),
+    loaiPhong: Boolean(selectedPhong?.lp_ma),
     anh: galleryImages.length > 0,
     tienNghi: currentTnData.length > 0,
     gia: Object.values(currentGia.giaMacDinh).some(

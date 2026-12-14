@@ -43,10 +43,15 @@ const ThongTinPanel = ({
   };
 
   const checklist = [
-    { label: "Có ảnh phòng", done: progress.anh },
+    { label: "Danh mục phòng", done: progress.danhMuc },
+    { label: "Ngành dịch vụ", done: progress.nganhDichVu },
+    { label: "Loại phòng", done: progress.loaiPhong },
     { label: "Có tiện nghi", done: progress.tienNghi },
+    { label: "Có ảnh phòng", done: progress.anh },
     { label: "Đã thiết lập bảng giá", done: progress.gia },
   ];
+  const conThieu = checklist.filter((item) => !item.done);
+  const duHoSo = conThieu.length === 0;
 
   return (
     <div className="space-y-4">
@@ -183,7 +188,8 @@ const ThongTinPanel = ({
             className="w-full resize-y rounded-[4px] border border-slate-200 bg-[#f8f8f8] p-3 text-[15px] placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20"
           />
           <p className={noteCls}>
-            * Gửi duyệt sau khi đã hoàn thiện ảnh, tiện nghi và bảng giá.
+            * Chỉ gửi duyệt được khi hồ sơ phòng đủ 6 mục: danh mục phòng, ngành
+            dịch vụ, loại phòng, tiện nghi, ảnh phòng và bảng giá.
           </p>
         </div>
       ) : (
@@ -201,8 +207,15 @@ const ThongTinPanel = ({
           <button
             type="button"
             onClick={handleSend}
-            disabled={sending}
-            className={primaryBtnCls}
+            disabled={sending || !duHoSo}
+            title={
+              duHoSo
+                ? undefined
+                : `Bổ sung trước khi gửi duyệt: ${conThieu
+                    .map((item) => item.label)
+                    .join(", ")}`
+            }
+            className={`${primaryBtnCls} disabled:cursor-not-allowed disabled:opacity-50`}
           >
             <span className="material-symbols-outlined text-[18px]">send</span>
             {sending ? "Đang gửi..." : "Gửi duyệt"}
@@ -223,6 +236,16 @@ const ThongTinPanel = ({
           </button>
         )}
       </div>
+
+      {canRequest && !duHoSo && (
+        <p className="rounded-sm border border-amber-200 bg-amber-50 px-3 py-2 text-[13px] text-amber-800">
+          <span className="material-symbols-outlined text-[16px] align-middle mr-1">
+            error
+          </span>
+          Còn thiếu: {conThieu.map((item) => item.label).join(", ")}. Bổ sung
+          đủ 6 mục để gửi duyệt.
+        </p>
+      )}
     </div>
   );
 };

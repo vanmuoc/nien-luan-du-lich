@@ -80,6 +80,7 @@ const PhongBangGiaSection = ({
   isCreating,
   isDaiDien,
   isReadOnly,
+  readOnlyHint = "Giá kế thừa từ phòng đại diện",
   gia,
   showToast,
   expectedQuantity = 1, // ✅ NHẬN PROP NÀY (Mặc định là 1)
@@ -95,7 +96,6 @@ const PhongBangGiaSection = ({
     cacDotGia = [],
     setCacDotGia,
     lichSuGia = [],
-    loading,
     refreshKhungGio,
     refreshGiaMacDinh,
   } = gia || {};
@@ -378,7 +378,7 @@ const PhongBangGiaSection = ({
         ) : isReadOnly ? (
           <div className="flex items-center gap-2 rounded-lg bg-orange-50 px-4 py-2 text-sm text-orange-600 border border-orange-200">
             <span className="material-symbols-outlined text-[18px]">lock</span>
-            Giá kế thừa từ phòng đại diện
+            {readOnlyHint}
           </div>
         ) : (
           <button

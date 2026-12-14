@@ -230,6 +230,30 @@ PostgreSQL trả key **lowercase** (`th_ma`). Một module chỉ dùng **một k
 
 **Không thêm thư viện** khi chưa được duyệt (§12.8).
 
+### 6.1. Tài khoản đăng nhập dev
+
+Hai tài khoản khách sạn dùng thường xuyên (đã xác minh bằng login thật ngày 14/12/2026):
+
+```text
+# Khách sạn KS0000001 — /login
+muocb230376@student.ctu.edu.vn
+1QAZ2wsx?
+
+# Khách sạn KS0000002 (seed Vinpearl) — /login
+seed.vinpearl@example.local
+Test@12345
+```
+
+- Bảng đầy đủ (thêm 2 quản trị sàn `ST00000001`, `ST00000002`) nằm ở
+  **`docs/TAI_KHOAN_DEV.md`** — file cục bộ đã gitignore.
+- Cần đăng nhập để kiểm UI/API thì dùng đúng thông tin trên, không đoán mật khẩu.
+- Chỉ chứa tài khoản ứng dụng; mật khẩu PostgreSQL và `JWT_SECRET` vẫn chỉ nằm
+  trong `backend/.env`, không chép ra ngoài (`DB-RO-01..07`).
+- ⚠️ Mục này nằm trong file được Git theo dõi: nếu đẩy repo lên nơi công khai
+  hoặc nộp bài kèm thư mục `.git`, mật khẩu dev sẽ lộ. Không dùng mật khẩu này
+  cho môi trường thật.
+
+
 ---
 
 ## 7. Khi sửa tài liệu
