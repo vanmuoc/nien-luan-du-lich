@@ -3,7 +3,7 @@ import PhongGallery from "../hotel/phong/PhongGallery";
 import PhongTienNghiSection from "../hotel/phong/PhongTienNghiSection";
 import PhongBangGiaSection from "../hotel/phong/PhongBangGiaSection";
 import PhongLichGia from "../hotel/phong/PhongLichGia";
-import { getImageUrl, getStatusStyle } from "../hotel/phong/phongShared";
+import { getStatusStyle, buildGalleryImages } from "../hotel/phong/phongShared";
 
 const ReadOnlyField = ({ label, value }) => (
   <div>
@@ -53,17 +53,14 @@ const DuyetPhongDetailDrawer = ({
 }) => {
   const room = detail?.phong || phong;
 
-  const galleryImages = useMemo(() => {
-    const rows = detail?.tienNghi || [];
-    return rows
-      .filter((i) => i.pha_link)
-      .map((i) => ({
-        key: i.pha_ma,
-        src: getImageUrl(i.pha_link),
-        alt: i.pha_mota || i.tn_ten,
-        caption: i.tn_ten,
-      }));
-  }, [detail]);
+  const galleryImages = useMemo(
+    () =>
+      buildGalleryImages({
+        roomImages: detail?.hinhAnh || [],
+        amenityRows: detail?.tienNghi || [],
+      }),
+    [detail],
+  );
 
   const tienNghi = detail?.tienNghi || [];
 

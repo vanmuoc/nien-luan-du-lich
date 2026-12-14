@@ -33,6 +33,61 @@ export const getStatusStyle = (ma) => STATUS_STYLE[ma] || STATUS_STYLE.TTDP01;
 // Một nguồn duy nhất cho URL ảnh tĩnh (FE-CFG-02)
 export const getImageUrl = (path) => assetUrl(path) || null;
 
+/**
+ * Gộp ảnh phòng + ảnh tiện nghi thành danh sách cho `PhongGallery`.
+ * - Ảnh phòng: ảnh chính đứng đầu, sau đó theo `haphong_sothutu`.
+ * - Ảnh tiện nghi: hỗ trợ cả dòng phẳng (`pha_link`) và tiện nghi nháp (`images[]`).
+ * - Khử trùng theo URL để cùng một file không hiện lặp.
+ */
+export const buildGalleryImages = ({ roomImages = [], amenityRows = [] } = {}) => {
+  const seen = new Set();
+  const list = [];
+  const push = (image) => {
+    if (!image?.src || seen.has(image.src)) return;
+    seen.add(image.src);
+    list.push(image);
+  };
+
+  const rooms = [...roomImages].sort(
+    (a, b) =>
+      Number(Boolean(b.haphong_anhchinh)) - Number(Boolean(a.haphong_anhchinh)) ||
+      (a.haphong_sothutu ?? 0) - (b.haphong_sothutu ?? 0) ||
+      String(a.haphong_ma || "").localeCompare(String(b.haphong_ma || "")),
+  );
+
+  rooms.forEach((image) => {
+    push({
+      key: image.haphong_ma,
+      src: getImageUrl(image.haphong_link),
+      alt: image.haphong_mota || "Ảnh phòng",
+      caption: image.haphong_mota || "Ảnh phòng",
+    });
+  });
+
+  amenityRows.forEach((row, rowIndex) => {
+    if (Array.isArray(row.images)) {
+      row.images.forEach((image, index) => {
+        push({
+          key: `draft-${row.tn_ma}-${index}`,
+          src: getImageUrl(image.link),
+          alt: image.mota || row.tn_ten,
+          caption: row.tn_ten,
+        });
+      });
+      return;
+    }
+
+    push({
+      key: row.pha_ma || `tn-${row.tn_ma}-${rowIndex}`,
+      src: getImageUrl(row.pha_link),
+      alt: row.pha_mota || row.tn_ten,
+      caption: row.tn_ten,
+    });
+  });
+
+  return list;
+};
+
 export const formatVnd = (n) => Number(n || 0).toLocaleString("vi-VN");
 
 const toMinutes = (t) => {

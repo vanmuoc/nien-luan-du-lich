@@ -2,6 +2,7 @@
 const db = require('../../config/db');
 const DuyetPhongModel = require('../../models/san/duyetPhongModel');
 const TienNghiPhongModel = require('../../models/khachsan/tienNghiPhongModel');
+const HinhAnhPhongModel = require('../../models/khachsan/hinhAnhPhongModel');
 const GiaPhongModel = require('../../models/khachsan/giaPhongModel');
 const { AppError } = require('../../shared/errors/AppError');
 const { buildMeta } = require('../../shared/utils/paging');
@@ -39,18 +40,21 @@ const DuyetPhongService = {
       );
     }
 
-    const [khungGios, tienNghi, giaMacDinh, lichSuGia, chiecKhauPhanTram] = await Promise.all([
-      DuyetPhongModel.getKhungGio(phong.ks_ma),
-      TienNghiPhongModel.getByPhong(phong.phong_ma),
-      GiaPhongModel.getGiaMacDinh(phong.phong_ma, formatDateOnly()),
-      GiaPhongModel.getLichSuGia(phong.phong_ma),
-      GiaPhongModel.getChiecKhauPhanTram(phong.ndv_ma, STMDTL_MAC_DINH),
-    ]);
+    const [khungGios, tienNghi, hinhAnh, giaMacDinh, lichSuGia, chiecKhauPhanTram] =
+      await Promise.all([
+        DuyetPhongModel.getKhungGio(phong.ks_ma),
+        TienNghiPhongModel.getByPhong(phong.phong_ma),
+        HinhAnhPhongModel.getByPhong(phong.phong_ma),
+        GiaPhongModel.getGiaMacDinh(phong.phong_ma, formatDateOnly()),
+        GiaPhongModel.getLichSuGia(phong.phong_ma),
+        GiaPhongModel.getChiecKhauPhanTram(phong.ndv_ma, STMDTL_MAC_DINH),
+      ]);
 
     return {
       phong,
       khungGios,
       tienNghi,
+      hinhAnh,
       giaMacDinh,
       cacDotGia: lichSuGia.filter((row) => row.gp_ten_dot !== TEN_DOT_MAC_DINH),
       lichSuGia,

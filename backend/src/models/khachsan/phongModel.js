@@ -178,10 +178,15 @@ const PhongModel = {
                  FROM tiennghi_phong tp
                 WHERE tp.phong_ma = p.phong_ma) AS so_tien_nghi,
               (SELECT COUNT(*)::int
-                 FROM tiennghi_phong tp
-                WHERE tp.phong_ma = p.phong_ma
-                  AND tp.pha_link IS NOT NULL
-                  AND tp.pha_link <> '') AS so_anh,
+                 FROM hinhanhphong hp
+                WHERE hp.phong_ma = p.phong_ma
+                  AND hp.haphong_link IS NOT NULL
+                  AND hp.haphong_link <> '')
+              + (SELECT COUNT(*)::int
+                   FROM tiennghi_phong tp
+                  WHERE tp.phong_ma = p.phong_ma
+                    AND tp.pha_link IS NOT NULL
+                    AND tp.pha_link <> '') AS so_anh,
               (SELECT COUNT(*)::int
                  FROM gia_phong g
                 WHERE g.phong_ma = p.phong_ma

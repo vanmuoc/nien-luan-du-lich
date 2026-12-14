@@ -21,7 +21,7 @@ Khách sạn thêm phòng vào một tầng theo đúng 3 chế độ: **Hàng l
 - Tầng `tang_stt` tồn tại và thuộc khách sạn đang đăng nhập (`PhongModel.findOwnedTang`).
 - Có ít nhất một ngành dịch vụ lá để chọn (`ndv_ma` bắt buộc).
 - Tên phòng dự kiến tạo chưa tồn tại trong **cùng khách sạn** (kể cả phòng vật lý của nhóm khác).
-- Không đổi schema, không migration.
+- Không đổi schema trong phạm vi UC này; ảnh phòng nháp dùng thêm cột `hinhanhphong.haphong_sothutu` (migration `005` ở `UC-KS-PHONG-04`).
 
 ## §3. Hậu điều kiện
 
@@ -30,6 +30,7 @@ Khách sạn thêm phòng vào một tầng theo đúng 3 chế độ: **Hàng l
 - **Đại diện** (`representative`): tạo 1 phòng đại diện (`is_dai_dien = true`) + `đến − từ + 1` phòng vật lý cùng `nhom_phong_ma` dạng `GRP<timestamp>`; tên phòng con = `tiền tố + số + hậu tố`.
 - Mỗi phòng đại diện hoặc phòng độc lập có **một** bản ghi trạng thái `TTDP01` (Chưa gửi duyệt); phòng vật lý **không** có bản ghi trạng thái riêng và kế thừa trạng thái của đại diện.
 - Tiện nghi + ảnh chỉ ghi cho phòng đại diện hoặc phòng độc lập; phòng vật lý đọc ké của đại diện (`TienNghiPhongModel.getByPhong`).
+- Ảnh phòng (`images[]`) chỉ ghi cho phòng đại diện hoặc phòng độc lập (bảng `hinhanhphong`, ảnh đầu tiên là ảnh chính nếu client không chỉ định); phòng vật lý đọc ké qua `HinhAnhPhongModel.getByPhong`. Chế độ **Hàng loạt** không nhận ảnh phòng (`422`).
 - Bảng giá mặc định (`rates`) chỉ ghi khi `gp_giathue > 0`; với phòng đại diện, `so_luong = max(số phòng vật lý, 1)`. Đợt giá đặc biệt (`dots`) ghi cho từng phòng được tạo.
 - Toàn bộ phòng + trạng thái + bảng giá + tiện nghi/ảnh nằm trong **một transaction**: lỗi giữa chừng thì rollback, không để lại bản ghi dở.
 - API trả `201` kèm **mảng** phòng đã tạo; thông điệp `Đã thêm <n> phòng thành công` cho `bulk`, `Thêm phòng thành công` cho hai chế độ còn lại.
@@ -55,6 +56,7 @@ Khách sạn thêm phòng vào một tầng theo đúng 3 chế độ: **Hàng l
 | `rates[]` | mảng | Không | `{ kg_ma, gp_giathue, so_luong }`; chỉ ghi dòng có `gp_giathue > 0` |
 | `dots[]` | mảng | Không | `{ ten_dot ≤ 100, ngay_bat_dau, ngay_ket_thuc, chi_tiet[] }` |
 | `amenities[]` | mảng | Không | `{ tn_ma, images: [{ link, mota, anhchinh }] }`; ảnh đã tải qua API upload |
+| `images[]` | mảng | Không | `{ link, mota?, anhchinh? }`; tối đa 20 ảnh, `link` bắt đầu bằng `/uploads/` và ≤ 500 ký tự, `mota` ≤ 255 ký tự; chỉ dùng với `single`/`representative` (hợp đồng chi tiết tại `UC-KS-PHONG-04`) |
 
 `POST /api/phong/upload-image` — `multipart/form-data`, một file ở field `image`:
 
@@ -98,9 +100,9 @@ Khách sạn thêm phòng vào một tầng theo đúng 3 chế độ: **Hàng l
    - 1 phòng: **Tên phòng** (*).
    - Đại diện: **Tên phòng đại diện** (*), **Tiền tố**, **Hậu tố**, **Từ số phòng** (*), **Đến số phòng** (*).
 5. Panel hiện xem trước số phòng sẽ tạo và tên tương ứng; `den < tu` thì khoá nút gửi và báo lỗi.
-6. (Tuỳ chọn) bấm **+ Thêm tiện nghi**: chọn tiện nghi, tải từng ảnh qua `POST /phong/upload-image`, sắp xếp/chọn ảnh chính, bấm **Lưu nháp** để đưa vào danh sách chờ gửi.
-7. Bấm nút gửi (`Tạo các phòng` / `Thêm phòng` / `Tạo phòng & Đại diện`): FE gọi `POST /phong` với `mode`, thông tin phòng, `rates`, `dots`, `amenities`.
-8. Service kiểm tra tầng thuộc khách sạn, dựng danh sách phòng theo chế độ, kiểm tra trùng tên trong khách sạn, rồi mở transaction ghi phòng → trạng thái → bảng giá → đợt giá → tiện nghi/ảnh.
+6. (Tuỳ chọn) bấm **+ Thêm tiện nghi**: chọn tiện nghi, tải từng ảnh qua `POST /phong/upload-image`, sắp xếp/chọn ảnh chính, bấm **Lưu nháp** để đưa vào danh sách chờ gửi. Khối **Thư viện ảnh phòng** phía trên cho tải ảnh phòng nháp qua `POST /hinh-anh-phong/upload` (chỉ bật ở chế độ 1 phòng/Đại diện).
+7. Bấm nút gửi (`Tạo các phòng` / `Thêm phòng` / `Tạo phòng & Đại diện`): FE gọi `POST /phong` với `mode`, thông tin phòng, `rates`, `dots`, `amenities`, `images`.
+8. Service kiểm tra tầng thuộc khách sạn, dựng danh sách phòng theo chế độ, kiểm tra trùng tên trong khách sạn, rồi mở transaction ghi phòng → trạng thái → bảng giá → đợt giá → tiện nghi/ảnh → ảnh phòng.
 9. Thành công: toast **Thêm phòng thành công!**, panel đóng, chọn phòng đại diện/phòng đầu tiên vừa tạo, tải lại danh sách + badge **Tổng/Chờ duyệt/Đã duyệt**.
 10. Phòng mới hiện trong cột trái; phòng đại diện có nhãn `Đại diện`, phòng con ghi `Thuộc <đại diện>` và hiện ổ khoá; mở chi tiết thấy ảnh/tiện nghi (phòng con thấy dữ liệu kế thừa).
 
@@ -141,9 +143,9 @@ Khách sạn thêm phòng vào một tầng theo đúng 3 chế độ: **Hàng l
 | Controller | `backend/src/controllers/khachsan/phongController.js` (`create`, `uploadImage`) |
 | Route | `backend/src/routes/khachsan/phongRoutes.js` (`POST /phong/upload-image` trước `POST /phong`, `POST /phong`) |
 | Middleware | `backend/src/middlewares/upload.js` (`createImageUpload('tiennghi_phong', 'tnp')`), `verifyToken`, `requireRole('hotel')` |
-| Test | `backend/src/validators/khachsan/phongValidator.test.js` (các ca `validateCreateBody`) |
-| FE Service | `frontend/src/services/khachsan/phongService.js` (`create`, `uploadImage`) |
-| FE Component | `frontend/src/components/hotel/phong/ThemPhongPanel.jsx` (3 tab + validate), `PhongTienNghiSection.jsx` (tiện nghi + ảnh nháp) |
+| Test | `backend/src/validators/khachsan/phongValidator.test.js` (các ca `validateCreateBody`, kể cả `images[]`), `backend/src/validators/khachsan/hinhAnhPhongValidator.test.js` |
+| FE Service | `frontend/src/services/khachsan/phongService.js` (`create`, `uploadImage`), `frontend/src/services/khachsan/hinhAnhPhongService.js` (`upload`) |
+| FE Component | `frontend/src/components/hotel/phong/ThemPhongPanel.jsx` (3 tab + validate), `PhongTienNghiSection.jsx` (tiện nghi + ảnh nháp), `PhongHinhAnhSection.jsx` (ảnh phòng nháp) |
 | FE Page | `frontend/src/pages/hotel/PhongTangPage.jsx` (`handleCreate`, `creationMode`, preview) |
 
 ## §10. Tiêu chí nghiệm thu
@@ -152,6 +154,8 @@ Khách sạn thêm phòng vào một tầng theo đúng 3 chế độ: **Hàng l
 - [ ] Given chọn **1 phòng** và nhập `Suite Colline`, When gửi, Then tạo đúng 1 phòng độc lập mang tên đó.
 - [ ] Given chọn **Đại diện**, nhập `Family 1`, tiền tố `Family`, từ 2 đến 4, When gửi, Then tạo `Family 1` (đại diện) + `Family2..Family4` cùng `nhom_phong_ma`, chỉ đại diện có `TTDP01`.
 - [ ] Given tạo kèm tiện nghi có 3 ảnh, Then phòng đại diện/độc lập có 3 dòng `tiennghi_phong`; phòng vật lý cùng nhóm đọc được đúng 3 ảnh đó.
+- [ ] Given tạo 1 phòng/Đại diện kèm 3 ảnh phòng nháp, Then phòng đại diện/độc lập có 3 dòng `hinhanhphong`, ảnh đầu là ảnh chính; phòng vật lý cùng nhóm đọc được đúng 3 ảnh đó.
+- [ ] Given chế độ Hàng loạt mà gửi `images[]`, Then `422` và không tạo phòng nào.
 - [ ] Given mở chi tiết phòng vật lý, Then thấy ảnh/tiện nghi kế thừa, ghi chú thuộc đại diện và không có nút **Gửi duyệt**.
 - [ ] Given nhập `đến < từ`, Then nút gửi bị khoá và API trả `422` nếu vẫn gửi.
 - [ ] Given dải > 200 phòng, Then `422` với `Mỗi lần tạo tối đa 200 phòng`.

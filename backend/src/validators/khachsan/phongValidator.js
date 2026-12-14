@@ -145,6 +145,44 @@ function readAmenities(errors, raw) {
   }));
 }
 
+/** Mảng ảnh phòng (đã upload trước khi tạo phòng). */
+function readRoomImages(errors, raw) {
+  if (raw === undefined || raw === null) return [];
+  if (!Array.isArray(raw)) {
+    errors.push({ field: 'images', message: 'Danh sách ảnh phòng không hợp lệ' });
+    return [];
+  }
+  if (raw.length > 20) {
+    errors.push({ field: 'images', message: 'Mỗi phòng chỉ được tối đa 20 ảnh' });
+  }
+
+  return raw.map((image, index) => {
+    const link = optionalStr(image?.link);
+    if (!link) {
+      errors.push({ field: `images[${index}].link`, message: 'Thiếu đường dẫn ảnh' });
+    } else if (!link.startsWith('/uploads/')) {
+      errors.push({
+        field: `images[${index}].link`,
+        message: 'Đường dẫn ảnh phải bắt đầu bằng /uploads/',
+      });
+    } else if (link.length > 500) {
+      errors.push({ field: `images[${index}].link`, message: 'Đường dẫn ảnh tối đa 500 ký tự' });
+    }
+
+    const mota = optionalStr(image?.mota);
+    if (mota && mota.length > 255) {
+      errors.push({ field: `images[${index}].mota`, message: 'Mô tả ảnh tối đa 255 ký tự' });
+    }
+
+    return {
+      link,
+      mota,
+      anhchinh: image?.anhchinh === true || image?.anhchinh === 'true',
+      sothutu: index,
+    };
+  });
+}
+
 /** Body thêm phòng (một phòng, dải phòng hoặc phòng đại diện + phòng con). */
 function validateCreateBody(body = {}) {
   const errors = [];
@@ -185,6 +223,13 @@ function validateCreateBody(body = {}) {
   const rates = readRates(errors, body.rates, 'rates');
   const dots = readDots(errors, body.dots);
   const amenities = readAmenities(errors, body.amenities);
+  const images = readRoomImages(errors, body.images);
+  if (mode === 'bulk' && images.length > 0) {
+    errors.push({
+      field: 'images',
+      message: 'Chế độ hàng loạt không hỗ trợ ảnh phòng; dùng chế độ 1 phòng hoặc Đại diện',
+    });
+  }
 
   if (errors.length) fail(errors);
 
@@ -203,6 +248,7 @@ function validateCreateBody(body = {}) {
     rates,
     dots,
     amenities,
+    images,
   };
 }
 

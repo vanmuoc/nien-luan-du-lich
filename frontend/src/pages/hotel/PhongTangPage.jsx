@@ -11,10 +11,12 @@ import { phongService } from "../../services/khachsan/phongService";
 import ToastNotification from "../../components/common/Crud/ToastNotification";
 import usePhongGia from "../../hooks/usePhongGia";
 import usePhongTienNghi from "../../hooks/usePhongTienNghi";
+import usePhongHinhAnh from "../../hooks/usePhongHinhAnh";
 import { usePagedList } from "../../hooks/usePagedList";
 import { useDebouncedValue } from "../../hooks/useDebouncedValue";
 import { useColumnResize } from "../../hooks/useColumnResize";
 import PhongGallery from "../../components/hotel/phong/PhongGallery";
+import PhongHinhAnhSection from "../../components/hotel/phong/PhongHinhAnhSection";
 import PhongTienNghiSection from "../../components/hotel/phong/PhongTienNghiSection";
 import PhongBangGiaSection from "../../components/hotel/phong/PhongBangGiaSection";
 import PhongLichGia from "../../components/hotel/phong/PhongLichGia";
@@ -25,7 +27,7 @@ import PhongChonDanhSach from "../../components/hotel/phong/PhongChonDanhSach";
 import PhongChonDrawer from "../../components/hotel/phong/PhongChonDrawer";
 import {
   useToast,
-  getImageUrl,
+  buildGalleryImages,
   getStatusStyle,
 } from "../../components/hotel/phong/phongShared";
 import { useConfirm } from "../../contexts/ConfirmContext";
@@ -54,6 +56,7 @@ const PhongTangPage = () => {
   const [draftRates, setDraftRates] = useState({});
   const [draftDots, setDraftDots] = useState([]);
   const [draftAmenities, setDraftAmenities] = useState([]);
+  const [draftImages, setDraftImages] = useState([]);
   const [creationMode, setCreationMode] = useState("bulk");
   const [draftQuantity, setDraftQuantity] = useState(1);
 
@@ -127,6 +130,7 @@ const PhongTangPage = () => {
         { replace: true },
       );
       setPreviewTitle("");
+      setDraftImages([]);
       if (ma === "new") {
         setDraftQuantity(1);
       } else {
@@ -240,6 +244,7 @@ const PhongTangPage = () => {
 
   const gia = usePhongGia(selectedPhong?.phong_ma, ksMa);
   const tn = usePhongTienNghi(selectedPhong?.phong_ma);
+  const hinhAnh = usePhongHinhAnh(selectedPhong?.phong_ma);
 
   useEffect(() => {
     if (tn.error) showToast(tn.error, "error");
@@ -261,20 +266,11 @@ const PhongTangPage = () => {
 
   const galleryImages = useMemo(
     () =>
-      currentTnData
-        .filter((i) => i.pha_link || i.images?.[0]?.link)
-        .map((i, index) => {
-          const imgObj = i.pha_link
-            ? i
-            : i.images.find((img) => img.anhchinh) || i.images[0];
-          return {
-            key: i.pha_ma || `${i.tn_ma}-${index}`,
-            src: getImageUrl(imgObj.pha_link || imgObj.link),
-            alt: imgObj.pha_mota || imgObj.mota || i.tn_ten,
-            caption: i.tn_ten,
-          };
-        }),
-    [currentTnData],
+      buildGalleryImages({
+        roomImages: isCreating ? draftImages : hinhAnh.data,
+        amenityRows: currentTnData,
+      }),
+    [currentTnData, draftImages, hinhAnh.data, isCreating],
   );
 
   const progress = {
@@ -317,6 +313,14 @@ const PhongTangPage = () => {
       ...baseInfo,
       rates: ratesPayload,
       dots: draftDots,
+      images:
+        creationMode === "bulk"
+          ? []
+          : draftImages.map((img) => ({
+              link: img.haphong_link,
+              mota: img.haphong_mota,
+              anhchinh: img.haphong_anhchinh,
+            })),
       amenities: draftAmenities.map((item) => ({
         tn_ma: item.tn_ma,
         images: item.images.map((img) => ({
@@ -333,6 +337,7 @@ const PhongTangPage = () => {
     setDraftRates({});
     setDraftDots([]);
     setDraftAmenities([]);
+    setDraftImages([]);
 
     roomList.reload();
     reloadStats();
@@ -577,9 +582,23 @@ const PhongTangPage = () => {
                   }
                   emptyHint={
                     isCreating
-                      ? "Thêm tiện nghi kèm ảnh ở bên dưới để xem trước."
+                      ? "Thêm ảnh phòng hoặc tiện nghi kèm ảnh ở bên dưới để xem trước."
                       : undefined
                   }
+                />
+
+                <PhongHinhAnhSection
+                  phong={isCreating ? null : selectedPhong}
+                  isCreating={isCreating}
+                  isReadOnly={!!parentRoom}
+                  canEdit={creationMode !== "bulk"}
+                  data={isCreating ? [] : hinhAnh.data}
+                  loading={isCreating ? false : hinhAnh.loading}
+                  reload={isCreating ? async () => {} : hinhAnh.reload}
+                  draftImages={draftImages}
+                  setDraftImages={setDraftImages}
+                  showToast={showToast}
+                  reloadPhong={handleReloadPhong}
                 />
 
                 <PhongTienNghiSection

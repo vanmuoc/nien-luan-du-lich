@@ -5,8 +5,8 @@
  * Sáu mục, đúng thứ tự hiển thị ở panel thông tin phòng:
  * danh mục phòng, ngành dịch vụ, loại phòng, tiện nghi, hình ảnh, bảng giá.
  *
- * - Hình ảnh: phòng không có bảng ảnh riêng, ảnh lấy từ tiện nghi đã gắn ảnh
- *   (`tiennghi_phong.pha_link`).
+ * - Hình ảnh: ảnh phòng (`hinhanhphong.haphong_link`) hoặc ảnh tiện nghi
+ *   (`tiennghi_phong.pha_link`) — có ít nhất một ảnh là đủ.
  * - Bảng giá: ít nhất một khung giờ có giá mặc định (`gp_ten_dot = 'MẶC ĐỊNH'`)
  *   đang hiệu lực tại ngày hiện tại với `gp_giathue > 0`.
  */

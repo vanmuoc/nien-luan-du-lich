@@ -165,6 +165,69 @@ test('phong: tiền tố/hậu tố quá 10 ký tự ⇒ 422', () => {
   );
 });
 
+test('phong: tạo 1 phòng nhận danh sách ảnh phòng kèm mô tả', () => {
+  const result = validateCreateBody({
+    mode: 'single',
+    tang_stt: 'TANG000002',
+    ndv_ma: 'NDV_4043',
+    phong_ten: 'Suite Colline',
+    images: [
+      { link: '/uploads/hinhanh_phong/a.jpg', mota: 'View biển', anhchinh: true },
+      { link: '/uploads/hinhanh_phong/b.jpg' },
+    ],
+  });
+  assert.equal(result.images.length, 2);
+  assert.deepEqual(result.images[0], {
+    link: '/uploads/hinhanh_phong/a.jpg',
+    mota: 'View biển',
+    anhchinh: true,
+    sothutu: 0,
+  });
+  assert.equal(result.images[1].anhchinh, false);
+  assert.equal(result.images[1].sothutu, 1);
+});
+
+test('phong: ảnh phòng sai đường dẫn, quá 20 ảnh ⇒ 422', () => {
+  assert.throws(
+    () =>
+      validateCreateBody({
+        mode: 'single',
+        tang_stt: 'T1',
+        ndv_ma: 'NDV_1',
+        phong_ten: 'A',
+        images: [{ link: 'https://example.com/a.jpg' }],
+      }),
+    (error) => error.errors.some((item) => item.field === 'images[0].link')
+  );
+
+  assert.throws(
+    () =>
+      validateCreateBody({
+        mode: 'single',
+        tang_stt: 'T1',
+        ndv_ma: 'NDV_1',
+        phong_ten: 'A',
+        images: Array.from({ length: 21 }, () => ({ link: '/uploads/hinhanh_phong/a.jpg' })),
+      }),
+    (error) => error.errors.some((item) => item.field === 'images')
+  );
+});
+
+test('phong: tạo hàng loạt không nhận ảnh phòng', () => {
+  assert.throws(
+    () =>
+      validateCreateBody({
+        mode: 'bulk',
+        tang_stt: 'T1',
+        ndv_ma: 'NDV_1',
+        tu_phong: 1,
+        den_phong: 2,
+        images: [{ link: '/uploads/hinhanh_phong/a.jpg' }],
+      }),
+    (error) => error.errors.some((item) => item.field === 'images')
+  );
+});
+
 test('phong: mode lạ ⇒ 422', () => {
   assert.throws(
     () => validateCreateBody({ mode: 'other', tang_stt: 'T1', ndv_ma: 'NDV_1' }),

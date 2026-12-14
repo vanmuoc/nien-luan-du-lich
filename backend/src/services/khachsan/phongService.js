@@ -4,11 +4,13 @@ const db = require('../../config/db');
 const PhongModel = require('../../models/khachsan/phongModel');
 const GiaPhongModel = require('../../models/khachsan/giaPhongModel');
 const TienNghiPhongModel = require('../../models/khachsan/tienNghiPhongModel');
+const HinhAnhPhongModel = require('../../models/khachsan/hinhAnhPhongModel');
 const { AppError } = require('../../shared/errors/AppError');
 const { isForeignKeyError } = require('../../shared/errors/codes');
 const { nextCodeWithLock } = require('../../shared/utils/codeGenerator');
 const { buildMeta } = require('../../shared/utils/paging');
 const { formatDateOnly, previousDateOnly } = require('../../shared/utils/dateOnly');
+const { removeUploadedFile } = require('../../shared/utils/fileStorage');
 const { missingRoomInfo } = require('../../shared/utils/phongCompleteness');
 
 const TABLE = 'phong';
@@ -260,6 +262,26 @@ const PhongService = {
             }
           }
         }
+
+        // Ảnh phòng độc lập: chỉ phòng đại diện (hoặc phòng độc lập) lưu bản ghi.
+        if (payload.mode !== 'bulk' && (plan.isDaiDien || !plan.nhomPhongMa)) {
+          const images = payload.images || [];
+          const requestedMain = images.findIndex((image) => image.anhchinh === true);
+
+          for (const [index, image] of images.entries()) {
+            await HinhAnhPhongModel.insert(
+              {
+                haphong_ma: await nextCodeWithLock(client, 'HP', 'hinhanhphong', 'haphong_ma', 7),
+                phong_ma: phongMa,
+                haphong_link: image.link,
+                haphong_mota: image.mota,
+                haphong_anhchinh: requestedMain >= 0 ? index === requestedMain : index === 0,
+                haphong_sothutu: index,
+              },
+              client
+            );
+          }
+        }
       }
 
       await client.query('COMMIT');
@@ -322,6 +344,7 @@ const PhongService = {
     if (!existing) throw AppError.notFound('Không tìm thấy phòng');
 
     const client = await db.connect();
+    let imageLinks = [];
     try {
       await client.query('BEGIN');
 
@@ -330,10 +353,20 @@ const PhongService = {
         targetRooms = await PhongModel.getGroupRoomIds(existing.nhom_phong_ma, client);
       }
 
+      imageLinks = await HinhAnhPhongModel.listLinksByRooms(targetRooms, client);
+
       await PhongModel.deleteRelated(targetRooms, client);
       await PhongModel.deleteMany(targetRooms, client);
 
       await client.query('COMMIT');
+
+      // Dọn file ảnh phòng sau commit (không I/O trong transaction); giữ file còn
+      // được phòng khác hoặc ảnh tiện nghi tham chiếu.
+      for (const link of imageLinks) {
+        const references = await HinhAnhPhongModel.countLinkReferences(link);
+        if (references === 0) removeUploadedFile(link);
+      }
+
       return {
         message: existing.is_dai_dien
           ? `Đã xóa phòng đại diện và ${Math.max(targetRooms.length - 1, 0)} phòng con thành công`

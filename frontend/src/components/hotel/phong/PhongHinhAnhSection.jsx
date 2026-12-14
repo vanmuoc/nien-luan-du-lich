@@ -1,0 +1,614 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { hinhAnhPhongService } from "../../../services/khachsan/hinhAnhPhongService";
+import { useConfirm } from "../../../contexts/ConfirmContext";
+import ImageThumb from "../../common/ImageThumb";
+import {
+  Modal,
+  inputCls,
+  labelCls,
+  primaryBtnCls,
+  ghostBtnCls,
+  sectionTitleCls,
+} from "./phongShared";
+
+const MAX_IMAGES = 20;
+const MAX_FILES_PER_UPLOAD = 10;
+const MAX_MOTA = 255;
+
+const iconBtnCls =
+  "inline-flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 transition hover:border-blue-400 hover:text-blue-600 disabled:cursor-not-allowed disabled:opacity-40";
+
+/** Nút nhỏ trong thẻ ảnh, có nhãn cho trình đọc màn hình. */
+const CardButton = ({ label, onClick, disabled, danger = false, children }) => (
+  <button
+    type="button"
+    title={label}
+    aria-label={label}
+    onClick={onClick}
+    disabled={disabled}
+    className={`${iconBtnCls} ${danger ? "hover:border-red-400 hover:text-red-600" : ""}`}
+  >
+    <span className="material-symbols-outlined text-[18px]">{children}</span>
+  </button>
+);
+
+/**
+ * Thư viện ảnh phòng độc lập (UC-KS-PHONG-04).
+ *
+ * - Phòng đã tạo: đọc/ghi qua `/api/hinh-anh-phong`.
+ * - Đang tạo phòng: ảnh được upload tạm rồi giữ trong `draftImages`; trang cha
+ *   gửi kèm `images` khi `POST /api/phong`.
+ * - Phòng vật lý chỉ xem (kế thừa ảnh của phòng đại diện).
+ */
+const PhongHinhAnhSection = ({
+  phong,
+  isCreating,
+  isReadOnly,
+  canEdit = true,
+  data,
+  loading,
+  reload,
+  draftImages,
+  setDraftImages,
+  showToast,
+  reloadPhong,
+}) => {
+  const confirm = useConfirm();
+  const locked = !phong && !isCreating;
+  const editable = !locked && !isReadOnly && canEdit;
+
+  const images = useMemo(
+    () => (isCreating ? draftImages : data || []),
+    [isCreating, draftImages, data],
+  );
+
+  const [addOpen, setAddOpen] = useState(false);
+  const [files, setFiles] = useState([]);
+  const [saving, setSaving] = useState(false);
+  const [editing, setEditing] = useState(null);
+  const [editMota, setEditMota] = useState("");
+  const [dragIndex, setDragIndex] = useState(null);
+  const [overIndex, setOverIndex] = useState(null);
+
+  const filesRef = useRef(files);
+
+  useEffect(() => {
+    filesRef.current = files;
+  }, [files]);
+
+  useEffect(
+    () => () => filesRef.current.forEach((item) => URL.revokeObjectURL(item.preview)),
+    [],
+  );
+
+  const resetFiles = () => {
+    filesRef.current.forEach((item) => URL.revokeObjectURL(item.preview));
+    setFiles([]);
+  };
+
+  const openAdd = () => {
+    resetFiles();
+    setAddOpen(true);
+  };
+
+  const closeAdd = () => {
+    resetFiles();
+    setAddOpen(false);
+  };
+
+  const handleFilesChange = (event) => {
+    const picked = Array.from(event.target.files || []);
+    event.target.value = null;
+    if (!picked.length) return;
+
+    const remainTotal = MAX_IMAGES - images.length - files.length;
+    const remainBatch = MAX_FILES_PER_UPLOAD - files.length;
+    const accepted = picked.slice(0, Math.max(0, Math.min(remainTotal, remainBatch)));
+
+    if (accepted.length < picked.length) {
+      showToast(
+        `Chỉ nhận thêm ${accepted.length} ảnh (tối đa ${MAX_IMAGES} ảnh/phòng, ${MAX_FILES_PER_UPLOAD} ảnh/lần)`,
+        "error",
+      );
+    }
+    if (!accepted.length) return;
+
+    setFiles((prev) => [
+      ...prev,
+      ...accepted.map((file, index) => ({
+        file,
+        preview: URL.createObjectURL(file),
+        mota: "",
+        isMain: prev.length === 0 && index === 0 && !images.some((img) => img.haphong_anhchinh),
+      })),
+    ]);
+  };
+
+  const handleRemoveFile = (index) => {
+    URL.revokeObjectURL(files[index].preview);
+    setFiles((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const handleFileMota = (index, value) =>
+    setFiles((prev) => prev.map((item, i) => (i === index ? { ...item, mota: value } : item)));
+
+  const handleFileMain = (index) =>
+    setFiles((prev) => prev.map((item, i) => ({ ...item, isMain: i === index })));
+
+  const uploadDraftFile = async (file) => {
+    const formData = new FormData();
+    formData.append("image", file);
+    const uploaded = await hinhAnhPhongService.upload(formData);
+    return uploaded.url;
+  };
+
+  const handleAdd = async () => {
+    if (!files.length) return showToast("Vui lòng chọn ít nhất một ảnh", "error");
+    if (images.length + files.length > MAX_IMAGES) {
+      return showToast(`Mỗi phòng chỉ được tối đa ${MAX_IMAGES} ảnh`, "error");
+    }
+
+    setSaving(true);
+    try {
+      if (isCreating) {
+        const uploaded = [];
+        for (const item of files) {
+          uploaded.push({
+            link: await uploadDraftFile(item.file),
+            mota: item.mota.trim() || null,
+            isMain: item.isMain,
+          });
+        }
+
+        setDraftImages((prev) => {
+          const requestedMain = uploaded.findIndex((item) => item.isMain);
+          const base =
+            requestedMain >= 0
+              ? prev.map((item) => ({ ...item, haphong_anhchinh: false }))
+              : prev;
+          let hasMain = base.some((item) => item.haphong_anhchinh);
+          const startOrder = base.length;
+
+          const next = uploaded.map((item, index) => {
+            const isMain =
+              requestedMain >= 0 ? index === requestedMain : !hasMain && index === 0;
+            if (isMain) hasMain = true;
+            return {
+              haphong_ma: `draft-${Date.now()}-${index}`,
+              haphong_link: item.link,
+              haphong_mota: item.mota,
+              haphong_anhchinh: isMain,
+              haphong_sothutu: startOrder + index,
+            };
+          });
+          return [...base, ...next];
+        });
+
+        showToast("Đã thêm ảnh nháp!");
+      } else {
+        const formData = new FormData();
+        formData.append("phong_ma", phong.phong_ma);
+        files.forEach((item) => formData.append("images", item.file));
+        formData.append(
+          "metadata",
+          JSON.stringify(files.map((item) => ({ mota: item.mota, anhchinh: item.isMain }))),
+        );
+
+        await hinhAnhPhongService.add(formData);
+        showToast("Thêm ảnh phòng thành công!");
+        await reload();
+        if (reloadPhong) await reloadPhong();
+      }
+
+      closeAdd();
+    } catch (error) {
+      showToast(error.response?.data?.message || "Lỗi khi thêm ảnh phòng", "error");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSetMain = async (image) => {
+    if (!editable) return;
+
+    if (isCreating) {
+      setDraftImages((prev) =>
+        prev.map((item) => ({
+          ...item,
+          haphong_anhchinh: item.haphong_ma === image.haphong_ma,
+        })),
+      );
+      return;
+    }
+
+    try {
+      await hinhAnhPhongService.update(image.haphong_ma, { haphong_anhchinh: true });
+      showToast("Đã đặt ảnh chính!");
+      await reload();
+      if (reloadPhong) await reloadPhong();
+    } catch (error) {
+      showToast(error.response?.data?.message || "Lỗi khi đặt ảnh chính", "error");
+    }
+  };
+
+  const applyOrder = async (nextImages) => {
+    if (isCreating) {
+      setDraftImages(nextImages.map((item, index) => ({ ...item, haphong_sothutu: index })));
+      return;
+    }
+
+    try {
+      await hinhAnhPhongService.updateOrder({
+        phongMa: phong.phong_ma,
+        items: nextImages.map((item, index) => ({
+          haphong_ma: item.haphong_ma,
+          haphong_sothutu: index,
+        })),
+      });
+      await reload();
+      if (reloadPhong) await reloadPhong();
+    } catch (error) {
+      showToast(error.response?.data?.message || "Lỗi khi sắp xếp ảnh", "error");
+    }
+  };
+
+  const moveImage = (from, to) => {
+    if (to < 0 || to >= images.length || from === to) return;
+    const next = [...images];
+    const [moved] = next.splice(from, 1);
+    next.splice(to, 0, moved);
+    applyOrder(next);
+  };
+
+  const handleDrop = (toIndex) => {
+    if (dragIndex == null) return;
+    moveImage(dragIndex, toIndex);
+    setDragIndex(null);
+    setOverIndex(null);
+  };
+
+  const handleRemove = async (image) => {
+    if (!editable) return;
+    if (
+      !(await confirm("Bạn có chắc chắn muốn xoá ảnh này khỏi phòng?", {
+        title: "Xác nhận xoá ảnh",
+        confirmText: "Xoá",
+        danger: true,
+      }))
+    )
+      return;
+
+    if (isCreating) {
+      setDraftImages((prev) => prev.filter((item) => item.haphong_ma !== image.haphong_ma));
+      showToast("Đã xoá ảnh nháp!");
+      return;
+    }
+
+    try {
+      await hinhAnhPhongService.remove(image.haphong_ma);
+      showToast("Đã xoá ảnh phòng!");
+      await reload();
+      if (reloadPhong) await reloadPhong();
+    } catch (error) {
+      showToast(error.response?.data?.message || "Lỗi khi xoá ảnh", "error");
+    }
+  };
+
+  const openEdit = (image) => {
+    setEditing(image);
+    setEditMota(image.haphong_mota || "");
+  };
+
+  const closeEdit = () => {
+    setEditing(null);
+    setEditMota("");
+  };
+
+  const handleSaveEdit = async () => {
+    if (!editing) return;
+    const mota = editMota.trim() || null;
+
+    if (isCreating) {
+      setDraftImages((prev) =>
+        prev.map((item) =>
+          item.haphong_ma === editing.haphong_ma ? { ...item, haphong_mota: mota } : item,
+        ),
+      );
+      showToast("Đã cập nhật mô tả ảnh!");
+      closeEdit();
+      return;
+    }
+
+    try {
+      await hinhAnhPhongService.update(editing.haphong_ma, { haphong_mota: mota });
+      showToast("Đã cập nhật mô tả ảnh!");
+      await reload();
+      if (reloadPhong) await reloadPhong();
+      closeEdit();
+    } catch (error) {
+      showToast(error.response?.data?.message || "Lỗi khi cập nhật ảnh", "error");
+    }
+  };
+
+  const orderedImages = useMemo(
+    () =>
+      [...images].sort(
+        (a, b) => (a.haphong_sothutu ?? 0) - (b.haphong_sothutu ?? 0) ||
+          String(a.haphong_ma || "").localeCompare(String(b.haphong_ma || "")),
+      ),
+    [images],
+  );
+
+  return (
+    <section>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <h2 className={sectionTitleCls}>Thư viện ảnh phòng</h2>
+          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">
+            {images.length}/{MAX_IMAGES} ảnh
+          </span>
+        </div>
+
+        {editable && (
+          <button
+            type="button"
+            onClick={openAdd}
+            className="flex items-center gap-1 rounded-lg border border-blue-500 px-3 py-1.5 text-sm font-medium text-blue-600 transition hover:bg-blue-50"
+          >
+            <span className="material-symbols-outlined text-[18px]">add_photo_alternate</span>
+            Thêm ảnh
+          </button>
+        )}
+      </div>
+
+      {locked ? (
+        <div className="flex items-center gap-3 rounded-sm border border-dashed border-blue-500/40 bg-blue-50 px-4 py-5 text-sm text-slate-600">
+          <span className="material-symbols-outlined text-blue-600">lock</span>
+          Tạo phòng xong, bạn sẽ thêm ảnh phòng tại đây.
+        </div>
+      ) : isReadOnly ? (
+        <div className="flex items-center gap-3 rounded-sm border border-dashed border-amber-400/60 bg-amber-50 px-4 py-5 text-sm text-amber-700">
+          <span className="material-symbols-outlined">info</span>
+          Phòng vật lý kế thừa ảnh của phòng đại diện; muốn đổi ảnh hãy mở phòng đại diện.
+        </div>
+      ) : !canEdit ? (
+        <div className="flex items-center gap-3 rounded-sm border border-dashed border-slate-300 bg-slate-50 px-4 py-5 text-sm text-slate-600">
+          <span className="material-symbols-outlined">info</span>
+          Chế độ hàng loạt không hỗ trợ ảnh phòng. Chuyển sang “1 phòng” hoặc “Đại diện” để thêm.
+        </div>
+      ) : loading ? (
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
+          {[0, 1, 2].map((key) => (
+            <div key={key} className="aspect-[4/3] animate-pulse rounded-xl bg-slate-100" />
+          ))}
+        </div>
+      ) : orderedImages.length === 0 ? (
+        <p className="text-sm italic text-slate-400">
+          {isCreating
+            ? "Chưa có ảnh nháp nào. Bấm Thêm ảnh để chọn ảnh phòng."
+            : "Phòng này chưa có ảnh riêng. Bấm Thêm ảnh để tải lên."}
+        </p>
+      ) : (
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 4xl:grid-cols-6">
+          {orderedImages.map((image, index) => (
+            <article
+              key={image.haphong_ma}
+              draggable={editable}
+              onDragStart={() => setDragIndex(index)}
+              onDragOver={(event) => {
+                if (!editable) return;
+                event.preventDefault();
+                setOverIndex(index);
+              }}
+              onDragEnd={() => {
+                setDragIndex(null);
+                setOverIndex(null);
+              }}
+              onDrop={(event) => {
+                event.preventDefault();
+                handleDrop(index);
+              }}
+              className={`group overflow-hidden rounded-xl border bg-white shadow-sm transition ${
+                overIndex === index && dragIndex != null
+                  ? "border-blue-500 ring-2 ring-blue-200"
+                  : "border-slate-200"
+              } ${editable ? "cursor-grab active:cursor-grabbing" : ""}`}
+            >
+              <div className="relative aspect-[4/3] overflow-hidden bg-slate-100">
+                <ImageThumb
+                  src={image.haphong_link}
+                  name={image.haphong_mota || "Ảnh phòng"}
+                  alt={image.haphong_mota || "Ảnh phòng"}
+                  className="h-full w-full"
+                  imgClassName="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                  textClassName="text-sm"
+                />
+                {image.haphong_anhchinh && (
+                  <span className="absolute left-1.5 top-1.5 z-10 rounded bg-amber-400 px-1.5 py-0.5 text-[10px] font-bold text-slate-900 shadow-sm">
+                    Ảnh chính
+                  </span>
+                )}
+                <span className="absolute right-1.5 top-1.5 z-10 rounded bg-black/50 px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                  #{index + 1}
+                </span>
+              </div>
+
+              <div className="space-y-2 p-2">
+                <p
+                  className="line-clamp-2 min-h-[2.25rem] text-xs text-slate-600"
+                  title={image.haphong_mota || ""}
+                >
+                  {image.haphong_mota || (
+                    <span className="italic text-slate-400">Chưa có mô tả</span>
+                  )}
+                </p>
+
+                {editable && (
+                  <div className="flex flex-wrap items-center gap-1">
+                    <CardButton
+                      label="Đặt làm ảnh chính"
+                      onClick={() => handleSetMain(image)}
+                      disabled={image.haphong_anhchinh}
+                    >
+                      star
+                    </CardButton>
+                    <CardButton
+                      label="Di chuyển sang trái"
+                      onClick={() => moveImage(index, index - 1)}
+                      disabled={index === 0}
+                    >
+                      chevron_left
+                    </CardButton>
+                    <CardButton
+                      label="Di chuyển sang phải"
+                      onClick={() => moveImage(index, index + 1)}
+                      disabled={index === orderedImages.length - 1}
+                    >
+                      chevron_right
+                    </CardButton>
+                    <CardButton label="Sửa mô tả" onClick={() => openEdit(image)}>
+                      edit
+                    </CardButton>
+                    <CardButton label="Xoá ảnh" onClick={() => handleRemove(image)} danger>
+                      delete
+                    </CardButton>
+                  </div>
+                )}
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+
+      <Modal
+        isOpen={addOpen}
+        onClose={closeAdd}
+        title="Thêm ảnh phòng"
+        subtitle={phong?.phong_ten}
+        maxWidth="max-w-2xl"
+        footer={
+          <>
+            <button type="button" onClick={closeAdd} className={ghostBtnCls}>
+              Hủy
+            </button>
+            <button
+              type="button"
+              onClick={handleAdd}
+              disabled={saving || !files.length}
+              className={primaryBtnCls}
+            >
+              {saving ? "Đang lưu..." : isCreating ? "Lưu nháp" : "Lưu ảnh"}
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <div>
+            <label className={labelCls}>Chọn ảnh</label>
+            <label className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border-2 border-dashed border-slate-300 bg-white py-3 text-sm font-medium text-slate-600 transition hover:border-blue-500 hover:bg-blue-50">
+              <span className="material-symbols-outlined text-[20px]">add_photo_alternate</span>
+              Thêm ảnh mới
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                multiple
+                onChange={handleFilesChange}
+                className="hidden"
+              />
+            </label>
+            <p className="mt-1 text-[11px] italic text-slate-400">
+              Tối đa {MAX_FILES_PER_UPLOAD} ảnh/lần, 5MB/ảnh, chỉ nhận JPEG/PNG/WebP.
+            </p>
+          </div>
+
+          {files.length > 0 && (
+            <div className="max-h-[45dvh] space-y-3 overflow-y-auto pr-1">
+              {files.map((item, index) => (
+                <div
+                  key={`${item.file.name}-${index}`}
+                  className="flex gap-3 rounded-lg border border-slate-200 bg-white p-3"
+                >
+                  <div className="relative h-24 w-24 shrink-0 overflow-hidden rounded-lg border border-slate-200">
+                    <img src={item.preview} alt="" className="h-full w-full object-cover" />
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveFile(index)}
+                      title="Xoá ảnh này"
+                      aria-label="Xoá ảnh này"
+                      className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-red-500 text-white shadow-sm hover:bg-red-600"
+                    >
+                      <span className="material-symbols-outlined text-[14px]">close</span>
+                    </button>
+                  </div>
+
+                  <div className="flex min-w-0 flex-1 flex-col justify-between gap-2">
+                    <input
+                      type="text"
+                      placeholder="Mô tả ảnh (không bắt buộc)"
+                      className={inputCls}
+                      maxLength={MAX_MOTA}
+                      value={item.mota}
+                      onChange={(event) => handleFileMota(index, event.target.value)}
+                    />
+                    <label className="flex cursor-pointer items-center gap-2">
+                      <input
+                        type="radio"
+                        name="mainRoomImage"
+                        checked={item.isMain}
+                        onChange={() => handleFileMain(index)}
+                        className="h-4 w-4 accent-blue-500"
+                      />
+                      <span
+                        className={`text-sm ${
+                          item.isMain ? "font-semibold text-blue-600" : "text-slate-600"
+                        }`}
+                      >
+                        Chọn làm ảnh chính
+                      </span>
+                    </label>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </Modal>
+
+      <Modal
+        isOpen={!!editing}
+        onClose={closeEdit}
+        title="Sửa mô tả ảnh"
+        subtitle={phong?.phong_ten}
+        maxWidth="max-w-lg"
+        footer={
+          <>
+            <button type="button" onClick={closeEdit} className={ghostBtnCls}>
+              Hủy
+            </button>
+            <button type="button" onClick={handleSaveEdit} className={primaryBtnCls}>
+              Lưu mô tả
+            </button>
+          </>
+        }
+      >
+        <div>
+          <label className={labelCls}>Mô tả ảnh</label>
+          <textarea
+            className={inputCls}
+            rows={3}
+            maxLength={MAX_MOTA}
+            value={editMota}
+            onChange={(event) => setEditMota(event.target.value)}
+            placeholder="Ví dụ: Phòng view biển, ban công rộng..."
+          />
+          <p className="mt-1 text-right text-[11px] text-slate-400">
+            {editMota.length}/{MAX_MOTA}
+          </p>
+        </div>
+      </Modal>
+    </section>
+  );
+};
+
+export { MAX_IMAGES as MAX_ROOM_IMAGES };
+export default PhongHinhAnhSection;
