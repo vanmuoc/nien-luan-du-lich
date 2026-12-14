@@ -188,7 +188,7 @@ export const Modal = ({
         onClick={onClose}
       />
       <div
-        className={`relative flex max-h-[90vh] w-full ${maxWidth} flex-col overflow-hidden rounded-xl bg-white shadow-2xl`}
+        className={`relative flex max-h-[90dvh] w-full ${maxWidth} flex-col overflow-hidden rounded-xl bg-white shadow-2xl`}
       >
         <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-6 py-4">
           <div className="min-w-0">

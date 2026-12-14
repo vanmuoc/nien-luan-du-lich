@@ -28,7 +28,8 @@ Khách sạn tự quản lý **ảnh phòng độc lập** (thêm, sửa mô t�
 - Ảnh phòng lưu ở `hinhanhphong` (`haphong_ma`, `haphong_link`, `haphong_anhchinh`, `haphong_mota`, `haphong_sothutu`, `phong_ma`) — chỉ ghi cho phòng đại diện/phòng độc lập.
 - Mỗi phòng tối đa **20 ảnh**; mỗi lần thêm tối đa **10 file**; mỗi file ≤ 5 MB, chỉ jpeg/png/webp (`BE-UP-02`).
 - Mỗi phòng có **tối đa một ảnh chính** (`haphong_anhchinh = TRUE`), ràng buộc bằng unique index. Ảnh đầu tiên của phòng tự thành ảnh chính nếu chưa có; xoá ảnh chính thì ảnh đầu còn lại (theo `haphong_sothutu`) nhận cờ chính.
-- Thứ tự hiển thị = `haphong_sothutu` tăng dần; ảnh chính do FE đưa lên đầu gallery.
+- Thứ tự hiển thị = `haphong_sothutu` tăng dần; ảnh chính do FE đưa lên đầu gallery. Đổi thứ tự xong, **ảnh đứng đầu danh sách tự thành ảnh chính** (ảnh bìa) để gallery và lưới ảnh luôn khớp nhau.
+- Kéo-thả đổi thứ tự dùng **Pointer Events** (chuột và cảm ứng), không dùng HTML5 drag-and-drop; lưới ảnh cập nhật ngay (optimistic) trong lúc chờ server, không nháy skeleton khi tải lại.
 - Mọi thay đổi ảnh (thêm/sửa mô tả/đổi thứ tự/đổi ảnh chính/xoá) đưa phòng đại diện về `TTDP02` (Chờ duyệt) nếu phòng chưa ở trạng thái đó, kèm lý do `Tự động chuyển sang chờ duyệt do có cập nhật ảnh phòng.` (`BE-BR-05`).
 - Xoá ảnh: xoá dòng DB trong transaction, sau khi commit mới xoá file vật lý nếu không còn dòng nào (ảnh phòng hoặc ảnh tiện nghi) trỏ tới URL đó.
 - Gallery đầu trang gộp **ảnh phòng + ảnh tiện nghi**, khử trùng theo URL; checklist “Có ảnh phòng” đạt khi có ít nhất một ảnh phòng **hoặc** ảnh tiện nghi.
@@ -101,7 +102,7 @@ Bắt buộc gửi ít nhất một trong hai trường; `:id` ≤ 10 ký tự.
 3. Bấm **Thêm ảnh**: chọn tối đa 10 file (hoặc phần còn lại của hạn mức 20), nhập mô tả từng ảnh, chọn **ảnh chính** bằng radio; bấm **Lưu ảnh**.
 4. FE gửi `POST /hinh-anh-phong` (`images`, `phong_ma`, `metadata` JSON). Service kiểm sở hữu phòng, chặn phòng vật lý (`409`), kiểm hạn mức 20 ảnh, mở transaction: bỏ cờ chính cũ nếu client chỉ định ảnh chính, chèn từng dòng với mã `HP......` (`nextCodeWithLock`), đưa phòng về `TTDP02` nếu cần, commit.
 5. Thành công: toast **Thêm ảnh phòng thành công!**, tải lại danh sách ảnh + chi tiết phòng (badge trạng thái + checklist hồ sơ).
-6. Kéo-thả ảnh (hoặc nút ←/→) để đổi thứ tự: FE gửi `PUT /hinh-anh-phong/order` với toàn bộ `items` theo thứ tự mới; service kiểm mọi ảnh thuộc phòng rồi cập nhật `haphong_sothutu`.
+6. Đổi thứ tự: giữ nút **kéo** (`drag_indicator`) ở góc ảnh rồi thả lên ảnh khác, hoặc bấm **Đưa lên đầu** / **←** / **→**. Lưới ảnh đổi ngay tại chỗ (optimistic), FE gửi `PUT /hinh-anh-phong/order` với toàn bộ `items` theo thứ tự mới; service kiểm mọi ảnh thuộc phòng rồi cập nhật `haphong_sothutu`. Nếu ảnh đứng đầu chưa phải ảnh chính, FE gọi tiếp `PUT /hinh-anh-phong/:id` `{ haphong_anhchinh: true }` để ảnh đầu thành ảnh bìa, rồi mới tải lại danh sách. Lỗi mạng ⇒ trả lưới về thứ tự server và báo toast đỏ.
 7. Bấm ngôi sao **Đặt làm ảnh chính**: `PUT /hinh-anh-phong/:id` body `{ haphong_anhchinh: true }`; ảnh khác cùng phòng mất cờ chính.
 8. Bấm **Sửa mô tả**: modal nhập ≤ 255 ký tự, gửi `PUT /hinh-anh-phong/:id` body `{ haphong_mota }`.
 9. Bấm **Xoá ảnh**: xác nhận, gửi `DELETE /hinh-anh-phong/:id`; nếu là ảnh chính thì ảnh đầu còn lại thành ảnh chính; file vật lý bị xoá khi không còn tham chiếu.
@@ -115,7 +116,8 @@ Bắt buộc gửi ít nhất một trong hai trường; `:id` ≤ 10 ký tự.
 | A1 | Phòng chưa có ảnh nào | Ảnh đầu tiên của lần thêm tự thành ảnh chính; nhãn **Ảnh chính** hiện trên thẻ |
 | A2 | Client chỉ định ảnh chính trong `metadata` | Ảnh chính cũ mất cờ, ảnh được chỉ định nhận cờ; chỉ một ảnh chính |
 | A3 | Thêm ảnh khi đã có 18 ảnh | Chỉ nhận thêm 2 ảnh; phần vượt bị loại ở FE, API trả `409` nếu vẫn gửi quá 20 |
-| A4 | Đổi thứ tự bằng kéo-thả hoặc nút ←/→ | Gửi lại toàn bộ `items`; thứ tự mới áp dụng ngay sau khi tải lại |
+| A4 | Đổi thứ tự bằng kéo-thả (chuột/cảm ứng), nút **Đưa lên đầu** hoặc ←/→ | Lưới đổi ngay, gửi lại toàn bộ `items`; ảnh đứng đầu nhận cờ chính; tải lại danh sách để khớp server |
+| A4b | Kéo thả vào khoảng trống giữa các thẻ | Không đổi thứ tự (chỉ nhận khi thả lên một thẻ ảnh khác) |
 | A5 | Xoá ảnh chính | Ảnh đầu còn lại theo `haphong_sothutu` thành ảnh chính |
 | A6 | Xoá ảnh mà URL còn được ảnh tiện nghi dùng | Chỉ xoá dòng `hinhanhphong`; file vật lý giữ nguyên |
 | A7 | Đang xem phòng vật lý | Khối ảnh phòng chỉ đọc, ghi chú kế thừa ảnh của phòng đại diện, không có nút thêm/sửa/xoá |
@@ -155,8 +157,8 @@ Bắt buộc gửi ít nhất một trong hai trường; `:id` ≤ 10 ký tự.
 | Migration | `backend/db/migrations/005_hinhanhphong_thutu.sql` + `005_hinhanhphong_thutu.down.sql` (`haphong_sothutu`, unique index `ux_hinhanhphong_anhchinh`) |
 | Test | `backend/src/validators/khachsan/hinhAnhPhongValidator.test.js`, `backend/src/validators/khachsan/phongValidator.test.js` (ca `images[]`) |
 | FE Service | `frontend/src/services/khachsan/hinhAnhPhongService.js` — `getByPhong`, `upload`, `add`, `update`, `updateOrder`, `remove` |
-| FE Hook | `frontend/src/hooks/usePhongHinhAnh.js` — `{ data, loading, error, reload }` (state có `key`, không setState đồng bộ trong effect) |
-| FE Component | `frontend/src/components/hotel/phong/PhongHinhAnhSection.jsx` (thư viện ảnh + modal thêm/sửa), `frontend/src/components/hotel/phong/phongShared.jsx` (`buildGalleryImages` gộp ảnh phòng + tiện nghi) |
+| FE Hook | `frontend/src/hooks/usePhongHinhAnh.js` — `{ data, loading, error, reload }` (state có `key`, không setState đồng bộ trong effect; giữ dữ liệu phòng đang xem khi tải lại để không nháy skeleton) |
+| FE Component | `frontend/src/components/hotel/phong/PhongHinhAnhSection.jsx` (thư viện ảnh + kéo-thả Pointer Events + modal thêm/sửa + trạng thái tải/rỗng/lỗi), `frontend/src/components/hotel/phong/phongShared.jsx` (`buildGalleryImages` gộp ảnh phòng + tiện nghi, `Modal` dùng `max-h-[90dvh]`) |
 | FE Page | `frontend/src/pages/hotel/PhongTangPage.jsx` (`draftImages`, `hinhAnh`, gallery gộp, `handleCreate` gửi `images`) |
 
 ## §10. Tiêu chí nghiệm thu
@@ -164,7 +166,9 @@ Bắt buộc gửi ít nhất một trong hai trường; `:id` ≤ 10 ký tự.
 - [ ] Given chạy migration `005`, Then bảng `hinhanhphong` có cột `haphong_sothutu` (integer, not null, default 0) và unique index `ux_hinhanhphong_anhchinh` trên `(phong_ma) WHERE haphong_anhchinh IS TRUE`.
 - [ ] Given phòng đại diện chưa có ảnh, When thêm 3 ảnh không chỉ định ảnh chính, Then ảnh thứ nhất có `haphong_anhchinh = TRUE`, hai ảnh còn lại `FALSE`, thứ tự 0/1/2.
 - [ ] Given phòng đã có ảnh chính, When thêm ảnh và chọn ảnh chính mới, Then chỉ ảnh mới có cờ chính (DB không vi phạm unique index).
-- [ ] Given đổi thứ tự 2 ảnh, When tải lại, Then gallery và thẻ ảnh hiện đúng thứ tự mới.
+- [ ] Given đổi thứ tự 2 ảnh bằng cách kéo nút `drag_indicator` (chuột hoặc cảm ứng) hoặc nút ←/→, When thả, Then lưới đổi ngay, DB lưu `haphong_sothutu` mới và ảnh đứng đầu thành ảnh chính (`haphong_anhchinh = TRUE`).
+- [ ] Given kéo ảnh vào khoảng trống giữa hai thẻ, Then không đổi thứ tự và ảnh không bị mất.
+- [ ] Given đổi thứ tự thất bại (mất mạng/`409`), Then lưới quay về thứ tự server và hiện toast lỗi.
 - [ ] Given xoá ảnh chính, Then ảnh đầu còn lại thành ảnh chính; nếu không còn ảnh nào thì phòng không có ảnh chính.
 - [ ] Given xoá ảnh có URL còn dùng ở `tiennghi_phong`, Then dòng `hinhanhphong` mất nhưng file vật lý vẫn còn.
 - [ ] Given thêm ảnh thứ 21, Then `409 Mỗi phòng chỉ được tối đa 20 ảnh` và không có dòng nào được ghi.
@@ -184,7 +188,8 @@ Bắt buộc gửi ít nhất một trong hai trường; `:id` ≤ 10 ký tự.
 - Trước đây checklist hồ sơ coi “hình ảnh” = tiện nghi có ảnh; nay = ảnh phòng **hoặc** ảnh tiện nghi (`getHoSo` cộng hai nguồn).
 - Trước đây gallery dashboard và drawer admin chỉ lấy ảnh tiện nghi; nay gộp cả hai nguồn qua `buildGalleryImages`, khử trùng URL.
 - Trước đây form tạo phòng không gửi ảnh phòng; nay `POST /phong` nhận `images[]` và ghi trong cùng transaction, chỉ với chế độ 1 phòng/Đại diện.
-- Migration `005` **chưa được chạy trên DB dev** tại thời điểm bàn giao — người dùng tự chạy theo `DB-RO-01..07`.
+- Migration `005` đã được chạy trên DB dev ngày 14/12/2026 (xác nhận bằng đọc `information_schema.columns` + `pg_indexes`); mọi thay đổi CSDL khác vẫn theo `DB-RO-01..07`.
+- Đổi thứ tự ảnh trước đây dùng HTML5 drag-and-drop trên `<article>`; trình duyệt giành thao tác kéo cho `<img>` nên kéo-thả không ăn. Nay dùng Pointer Events trên nút kéo `drag_indicator` (`setPointerCapture` + `document.elementFromPoint`), chạy được cả chuột và cảm ứng; lưới đổi ngay (optimistic) và **ảnh đứng đầu tự thành ảnh chính** để gallery không lệch với thứ tự người dùng đặt.
 
 ## §12. Câu hỏi mở
 

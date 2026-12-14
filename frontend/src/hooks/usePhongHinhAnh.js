@@ -38,11 +38,14 @@ const usePhongHinhAnh = (phongMa) => {
   }, [phongMa, token]);
 
   const key = phongMa ? `${phongMa}:${token}` : null;
+  // Giữ dữ liệu của phòng đang xem trong lúc tải lại (đổi thứ tự ảnh, thêm/xoá
+  // ảnh) để lưới ảnh không nháy về skeleton; chỉ hiện skeleton khi đổi phòng.
+  const sameRoom = !!key && !!state.key && state.key.split(":")[0] === phongMa;
   const ready = !!key && state.key === key;
 
   return {
-    data: ready ? state.data : [],
-    loading: !!phongMa && !ready,
+    data: sameRoom ? state.data : [],
+    loading: !!phongMa && !sameRoom,
     error: ready ? state.error : "",
     reload: () => setToken((value) => value + 1),
   };

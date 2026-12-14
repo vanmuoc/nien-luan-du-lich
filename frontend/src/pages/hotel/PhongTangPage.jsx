@@ -591,9 +591,10 @@ const PhongTangPage = () => {
                   phong={isCreating ? null : selectedPhong}
                   isCreating={isCreating}
                   isReadOnly={!!parentRoom}
-                  canEdit={creationMode !== "bulk"}
+                  canEdit={!isCreating || creationMode !== "bulk"}
                   data={isCreating ? [] : hinhAnh.data}
                   loading={isCreating ? false : hinhAnh.loading}
+                  error={isCreating ? "" : hinhAnh.error}
                   reload={isCreating ? async () => {} : hinhAnh.reload}
                   draftImages={draftImages}
                   setDraftImages={setDraftImages}

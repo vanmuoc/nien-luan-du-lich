@@ -47,6 +47,7 @@ const PhongHinhAnhSection = ({
   canEdit = true,
   data,
   loading,
+  error = "",
   reload,
   draftImages,
   setDraftImages,
@@ -67,8 +68,12 @@ const PhongHinhAnhSection = ({
   const [saving, setSaving] = useState(false);
   const [editing, setEditing] = useState(null);
   const [editMota, setEditMota] = useState("");
-  const [dragIndex, setDragIndex] = useState(null);
-  const [overIndex, setOverIndex] = useState(null);
+  const [dragFrom, setDragFrom] = useState(null);
+  const [dragOver, setDragOver] = useState(null);
+  // Thứ tự hiển thị tạm thời (optimistic) trong lúc chờ server trả danh sách mới.
+  const [orderOverride, setOrderOverride] = useState(null);
+
+  const dragRef = useRef({ from: null, over: null });
 
   const filesRef = useRef(files);
 
@@ -232,8 +237,17 @@ const PhongHinhAnhSection = ({
   };
 
   const applyOrder = async (nextImages) => {
+    setOrderOverride(nextImages.map((item) => item.haphong_ma));
+
     if (isCreating) {
-      setDraftImages(nextImages.map((item, index) => ({ ...item, haphong_sothutu: index })));
+      // Cùng quy ước với phòng đã tạo: ảnh đứng đầu là ảnh chính.
+      setDraftImages(
+        nextImages.map((item, index) => ({
+          ...item,
+          haphong_sothutu: index,
+          haphong_anhchinh: index === 0,
+        })),
+      );
       return;
     }
 
@@ -245,26 +259,71 @@ const PhongHinhAnhSection = ({
           haphong_sothutu: index,
         })),
       });
+
+      // Ảnh đứng đầu danh sách trở thành ảnh chính (ảnh bìa, hiện đầu gallery).
+      const first = nextImages[0];
+      if (first && !first.haphong_anhchinh) {
+        await hinhAnhPhongService.update(first.haphong_ma, { haphong_anhchinh: true });
+      }
+
+      showToast("Đã cập nhật thứ tự ảnh!");
       await reload();
       if (reloadPhong) await reloadPhong();
     } catch (error) {
+      setOrderOverride(null);
       showToast(error.response?.data?.message || "Lỗi khi sắp xếp ảnh", "error");
+      await reload();
     }
   };
 
   const moveImage = (from, to) => {
-    if (to < 0 || to >= images.length || from === to) return;
-    const next = [...images];
+    const current = orderedImages;
+    if (to < 0 || to >= current.length || from === to) return;
+    const next = [...current];
     const [moved] = next.splice(from, 1);
     next.splice(to, 0, moved);
     applyOrder(next);
   };
 
-  const handleDrop = (toIndex) => {
-    if (dragIndex == null) return;
-    moveImage(dragIndex, toIndex);
-    setDragIndex(null);
-    setOverIndex(null);
+  const setDrag = (next) => {
+    dragRef.current = next;
+    setDragFrom(next.from);
+    setDragOver(next.over);
+  };
+
+  const startDrag = (event, index) => {
+    if (!editable) return;
+    event.preventDefault();
+    event.stopPropagation();
+    // Giữ pointer để mọi pointermove/up đều quay về nút kéo này, kể cả khi con
+    // trỏ đã ra khỏi thẻ ảnh.
+    try {
+      event.currentTarget.setPointerCapture?.(event.pointerId);
+    } catch {
+      // Trình duyệt cũ / pointer không còn active: vẫn cho kéo trong khối ảnh.
+    }
+    setDrag({ from: index, over: index });
+  };
+
+  // Kéo-thả bằng Pointer Events: chạy được cả chuột và cảm ứng, không phụ thuộc
+  // HTML5 drag-and-drop (ảnh `<img>` hay bị trình duyệt giành mất thao tác kéo).
+  const handleDragMove = (event) => {
+    if (dragRef.current.from == null) return;
+    event.preventDefault();
+
+    const element = document.elementFromPoint(event.clientX, event.clientY);
+    const card = element?.closest?.("[data-image-index]");
+    if (!card) return;
+    const index = Number(card.dataset.imageIndex);
+    if (Number.isNaN(index) || index === dragRef.current.over) return;
+    setDrag({ from: dragRef.current.from, over: index });
+  };
+
+  const handleDragEnd = () => {
+    const { from, over } = dragRef.current;
+    setDrag({ from: null, over: null });
+    if (from == null || over == null || from === over) return;
+    moveImage(from, over);
   };
 
   const handleRemove = async (image) => {
@@ -330,17 +389,33 @@ const PhongHinhAnhSection = ({
     }
   };
 
-  const orderedImages = useMemo(
-    () =>
-      [...images].sort(
-        (a, b) => (a.haphong_sothutu ?? 0) - (b.haphong_sothutu ?? 0) ||
-          String(a.haphong_ma || "").localeCompare(String(b.haphong_ma || "")),
-      ),
-    [images],
+  const sortedImages = [...images].sort(
+    (a, b) =>
+      (a.haphong_sothutu ?? 0) - (b.haphong_sothutu ?? 0) ||
+      String(a.haphong_ma || "").localeCompare(String(b.haphong_ma || "")),
   );
 
+  // Thứ tự tạm thời trong lúc chờ server: giữ nguyên thứ tự người dùng vừa thả,
+  // tự hết hiệu lực khi dữ liệu mới của server đã khớp.
+  const orderMatched =
+    !!orderOverride &&
+    sortedImages.length === orderOverride.length &&
+    sortedImages.every((item, index) => item.haphong_ma === orderOverride[index]);
+
+  const orderedImages =
+    !orderOverride || orderMatched
+      ? sortedImages
+      : (() => {
+          const position = new Map(orderOverride.map((id, index) => [id, index]));
+          return [...sortedImages].sort(
+            (a, b) =>
+              (position.get(a.haphong_ma) ?? Number.MAX_SAFE_INTEGER) -
+              (position.get(b.haphong_ma) ?? Number.MAX_SAFE_INTEGER),
+          );
+        })();
+
   return (
-    <section>
+    <section onPointerMove={handleDragMove} onPointerUp={handleDragEnd} onPointerCancel={handleDragEnd}>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <h2 className={sectionTitleCls}>Thư viện ảnh phòng</h2>
@@ -361,6 +436,19 @@ const PhongHinhAnhSection = ({
         )}
       </div>
 
+      {editable && orderedImages.length > 1 && (
+        <p className="mb-3 flex items-start gap-1.5 text-xs text-slate-500">
+          <span className="material-symbols-outlined text-[16px] text-slate-400">
+            drag_indicator
+          </span>
+          <span>
+            Giữ nút <span className="font-medium text-slate-700">kéo</span> ở góc ảnh rồi thả lên ảnh
+            khác (hoặc dùng nút ←/→) để đổi thứ tự. Ảnh đứng đầu trở thành ảnh chính và hiện đầu
+            gallery.
+          </span>
+        </p>
+      )}
+
       {locked ? (
         <div className="flex items-center gap-3 rounded-sm border border-dashed border-blue-500/40 bg-blue-50 px-4 py-5 text-sm text-slate-600">
           <span className="material-symbols-outlined text-blue-600">lock</span>
@@ -375,6 +463,18 @@ const PhongHinhAnhSection = ({
         <div className="flex items-center gap-3 rounded-sm border border-dashed border-slate-300 bg-slate-50 px-4 py-5 text-sm text-slate-600">
           <span className="material-symbols-outlined">info</span>
           Chế độ hàng loạt không hỗ trợ ảnh phòng. Chuyển sang “1 phòng” hoặc “Đại diện” để thêm.
+        </div>
+      ) : error ? (
+        <div className="flex flex-wrap items-center gap-3 rounded-sm border border-dashed border-red-300 bg-red-50 px-4 py-5 text-sm text-red-700">
+          <span className="material-symbols-outlined">error</span>
+          <span className="min-w-0 flex-1">{error}</span>
+          <button
+            type="button"
+            onClick={reload}
+            className="rounded-lg border border-red-300 px-3 py-1.5 text-sm font-medium text-red-700 transition hover:bg-red-100"
+          >
+            Thử lại
+          </button>
         </div>
       ) : loading ? (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
@@ -393,26 +493,14 @@ const PhongHinhAnhSection = ({
           {orderedImages.map((image, index) => (
             <article
               key={image.haphong_ma}
-              draggable={editable}
-              onDragStart={() => setDragIndex(index)}
-              onDragOver={(event) => {
-                if (!editable) return;
-                event.preventDefault();
-                setOverIndex(index);
-              }}
-              onDragEnd={() => {
-                setDragIndex(null);
-                setOverIndex(null);
-              }}
-              onDrop={(event) => {
-                event.preventDefault();
-                handleDrop(index);
-              }}
-              className={`group overflow-hidden rounded-xl border bg-white shadow-sm transition ${
-                overIndex === index && dragIndex != null
+              data-image-index={index}
+              draggable={false}
+              onDragStart={(event) => event.preventDefault()}
+              className={`group relative overflow-hidden rounded-xl border bg-white shadow-sm transition ${
+                dragOver === index && dragFrom != null
                   ? "border-blue-500 ring-2 ring-blue-200"
                   : "border-slate-200"
-              } ${editable ? "cursor-grab active:cursor-grabbing" : ""}`}
+              } ${dragFrom === index ? "opacity-60" : ""}`}
             >
               <div className="relative aspect-[4/3] overflow-hidden bg-slate-100">
                 <ImageThumb
@@ -431,6 +519,20 @@ const PhongHinhAnhSection = ({
                 <span className="absolute right-1.5 top-1.5 z-10 rounded bg-black/50 px-1.5 py-0.5 text-[10px] font-semibold text-white">
                   #{index + 1}
                 </span>
+                {editable && (
+                  <button
+                    type="button"
+                    aria-label="Giữ và kéo để đổi thứ tự ảnh"
+                    title="Giữ và kéo để đổi thứ tự ảnh"
+                    onPointerDown={(event) => startDrag(event, index)}
+                    onPointerMove={handleDragMove}
+                    onPointerUp={handleDragEnd}
+                    onPointerCancel={handleDragEnd}
+                    className="absolute bottom-1.5 left-1.5 z-10 flex h-8 w-8 cursor-grab touch-none items-center justify-center rounded-full bg-black/55 text-white shadow-sm transition hover:bg-blue-600 active:cursor-grabbing"
+                  >
+                    <span className="material-symbols-outlined text-[18px]">drag_indicator</span>
+                  </button>
+                )}
               </div>
 
               <div className="space-y-2 p-2">
@@ -451,6 +553,13 @@ const PhongHinhAnhSection = ({
                       disabled={image.haphong_anhchinh}
                     >
                       star
+                    </CardButton>
+                    <CardButton
+                      label="Đưa lên đầu"
+                      onClick={() => moveImage(index, 0)}
+                      disabled={index === 0}
+                    >
+                      vertical_align_top
                     </CardButton>
                     <CardButton
                       label="Di chuyển sang trái"
