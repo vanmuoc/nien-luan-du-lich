@@ -34,6 +34,7 @@ Mỗi UC có đủ 13 mục §0–§12, theo `_TEMPLATE.md`. Mục không áp d�
 | `TIENNGHI` | `tien_nghi`, `tiennghi_phong`, `tiennghi_sanh` — `/admin/tien-nghi` |
 | `LOAIPHONG` | `loaiphong`, `phong` — `/admin/loai-phong` |
 | `THONGBAO` | `thongbao_admin`, `thongbao_admin_ks`, `thongbao_admin_hinhanh`, `thongbao_admin_tepdinhkem` — `/admin/thong-bao`, `/hotel/thong-bao` |
+| `KIENNGHI` | `kiennghi`, `trang_thai_kien_nghi`, `kiennghi_traodoi`, `kiennghi_hinhanh`, `kiennghi_tepdinhkem` — `/admin/kien-nghi`, `/hotel/kien-nghi` |
 
 ## 5. Bảng truy vết
 
@@ -44,6 +45,8 @@ Mỗi UC có đủ 13 mục §0–§12, theo `_TEMPLATE.md`. Mục không áp d�
 | `UC-ADM-TIENNGHI-01` | Lọc danh mục tiện nghi theo tỉnh → xã → khách sạn | `GET /api/tien-nghi` | `/admin/tien-nghi` | `implemented` |
 | `UC-ADM-LOAIPHONG-01` | Lọc danh mục loại phòng theo tỉnh → xã → khách sạn | `GET /api/loai-phong` | `/admin/loai-phong` | `implemented` |
 | `UC-ADM-THONGBAO-01` | Gửi thông báo cho nhiều khách sạn, nhiều ảnh + nhiều tệp | `GET/POST /api/thong-bao-admin`, `GET/DELETE /api/thong-bao-admin/:id` | `/admin/thong-bao` | `implemented` |
+| `UC-ADM-KIENNGHI-01` | Xem, trả lời và đóng kiến nghị của khách sạn | `GET /api/kien-nghi-admin`, `GET /api/kien-nghi-admin/chua-doc`, `GET /api/kien-nghi-admin/:id`, `POST /api/kien-nghi-admin/:id/tra-loi`, `PATCH /api/kien-nghi-admin/:id/dong` | `/admin/kien-nghi` | `implemented` |
+| `UC-KS-KIENNGHI-01` | Gửi, sửa, xóa và trao đổi kiến nghị với quản trị sàn | `GET/POST /api/kien-nghi-ks`, `GET /api/kien-nghi-ks/chua-doc`, `GET/PUT/DELETE /api/kien-nghi-ks/:id`, `POST /api/kien-nghi-ks/:id/tra-loi` | `/hotel/kien-nghi` | `implemented` |
 | `UC-KS-THONGBAO-01` | Hộp thư thông báo của khách sạn, đánh dấu đã đọc | `GET /api/thong-bao-ks`, `GET /api/thong-bao-ks/:id`, `PATCH /api/thong-bao-ks/:id/da-xem`, `PATCH /api/thong-bao-ks/da-xem-tat-ca` | `/hotel/thong-bao` | `implemented` |
 | `UC-KS-PHONG-01` | Quản lý phòng theo tầng: cột chọn phòng + dashboard, phòng vật lý kế thừa đại diện | `GET /api/phong/page?tangStt&chiChon`, `GET /api/phong/thong-ke`, `GET /api/phong/:id`, `PUT /api/phong/:id/submit` | `/hotel/khu-tang/tang/:tangStt` | `implemented` |
 | `UC-KS-PHONG-02` | Quản lý tất cả phòng theo cây Khu → Tầng, sửa hàng loạt | `GET /api/phong/thong-ke-khu`, `GET /api/phong/page` | `/hotel/quan-ly-tat-ca-phong` | `implemented` |

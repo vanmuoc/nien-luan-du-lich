@@ -41,6 +41,10 @@ const ADMIN_MENU = [
     title: "Thông báo",
     path: "/admin/thong-bao",
   },
+  {
+    title: "Kiến nghị khách sạn",
+    path: "/admin/kien-nghi",
+  },
 ];
 
 // Bảng màu: navy sâu cho sidebar, indigo làm màu nhấn, teal cho avatar, đỏ hồng dịu cho đăng xuất
