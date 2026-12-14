@@ -8,6 +8,7 @@ const {
   validatePhongQuery,
   validateRemoveQuery,
   validateAddImageBody,
+  validateBulkAddBody,
   validateAmenityOrder,
   validateImageOrder,
 } = require('../../validators/khachsan/tienNghiPhongValidator');
@@ -21,6 +22,7 @@ router.put('/order-amenity', ...hotelOnly, validate(validateAmenityOrder), TienN
 router.put('/order-image', ...hotelOnly, validate(validateImageOrder), TienNghiPhongController.updateImageOrder);
 router.get('/', ...hotelOnly, validateQuery(validatePhongQuery), TienNghiPhongController.getByPhong);
 router.post('/', ...hotelOnly, uploadImages, validate(validateAddImageBody), TienNghiPhongController.addImages);
+router.post('/bulk', ...hotelOnly, validate(validateBulkAddBody), TienNghiPhongController.addMany);
 router.delete('/', ...hotelOnly, validateQuery(validateRemoveQuery), TienNghiPhongController.removeTienNghi);
 
 module.exports = router;

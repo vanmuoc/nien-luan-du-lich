@@ -58,6 +58,12 @@ const TienNghiPhongService = {
       if (!room) throw AppError.notFound('Không tìm thấy phòng');
 
       const target = await resolveWritableRoom(client, payload.phong_ma);
+      // Ảnh mới luôn nối sau ảnh hiện có của tiện nghi (giữ đúng thứ tự hiển thị).
+      const seq = await TienNghiPhongModel.nextImageSeq(
+        target,
+        payload.tn_ma,
+        client
+      );
 
       const row = await TienNghiPhongModel.insertImage(
         {
@@ -67,7 +73,8 @@ const TienNghiPhongService = {
           pha_link: payload.pha_link,
           pha_anhchinh: payload.pha_anhchinh,
           pha_mota: payload.pha_mota,
-          pha_sothutu: payload.pha_sothutu,
+          pha_sothutu: payload.pha_sothutu ?? seq.pha_sothutu,
+          tn_sothutu: seq.tn_sothutu,
         },
         client
       );
@@ -80,6 +87,70 @@ const TienNghiPhongService = {
 
       await client.query('COMMIT');
       return row;
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  },
+
+  /**
+   * Thêm **nhiều tiện nghi** (kèm ảnh đã upload trước) trong một transaction.
+   * Phòng vật lý ghi vào phòng đại diện; toàn bộ tiện nghi mới nối sau thứ tự
+   * hiện có nên khối tiện nghi không bị nhảy lên đầu.
+   */
+  addMany: async (ksMa, payload) => {
+    const client = await db.connect();
+    try {
+      await client.query('BEGIN');
+
+      const room = await TienNghiPhongModel.findOwnedRoom(payload.phong_ma, ksMa, client);
+      if (!room) throw AppError.notFound('Không tìm thấy phòng');
+
+      const target = await resolveWritableRoom(client, payload.phong_ma);
+      const existing = await TienNghiPhongModel.listTienNghiMa(target, client);
+
+      const duplicates = payload.amenities
+        .map((amenity) => amenity.tn_ma)
+        .filter((tnMa) => existing.includes(tnMa));
+      if (duplicates.length) {
+        throw new AppError(
+          'CONFLICT',
+          409,
+          `Phòng đã có tiện nghi: ${duplicates.join(', ')}`
+        );
+      }
+
+      let order = existing.length;
+      for (const amenity of payload.amenities) {
+        const images = amenity.images.length ? amenity.images : [null];
+        for (const [imageIndex, image] of images.entries()) {
+          await TienNghiPhongModel.insertImage(
+            {
+              tn_ma: amenity.tn_ma,
+              phong_ma: target,
+              pha_ma: newImageCode(),
+              pha_link: image?.link ?? null,
+              pha_anhchinh: image?.anhchinh ?? false,
+              pha_mota: image?.mota ?? null,
+              pha_sothutu: imageIndex,
+              tn_sothutu: order,
+            },
+            client
+          );
+        }
+        order += 1;
+      }
+
+      await requestReapproval(
+        client,
+        target,
+        'Tự động chuyển sang chờ duyệt do có cập nhật tiện nghi.'
+      );
+
+      await client.query('COMMIT');
+      return TienNghiPhongModel.getByPhong(target);
     } catch (error) {
       await client.query('ROLLBACK');
       throw error;

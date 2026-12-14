@@ -9,6 +9,9 @@ export const tienNghiPhongService = {
 
   addImage: (formData) => axiosClient.post('/tien-nghi-phong', formData).then(unwrap),
 
+  /** Thêm nhiều tiện nghi cùng lúc (ảnh đã upload qua `/phong/upload-image`). */
+  addMany: (data) => axiosClient.post('/tien-nghi-phong/bulk', data).then(unwrap),
+
   removeTienNghi: (phongMa, tnMa) =>
     axiosClient.delete('/tien-nghi-phong', { params: { phongMa, tnMa } }),
 

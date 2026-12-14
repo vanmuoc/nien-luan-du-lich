@@ -88,8 +88,8 @@ const TienNghiPhongModel = {
 
   insertImage: async (data, client = db) => {
     const { rows } = await client.query(
-      `INSERT INTO ${TABLE} (tn_ma, phong_ma, pha_ma, pha_link, pha_anhchinh, pha_mota, pha_sothutu)
-       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
+      `INSERT INTO ${TABLE} (tn_ma, phong_ma, pha_ma, pha_link, pha_anhchinh, pha_mota, pha_sothutu, tn_sothutu)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
       [
         data.tn_ma,
         data.phong_ma,
@@ -98,9 +98,45 @@ const TienNghiPhongModel = {
         data.pha_anhchinh ?? false,
         data.pha_mota ?? null,
         data.pha_sothutu ?? 1,
+        data.tn_sothutu ?? null,
       ]
     );
     return rows[0];
+  },
+
+  /** Mã tiện nghi đã gắn với phòng (dùng chặn trùng + nối thứ tự khi thêm mới). */
+  listTienNghiMa: async (phongMa, client = db) => {
+    const { rows } = await client.query(
+      `SELECT DISTINCT tn_ma FROM ${TABLE} WHERE phong_ma = $1`,
+      [phongMa]
+    );
+    return rows.map((row) => row.tn_ma);
+  },
+
+  /**
+   * Vị trí kế tiếp khi nối thêm một ảnh vào tiện nghi của phòng.
+   * Nếu tiện nghi chưa có dòng nào thì `tn_sothutu` nối sau tiện nghi cuối cùng.
+   */
+  nextImageSeq: async (phongMa, tnMa, client = db) => {
+    const image = await client.query(
+      `SELECT COALESCE(MAX(pha_sothutu) + 1, 0)::int AS pha_sothutu,
+              MIN(tn_sothutu)::int AS tn_sothutu
+         FROM ${TABLE} WHERE phong_ma = $1 AND tn_ma = $2`,
+      [phongMa, tnMa]
+    );
+    let tnSoThuTu = image.rows[0]?.tn_sothutu;
+    if (tnSoThuTu === null || tnSoThuTu === undefined) {
+      const amenity = await client.query(
+        `SELECT COALESCE(MAX(tn_sothutu) + 1, 0)::int AS tn_sothutu
+           FROM ${TABLE} WHERE phong_ma = $1`,
+        [phongMa]
+      );
+      tnSoThuTu = amenity.rows[0].tn_sothutu;
+    }
+    return {
+      pha_sothutu: image.rows[0]?.pha_sothutu ?? 0,
+      tn_sothutu: tnSoThuTu,
+    };
   },
 
   removeByTienNghi: async (phongMa, tnMa, client = db) => {

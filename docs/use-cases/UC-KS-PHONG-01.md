@@ -6,7 +6,7 @@
 |---|---|
 | ID | `UC-KS-PHONG-01` |
 | Actor | `khachsan` |
-| API | `GET /api/phong/page?tangStt&chiChon=true&q&page&pageSize` (danh sách chọn), `GET /api/phong/thong-ke?tangStt` (đếm), `GET /api/phong/:id` (chi tiết + nhóm), `GET /api/phong?tangStt` (tương thích cũ), `POST/PUT/DELETE /api/phong...` |
+| API | `GET /api/phong/page?tangStt&chiChon=true&q&page&pageSize` (danh sách chọn), `GET /api/phong/thong-ke?tangStt` (đếm), `GET /api/phong/:id` (chi tiết + nhóm), `GET /api/phong?tangStt` (tương thích cũ), `POST/PUT/DELETE /api/phong...`, `POST /api/tien-nghi-phong/bulk` (thêm nhiều tiện nghi cùng lúc), `POST /api/phong/upload-image` (tải ảnh tiện nghi trước khi gắn) |
 | Màn hình | `/hotel/khu-tang/tang/:tangStt` — mở từ `/hotel/khu-tang`; route lazy `PhongTangPage` |
 | Quy tắc liên quan | `BE-AUTH-10`, `BE-SV-04`, `BE-MD-01`, `API-07`, `PERF-07`, `FE-PAG-01..14`, `FE-LZY-01..08`, `FE-RSP-01..18`, `FE-AR-01..03`, `E2E-01..07` |
 | Trạng thái | `implemented` |
@@ -28,6 +28,8 @@ Khách sạn chọn nhanh một phòng trong tầng ở **cột trái**, xem và
 - Chỉ **phòng đại diện** (hoặc phòng độc lập) có thao tác **Gửi duyệt**; phòng vật lý hiển thị trạng thái kế thừa và ghi rõ thuộc phòng đại diện nào, không có nút Gửi duyệt.
 - Chỉ coi là **phòng vật lý** khi nhóm thực sự có phòng đại diện; nhóm còn `nhom_phong_ma` nhưng mất đại diện được coi là **phòng độc lập** (gửi duyệt, sửa tiện nghi trên chính nó, không trả `409`).
 - **Tiện nghi, ảnh tiện nghi và ảnh phòng của phòng vật lý đều kế thừa** từ phòng đại diện cùng `nhom_phong_ma`: đọc bằng `TienNghiPhongModel.getByPhong` và `HinhAnhPhongModel.getByPhong` (tự quy về đại diện). Phòng vật lý chỉ xem, không thêm/xoá/sắp xếp tiện nghi hay ảnh phòng; API ghi trả `409`.
+- **Thêm nhiều tiện nghi cùng lúc** (`POST /api/tien-nghi-phong/bulk`): hộp thoại lưới card cho chọn N tiện nghi, mỗi card tải ảnh trực tiếp (tối đa 10 ảnh/tiện nghi); ảnh upload trước qua `POST /phong/upload-image` rồi toàn bộ tiện nghi ghi trong **một transaction** — lỗi giữa chừng rollback hết. Tiện nghi đã có bị ẩn khỏi lưới và API trả `409` nếu gửi trùng; tiện nghi mới nối sau thứ tự hiện có.
+- **Thêm ảnh cho tiện nghi đã gắn** (nút *+ Thêm ảnh*): hộp thoại mở ở chế độ chỉ một tiện nghi (ẩn lưới chọn) và lưu qua `POST /api/tien-nghi-phong` (multipart `images` ≤ 10 + `metadata` JSON). Service tự tính `pha_sothutu` = ảnh cuối + 1 và giữ `tn_sothutu` của khối nên ảnh mới nằm đúng cuối khối, không phá thứ tự đã xếp.
 - Gửi duyệt/sửa tiện nghi ở phòng đại diện chỉ ghi **một** bản ghi trạng thái cho phòng đại diện; phòng vật lý không có bản ghi trạng thái riêng.
 - **Chỉ gửi duyệt được khi hồ sơ phòng đủ 6 mục** (kiểm ở cả backend và frontend):
   1. `dmp_ma` — danh mục phòng;
@@ -60,6 +62,15 @@ Khách sạn chọn nhanh một phòng trong tầng ở **cột trái**, xem và
 | `tangStt` | chuỗi | Có | ≤ 10 ký tự, thuộc khách sạn đang đăng nhập |
 
 `GET /api/phong/:id`: `id` ≤ 10 ký tự, phòng thuộc khách sạn đang đăng nhập.
+
+`POST /api/tien-nghi-phong/bulk` — body JSON (ảnh đã tải qua `POST /phong/upload-image`):
+
+| Trường | Kiểu | Bắt buộc | Ràng buộc |
+|---|---|---|---|
+| `phong_ma` | chuỗi | Có | ≤ 10 ký tự, phòng thuộc khách sạn đang đăng nhập |
+| `amenities[]` | mảng | Có | 1–50 phần tử, không trùng `tn_ma` trong cùng lần gửi |
+| `amenities[].tn_ma` | chuỗi | Có | ≤ 10 ký tự, tồn tại trong `tien_nghi`, chưa gắn với phòng |
+| `amenities[].images[]` | mảng | Không | tối đa 10 ảnh; `link` bắt đầu bằng `/uploads/` ≤ 500 ký tự; `mota` ≤ 255 ký tự; `anhchinh` boolean |
 
 ## §5. Dữ liệu ra
 
@@ -114,6 +125,7 @@ Chi tiết (`GET /api/phong/:id`):
 10. Sửa/gửi duyệt/xoá phòng: gọi API hiện có, sau đó tải lại phòng đang xem + danh sách + số đếm; xoá phòng cuối của trang cuối thì lùi 1 trang.
 11. Panel thông tin hiện **checklist 6 mục hồ sơ** (danh mục phòng, ngành dịch vụ, loại phòng, tiện nghi, hình ảnh, bảng giá) cập nhật ngay khi thêm ảnh phòng/tiện nghi/giá; nút **Gửi duyệt** chỉ bấm được khi đủ 6 mục, dưới nút ghi rõ các mục còn thiếu.
 12. Khối **Thư viện ảnh phòng** nằm phía trên mục Tiện nghi: thêm/sửa mô tả/xoá/đổi thứ tự/đặt ảnh chính (hợp đồng tại `UC-KS-PHONG-04`); gallery đầu trang gộp ảnh phòng + ảnh tiện nghi và khử trùng URL.
+13. Khối **Tiện nghi phòng** có nút **Thêm tiện nghi** mở hộp thoại lưới card: tìm theo tên (không dấu vẫn khớp), bấm card để chọn nhiều tiện nghi, vùng **Đã chọn (N)** cho tải ảnh + mô tả + **Ảnh chính** + đổi thứ tự ảnh ngay trong hộp thoại; lưu một lần gọi `POST /tien-nghi-phong/bulk`. Nút **+ Thêm ảnh** trên từng khối mở lại hộp thoại ở chế độ chỉ thêm ảnh cho tiện nghi đó.
 
 ## §7. Luồng thay thế
 
@@ -127,6 +139,9 @@ Chi tiết (`GET /api/phong/:id`):
 | A6 | Đổi bề rộng cửa sổ qua mốc 1024px | Cột trái chuyển giữa danh sách cố định và nút mở drawer, không mất phòng đang xem |
 | A7 | `localStorage` bị chặn | Dùng bề rộng mặc định, không lỗi |
 | A8 | Hồ sơ phòng thiếu mục (chưa có danh mục/ngành/loại phòng, chưa có tiện nghi, chưa có ảnh phòng lẫn ảnh tiện nghi, hoặc chưa có giá mặc định đang hiệu lực) | Checklist đánh dấu mục thiếu, nút **Gửi duyệt** bị khoá; bấm/gọi API vẫn bị chặn `422`, trạng thái phòng không đổi |
+| A9 | Thêm nhiều tiện nghi cùng lúc (kèm/không kèm ảnh) | Mọi tiện nghi ghi trong một transaction theo thứ tự đã chọn; lỗi giữa chừng thì rollback, không có tiện nghi nào được thêm |
+| A10 | Chọn/ tải vượt 10 ảnh của một tiện nghi | Ô **Thêm ảnh** khoá lại; nếu vượt qua API thì `422` |
+| A11 | Tất cả tiện nghi gốc đã gắn cho phòng | Lưới chọn hiện "Tất cả tiện nghi đã được thêm cho phòng." |
 
 ## §8. Luồng lỗi
 
@@ -137,6 +152,8 @@ Chi tiết (`GET /api/phong/:id`):
 | E3 | 401/403 | `UNAUTHORIZED` / `FORBIDDEN` | Thiếu/sai token, role khác `hotel` | theo `errorHandler` |
 | E4 | 500 | `INTERNAL_ERROR` | Lỗi DB khi tải danh sách/đếm/chi tiết | Cột trái hiện lỗi + nút **Thử lại**; dashboard giữ phòng đang xem |
 | E5 | 422 | `VALIDATION_ERROR` | Gửi duyệt khi hồ sơ phòng còn thiếu mục (danh mục phòng, ngành dịch vụ, loại phòng, tiện nghi, hình ảnh, bảng giá) | `Phòng chưa đủ thông tin để gửi duyệt: <danh sách mục thiếu>` + `errors[]` từng mục |
+| E6 | 422 | `VALIDATION_ERROR` | `POST /tien-nghi-phong/bulk` thiếu `phong_ma`, danh sách rỗng, trùng `tn_ma`, > 50 tiện nghi, > 10 ảnh/tiện nghi, `link` không bắt đầu `/uploads/` | `Dữ liệu không hợp lệ` + `errors[]` từng trường |
+| E7 | 409 | `CONFLICT` | Tiện nghi gửi lên đã gắn cho phòng | `Phòng đã có tiện nghi: <danh sách mã>` |
 
 ## §9. Ánh xạ code
 
@@ -145,12 +162,13 @@ Chi tiết (`GET /api/phong/:id`):
 | Validator | `backend/src/validators/khachsan/phongValidator.js` (`validatePageQuery` thêm `chiChon`; dùng lại `validateListQuery` cho thống kê) |
 | Model | `backend/src/models/khachsan/phongModel.js` (`getPage` lọc `chiChon` + `so_phong_con`; `getStatusCountsByTang`; `getDetail`; `getGroupRooms`; `getHoSo` đếm tiện nghi/ảnh phòng + ảnh tiện nghi/giá để kiểm hồ sơ) |
 | Service | `backend/src/services/khachsan/phongService.js` (`getStats`, `getRoom`, `bulkUpdateTienNghi`) |
-| Service tiện nghi | `backend/src/services/khachsan/tienNghiPhongService.js` (`resolveWritableRoom`, `requestReapproval`) |
-| Model tiện nghi | `backend/src/models/khachsan/tienNghiPhongModel.js` (`getByPhong` quy về đại diện, `updateAmenityOrder`, `updateImageOrder`) |
+| Service tiện nghi | `backend/src/services/khachsan/tienNghiPhongService.js` (`addImage` tự nối `pha_sothutu`/`tn_sothutu`, `addMany`, `resolveWritableRoom`, `requestReapproval`) |
+| Model tiện nghi | `backend/src/models/khachsan/tienNghiPhongModel.js` (`getByPhong` quy về đại diện, `listTienNghiMa`, `nextImageSeq`, `updateAmenityOrder`, `updateImageOrder`) |
+| Thêm nhiều tiện nghi | `backend/src/validators/khachsan/tienNghiPhongValidator.js` (`validateBulkAddBody`), `backend/src/controllers/khachsan/tienNghiPhongController.js` (`addMany`), `backend/src/routes/khachsan/tienNghiPhongRoutes.js` (`POST /tien-nghi-phong/bulk`) |
 | Ảnh phòng | `backend/src/models/khachsan/hinhAnhPhongModel.js`, `backend/src/services/khachsan/hinhAnhPhongService.js` (`getByPhong` quy về đại diện) — hợp đồng tại `UC-KS-PHONG-04` |
 | Controller | `backend/src/controllers/khachsan/phongController.js` (`getStats`, `getById`) |
 | Route | `backend/src/routes/khachsan/phongRoutes.js` (`GET /phong/thong-ke`, `GET /phong/:id` khai báo trước `/:id` khác) |
-| Test | `backend/src/validators/khachsan/phongValidator.test.js`; `backend/src/shared/utils/phongCompleteness.test.js` (mới) |
+| Test | `backend/src/validators/khachsan/phongValidator.test.js`; `backend/src/validators/khachsan/tienNghiPhongValidator.test.js` (mới — `validateBulkAddBody`); `backend/src/shared/utils/phongCompleteness.test.js` (mới) |
 | Kiểm hồ sơ gửi duyệt | `backend/src/shared/utils/phongCompleteness.js` (`ROOM_REQUIREMENTS`, `missingRoomInfo` — dùng chung cho service và test), `backend/src/models/khachsan/phongModel.js` (`getHoSo`), `backend/src/services/khachsan/phongService.js` (`submitForApproval` chặn `422`) |
 | FE Service | `frontend/src/services/khachsan/phongService.js` (`getById`, `getStatsByTang`) |
 | FE Hook | `frontend/src/hooks/usePagedList.js`, `useDebouncedValue.js`, `frontend/src/hooks/useColumnResize.js` (mới) |
@@ -176,6 +194,12 @@ Chi tiết (`GET /api/phong/:id`):
 - [ ] Given đang xem phòng vật lý, Then danh sách tiện nghi + ảnh tiện nghi + ảnh phòng giống hệt phòng đại diện cùng nhóm.
 - [ ] Given thêm/xoá/sắp xếp tiện nghi, ảnh tiện nghi hoặc ảnh phòng ở phòng đại diện, When mở lại phòng vật lý cùng nhóm, Then thấy đúng thay đổi đó.
 - [ ] Given gọi `POST/DELETE /api/tien-nghi-phong`, `PUT .../order-*` hoặc `POST/PUT/DELETE /api/hinh-anh-phong` với id phòng vật lý, Then `409` và dữ liệu phòng đại diện không đổi.
+- [ ] Given chọn 3 tiện nghi trong hộp thoại và lưu, Then `POST /tien-nghi-phong/bulk` trả `201`, phòng có đủ 3 tiện nghi đúng `tn_sothutu`; mở lại thấy mô tả/ảnh chính/ảnh phụ khớp.
+- [ ] Given ảnh của tiện nghi đánh số 0/1, Then `pha_sothutu` lưu đúng thứ tự đã xếp trong hộp thoại.
+- [ ] Given gửi lại tiện nghi đã có cho phòng, Then `409 CONFLICT` và không thêm dòng nào.
+- [ ] Given gửi 11 ảnh hoặc `link` ngoài `/uploads/`, Then `422 VALIDATION_ERROR`.
+- [ ] Given bấm **+ Thêm ảnh** ở khối tiện nghi đã có, Then hộp thoại chỉ hiện tiện nghi đó (không có lưới chọn) và lưu qua `POST /tien-nghi-phong`; ảnh mới có `pha_sothutu` = ảnh cuối + 1 và nằm cuối khối.
+- [ ] Given lỗi giữa transaction của `bulk`, Then rollback: không có tiện nghi nào được ghi, trạng thái phòng không đổi.
 - [ ] Given kéo vách ngăn/←/→/Home/End/double-click, Then bề rộng cột trái đổi trong 240–400px, tải lại trang vẫn giữ; dưới 1024px không cho kéo.
 - [ ] Given màn hình 320 / 375 / 768 / 1024 / 1280 / 1920 / 2560 / 3440px, Then không cuộn ngang, không cắt chữ, drawer `max-w-[90vw]`.
 - [ ] Given xoá phòng cuối của trang cuối, Then danh sách lùi 1 trang và chọn phòng đầu trang.
@@ -192,9 +216,11 @@ Chi tiết (`GET /api/phong/:id`):
 - Trước đây mọi phòng có `nhom_phong_ma` đều bị coi là phòng vật lý, kể cả nhóm mất đại diện; nay các service kiểm tra thêm `dai_dien_ma` nên nhóm mất đại diện được xử lý như phòng độc lập.
 - Trước đây `submitForApproval` chỉ kiểm trạng thái, nên phòng trống hồ sơ vẫn gửi duyệt được; nay service kiểm thêm 6 mục (danh mục phòng, ngành dịch vụ, loại phòng, tiện nghi, ảnh phòng **hoặc** ảnh tiện nghi, giá mặc định đang hiệu lực) và trả `422` kèm danh sách mục thiếu. Panel thông tin trước đây chỉ hiển thị checklist 3 mục để tham khảo; nay checklist 6 mục và khoá nút gửi duyệt.
 - Trước đây phòng chỉ có ảnh thông qua tiện nghi; nay có thêm thư viện ảnh phòng độc lập (`hinhanhphong`) — chi tiết ở `UC-KS-PHONG-04`.
+- Trước đây khối tiện nghi chỉ cho chọn **một** tiện nghi mỗi lần mở hộp thoại (phải mở lại N lần) và mỗi tiện nghi gọi API riêng; nay hộp thoại lưới card cho chọn nhiều tiện nghi, tải ảnh ngay trong hộp thoại và ghi một lần qua `POST /tien-nghi-phong/bulk` trong một transaction.
 
 ## §12. Câu hỏi mở
 
 - Không còn câu hỏi chặn. Đã chốt 13/12/2026: đổi ở `PhongTangPage` (không sửa `KhuTangCRUD`); 3 cột từ 1024px, dashboard giãn hết; cột trái chỉ hiện phòng đại diện + độc lập như cũ; dưới 1024px dùng nút mở drawer; danh sách phân trang server + API đếm riêng; có ô tìm phòng; giữ phòng đang xem và ghim dòng khi đổi trang; panel phải 320px ở `lg`, 380px từ `xl`; cột trái kéo giãn được 240–400px.
 - Cần chốt sau (không chặn): có thêm bộ lọc trạng thái duyệt cho cột trái không; có hiện ảnh thumbnail phòng trong danh sách không (tăng payload).
 - Chốt 14/12/2026 (không cần hỏi lại): “đầy đủ thông tin” = 6 mục ở §3; **hình ảnh** = có ít nhất một ảnh phòng (`hinhanhphong`) **hoặc** ảnh tiện nghi (`tiennghi_phong`); **bảng giá** = ≥ 1 khung giờ có giá mặc định đang hiệu lực > 0 (không đòi đủ mọi khung giờ); chặn ở **cả backend (422) và frontend (khoá nút + checklist)**.
+- Chốt 14/12/2026: thêm nhiều tiện nghi cùng lúc bằng hộp thoại lưới card + vùng Đã chọn (ảnh thêm ngay trong hộp thoại, 10 ảnh/tiện nghi); tiện nghi đã có bị ẩn; phòng đã tạo lưu một transaction qua `POST /tien-nghi-phong/bulk`.

@@ -607,6 +607,11 @@ const PhongTangPage = () => {
                   phong={isCreating ? { phong_ten: "Phòng mới" } : selectedPhong}
                   isCreating={isCreating}
                   isReadOnly={!!parentRoom}
+                  shareNote={
+                    isCreating && creationMode === "bulk"
+                      ? `Chế độ Hàng loạt: bộ tiện nghi này áp dụng cho cả ${draftQuantity} phòng trong dải.`
+                      : ""
+                  }
                   data={currentTnData}
                   loading={isCreating ? false : tn.loading}
                   reload={isCreating ? () => {} : tn.reload}

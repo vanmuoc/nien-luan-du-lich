@@ -10,19 +10,30 @@ import {
   inputCls,
   labelCls,
   primaryBtnCls,
-  outlineBtnCls,
   ghostBtnCls,
   sectionTitleCls,
 } from "./phongShared";
+
+/** Mỗi tiện nghi tối đa 10 ảnh trong một lần thêm (khớp validator backend). */
+const MAX_IMAGES_PER_AMENITY = 10;
+
+/** So khớp tìm kiếm không phân biệt hoa/thường và dấu tiếng Việt. */
+const normalizeText = (value = "") =>
+  String(value)
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
 
 const PhongTienNghiSection = ({
   phong,
   isCreating,
   isReadOnly,
-  data,
+  shareNote = "",
+  data = [],
   loading,
   reload,
-  draftAmenities,
+  draftAmenities = [],
   setDraftAmenities,
   showToast,
   reloadPhong,
@@ -31,30 +42,34 @@ const PhongTienNghiSection = ({
   const locked = !phong && !isCreating;
 
   const [options, setOptions] = useState([]);
-  const [addOpen, setAddOpen] = useState(false);
-  const [tnMa, setTnMa] = useState("");
-  const [images, setImages] = useState([]);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  // Mở hộp thoại từ nút "+ Thêm ảnh" của một khối: chỉ sửa ảnh cho tiện nghi đó.
+  const [presetTnMa, setPresetTnMa] = useState("");
+  const [search, setSearch] = useState("");
+  // [{ tn_ma, tn_ten, images: [{ key, file, preview, mota, isMain }] }]
+  const [selected, setSelected] = useState([]);
   const [saving, setSaving] = useState(false);
 
   // ✅ State local để cập nhật UI ngay lập tức khi sắp xếp
   const [localGroups, setLocalGroups] = useState([]);
+  // Bản `groups` đã đồng bộ vào localGroups (tránh vòng lặp render).
+  const [syncedGroups, setSyncedGroups] = useState(null);
   const [isUpdatingOrder, setIsUpdatingOrder] = useState(false);
 
-  const imagesRef = useRef(images);
-  imagesRef.current = images;
+  // URL xem trước của file đang chờ lưu — thu hồi khi đóng hộp thoại/unmount.
+  const previewsRef = useRef([]);
   useEffect(
-    () => () =>
-      imagesRef.current.forEach((i) => URL.revokeObjectURL(i.preview)),
+    () => () => previewsRef.current.forEach((url) => URL.revokeObjectURL(url)),
     [],
   );
 
   useEffect(() => {
-    if (!addOpen || options.length > 0) return;
+    if (!pickerOpen || options.length > 0) return;
     tienNghiService
       .lookup()
       .then(setOptions)
       .catch((e) => console.error(e));
-  }, [addOpen, options.length]);
+  }, [pickerOpen, options.length]);
 
   // Xây dựng cấu trúc groups từ data hoặc draft
   const groups = useMemo(() => {
@@ -92,10 +107,26 @@ const PhongTienNghiSection = ({
     return [...map.values()];
   }, [data, draftAmenities, isCreating]);
 
-  // Đồng bộ localGroups khi dữ liệu gốc thay đổi
-  useEffect(() => {
+  // Đồng bộ localGroups khi dữ liệu gốc thay đổi (điều chỉnh state ngay trong
+  // render thay vì effect để tránh render dây chuyền).
+  if (syncedGroups !== groups) {
+    setSyncedGroups(groups);
     setLocalGroups(groups);
-  }, [groups]);
+  }
+
+  // Ẩn tiện nghi đã có khỏi danh sách chọn (tránh thêm trùng khối).
+  const availableOptions = useMemo(() => {
+    const existing = new Set(groups.map((group) => group.tn_ma));
+    return options.filter((option) => !existing.has(option.tn_ma));
+  }, [groups, options]);
+
+  const filteredOptions = useMemo(() => {
+    const keyword = normalizeText(search);
+    if (!keyword) return availableOptions;
+    return availableOptions.filter((option) =>
+      normalizeText(option.tn_ten).includes(keyword),
+    );
+  }, [availableOptions, search]);
 
   // ✅ 1. XỬ LÝ SẮP XẾP THỨ TỰ TIỆN NGHI
   const handleMoveAmenity = async (index, direction) => {
@@ -137,7 +168,7 @@ const PhongTienNghiSection = ({
         items: payload,
       });
       reload();
-    } catch (e) {
+    } catch {
       showToast("Lỗi khi sắp xếp tiện nghi", "error");
       setLocalGroups(groups); // Revert nếu lỗi
     } finally {
@@ -200,7 +231,7 @@ const PhongTienNghiSection = ({
       });
       reload();
       if (reloadPhong) reloadPhong(); // Cập nhật lại ảnh chính trên Card
-    } catch (e) {
+    } catch {
       showToast("Lỗi khi sắp xếp ảnh", "error");
       setLocalGroups(groups);
     } finally {
@@ -208,107 +239,229 @@ const PhongTienNghiSection = ({
     }
   };
 
-  const resetAddForm = () => {
-    images.forEach((img) => URL.revokeObjectURL(img.preview));
-    setImages([]);
-    setTnMa("");
+  const trackPreview = (file) => {
+    const url = URL.createObjectURL(file);
+    previewsRef.current.push(url);
+    return url;
+  };
+
+  const revokePreviews = () => {
+    previewsRef.current.forEach((url) => URL.revokeObjectURL(url));
+    previewsRef.current = [];
+  };
+
+  const resetPicker = () => {
+    revokePreviews();
+    setSelected([]);
+    setSearch("");
+    setPresetTnMa("");
   };
 
   const openAdd = (preset = "") => {
-    resetAddForm();
-    setTnMa(preset);
-    setAddOpen(true);
+    resetPicker();
+    if (preset) {
+      const source = (isCreating ? draftAmenities : data || []).find(
+        (item) => item.tn_ma === preset,
+      );
+      setPresetTnMa(preset);
+      setSelected([
+        {
+          tn_ma: preset,
+          tn_ten: source?.tn_ten || "Tiện nghi",
+          images: [],
+        },
+      ]);
+    }
+    setPickerOpen(true);
   };
 
   const closeAdd = () => {
-    resetAddForm();
-    setAddOpen(false);
+    resetPicker();
+    setPickerOpen(false);
   };
 
-  const handleImageChange = (e) => {
-    const files = Array.from(e.target.files);
-    if (files.length === 0) return;
-    const newImages = files.map((file, index) => ({
+  const toggleAmenity = (option) => {
+    const exists = selected.find((item) => item.tn_ma === option.tn_ma);
+    if (exists) {
+      exists.images.forEach((image) => URL.revokeObjectURL(image.preview));
+      setSelected((prev) => prev.filter((item) => item.tn_ma !== option.tn_ma));
+      return;
+    }
+    setSelected((prev) => [
+      ...prev,
+      { tn_ma: option.tn_ma, tn_ten: option.tn_ten, images: [] },
+    ]);
+  };
+
+  const updateSelectedImages = (tnMa, updater) =>
+    setSelected((prev) =>
+      prev.map((item) =>
+        item.tn_ma === tnMa ? { ...item, images: updater(item.images) } : item,
+      ),
+    );
+
+  const handleFiles = (tnMa, event) => {
+    const item = selected.find((entry) => entry.tn_ma === tnMa);
+    const fileList = Array.from(event.target.files || []).filter((file) =>
+      file.type.startsWith("image/"),
+    );
+    event.target.value = null;
+    if (!item || fileList.length === 0) return;
+
+    const room = MAX_IMAGES_PER_AMENITY - item.images.length;
+    if (room <= 0) {
+      showToast(
+        `Mỗi tiện nghi chỉ được tối đa ${MAX_IMAGES_PER_AMENITY} ảnh.`,
+        "error",
+      );
+      return;
+    }
+    if (fileList.length > room) {
+      showToast(`Chỉ nhận thêm ${room} ảnh cho tiện nghi này.`, "error");
+    }
+
+    const additions = fileList.slice(0, room).map((file, index) => ({
+      key: `${tnMa}-${Date.now()}-${index}-${Math.random().toString(16).slice(2, 8)}`,
       file,
-      preview: URL.createObjectURL(file),
+      preview: trackPreview(file),
       mota: "",
-      isMain: images.length === 0 && index === 0,
+      isMain: item.images.length === 0 && index === 0,
     }));
-    setImages((prev) => [...prev, ...newImages]);
-    e.target.value = null;
+
+    updateSelectedImages(tnMa, (list) => [...list, ...additions]);
   };
 
-  const handleRemoveImage = (index) => {
-    URL.revokeObjectURL(images[index].preview);
-    setImages((prev) => prev.filter((_, i) => i !== index));
+  const handleRemoveImage = (tnMa, key) => {
+    const item = selected.find((entry) => entry.tn_ma === tnMa);
+    const target = item?.images.find((image) => image.key === key);
+    if (target) URL.revokeObjectURL(target.preview);
+
+    updateSelectedImages(tnMa, (list) => {
+      const remaining = list.filter((image) => image.key !== key);
+      // Luôn còn đúng một ảnh chính: xoá ảnh chính thì ảnh đầu tiên lên thay.
+      if (remaining.some((image) => image.isMain)) return remaining;
+      return remaining.map((image, index) => ({
+        ...image,
+        isMain: index === 0,
+      }));
+    });
   };
 
-  const handleSetMain = (index) =>
-    setImages((prev) =>
-      prev.map((img, i) => ({ ...img, isMain: i === index })),
+  const handleSetMain = (tnMa, key) =>
+    updateSelectedImages(tnMa, (list) =>
+      list.map((image) => ({ ...image, isMain: image.key === key })),
     );
 
-  const handleMota = (index, value) =>
-    setImages((prev) =>
-      prev.map((img, i) => (i === index ? { ...img, mota: value } : img)),
+  const handleMota = (tnMa, key, value) =>
+    updateSelectedImages(tnMa, (list) =>
+      list.map((image) =>
+        image.key === key ? { ...image, mota: value } : image,
+      ),
     );
 
-  const handleAdd = async () => {
-    if (!tnMa) return showToast("Vui lòng chọn tiện nghi gốc.", "error");
+  const handleMoveFileImage = (tnMa, key, direction) =>
+    updateSelectedImages(tnMa, (list) => {
+      const from = list.findIndex((image) => image.key === key);
+      const to =
+        direction === "top" ? 0 : direction === "up" ? from - 1 : from + 1;
+      if (from < 0 || to < 0 || to >= list.length || to === from) return list;
+      const next = [...list];
+      const [moved] = next.splice(from, 1);
+      next.splice(to, 0, moved);
+      return next;
+    });
+
+  const handleSave = async () => {
+    if (selected.length === 0) {
+      showToast("Vui lòng chọn ít nhất một tiện nghi.", "error");
+      return;
+    }
 
     setSaving(true);
     try {
-      if (isCreating) {
-        const uploadedImages = [];
-        for (const img of images) {
-          const fd = new FormData();
-          fd.append("image", img.file);
-          const uploaded = await phongService.uploadImage(fd);
-          uploadedImages.push({
+      // "+ Thêm ảnh" cho tiện nghi đã gắn: dùng API multipart cũ, ảnh nối tiếp.
+      if (!isCreating && presetTnMa) {
+        if (!phong?.phong_ma)
+          throw new Error("Không tìm thấy thông tin phòng.");
+        const files = selected[0]?.images || [];
+        if (files.length === 0) {
+          showToast("Vui lòng chọn ít nhất một ảnh.", "error");
+          setSaving(false);
+          return;
+        }
+        const formData = new FormData();
+        formData.append("tn_ma", presetTnMa);
+        formData.append("phong_ma", phong.phong_ma);
+        files.forEach((image) => formData.append("images", image.file));
+        formData.append(
+          "metadata",
+          JSON.stringify(
+            files.map((image) => ({
+              mota: image.mota,
+              anhchinh: image.isMain,
+            })),
+          ),
+        );
+        await tienNghiPhongService.addImage(formData);
+        showToast(`Đã thêm ${files.length} ảnh cho tiện nghi!`);
+        closeAdd();
+        reload();
+        if (reloadPhong) reloadPhong();
+        return;
+      }
+
+      // Upload ảnh trước (từng file) rồi mới ghi tiện nghi trong một lần.
+      const amenities = [];
+      for (const item of selected) {
+        const images = [];
+        for (const image of item.images) {
+          const formData = new FormData();
+          formData.append("image", image.file);
+          const uploaded = await phongService.uploadImage(formData);
+          images.push({
             link: uploaded.url,
-            mota: img.mota,
-            anhchinh: img.isMain,
+            mota: image.mota,
+            anhchinh: image.isMain,
           });
         }
+        amenities.push({ tn_ma: item.tn_ma, tn_ten: item.tn_ten, images });
+      }
 
-        const tnTen = options.find((o) => o.tn_ma === tnMa)?.tn_ten || "";
+      if (isCreating) {
         setDraftAmenities((prev) => {
-          const existingIndex = prev.findIndex((i) => i.tn_ma === tnMa);
-          if (existingIndex > -1) {
-            const newArr = [...prev];
-            newArr[existingIndex].images = [
-              ...newArr[existingIndex].images,
-              ...uploadedImages,
-            ];
-            return newArr;
-          } else {
-            return [
-              ...prev,
-              { tn_ma: tnMa, tn_ten: tnTen, images: uploadedImages },
-            ];
-          }
+          const next = prev.map((entry) => ({
+            ...entry,
+            images: [...entry.images],
+          }));
+          amenities.forEach((amenity) => {
+            const index = next.findIndex(
+              (entry) => entry.tn_ma === amenity.tn_ma,
+            );
+            if (index > -1) {
+              next[index] = {
+                ...next[index],
+                images: [...next[index].images, ...amenity.images],
+              };
+            } else {
+              next.push({
+                tn_ma: amenity.tn_ma,
+                tn_ten: amenity.tn_ten,
+                images: amenity.images,
+              });
+            }
+          });
+          return next;
         });
-
-        showToast("Đã thêm nháp tiện nghi!");
+        showToast(`Đã thêm ${amenities.length} tiện nghi nháp!`);
       } else {
         if (!phong?.phong_ma)
-          return showToast("Lỗi: Không tìm thấy thông tin phòng.", "error");
+          throw new Error("Không tìm thấy thông tin phòng.");
 
-        const fd = new FormData();
-        fd.append("tn_ma", tnMa);
-        fd.append("phong_ma", phong.phong_ma);
-
-        if (images.length > 0) {
-          images.forEach((img) => fd.append("images", img.file));
-          const metadata = images.map((img) => ({
-            mota: img.mota,
-            anhchinh: img.isMain,
-          }));
-          fd.append("metadata", JSON.stringify(metadata));
-        }
-
-        await tienNghiPhongService.addImage(fd);
-        showToast("Thêm tiện nghi thành công!");
+        await tienNghiPhongService.addMany({
+          phong_ma: phong.phong_ma,
+          amenities: amenities.map(({ tn_ma, images }) => ({ tn_ma, images })),
+        });
+        showToast(`Đã thêm ${amenities.length} tiện nghi!`);
       }
 
       closeAdd();
@@ -318,7 +471,10 @@ const PhongTienNghiSection = ({
         if (reloadPhong) reloadPhong();
       }
     } catch (e) {
-      showToast(e.response?.data?.message || "Lỗi khi thêm", "error");
+      showToast(
+        e.response?.data?.message || e.message || "Lỗi khi thêm tiện nghi",
+        "error",
+      );
     } finally {
       setSaving(false);
     }
@@ -338,10 +494,20 @@ const PhongTienNghiSection = ({
       showToast("Đã gỡ tiện nghi!");
       reload();
       if (reloadPhong) reloadPhong();
-    } catch (e) {
+    } catch {
       showToast("Lỗi khi gỡ", "error");
     }
   };
+
+  let saveLabel = "Lưu tiện nghi";
+  if (saving) saveLabel = "Đang lưu...";
+  else if (presetTnMa) saveLabel = "Lưu ảnh";
+  else if (isCreating)
+    saveLabel = `Lưu nháp${selected.length ? ` (${selected.length})` : ""}`;
+  else if (selected.length) saveLabel = `Lưu ${selected.length} tiện nghi`;
+
+  const presetTen =
+    localGroups.find((group) => group.tn_ma === presetTnMa)?.tn_ten || "";
 
   return (
     <section>
@@ -358,6 +524,13 @@ const PhongTienNghiSection = ({
           </button>
         )}
       </div>
+
+      {!locked && !isReadOnly && shareNote && (
+        <p className="mb-3 flex items-start gap-1.5 rounded-sm border border-dashed border-blue-300 bg-blue-50 px-3 py-2 text-xs text-blue-700">
+          <span className="material-symbols-outlined text-[16px]">info</span>
+          <span className="min-w-0">{shareNote}</span>
+        </p>
+      )}
 
       {locked ? (
         <div className="flex items-center gap-3 rounded-sm border border-dashed border-blue-500/40 bg-blue-50 px-4 py-5 text-sm text-slate-600">
@@ -520,15 +693,16 @@ const PhongTienNghiSection = ({
       )}
 
       <Modal
-        isOpen={addOpen}
+        isOpen={pickerOpen}
         onClose={closeAdd}
         title={
-          tnMa
-            ? `Thêm ảnh cho: ${options.find((o) => o.tn_ma === tnMa)?.tn_ten || ""}`
+          presetTnMa
+            ? `Thêm ảnh cho: ${presetTen}`
             : "Thêm tiện nghi cho phòng"
         }
         subtitle={phong?.phong_ten}
-        maxWidth="max-w-xl"
+        maxWidth="max-w-[80vw]"
+        maxHeight="max-h-[80dvh]"
         footer={
           <>
             <button type="button" onClick={closeAdd} className={ghostBtnCls}>
@@ -536,109 +710,260 @@ const PhongTienNghiSection = ({
             </button>
             <button
               type="button"
-              onClick={handleAdd}
-              disabled={saving}
+              onClick={handleSave}
+              disabled={
+                saving ||
+                selected.length === 0 ||
+                (!!presetTnMa && selected[0]?.images.length === 0)
+              }
               className={primaryBtnCls}
             >
-              {saving
-                ? "Đang lưu..."
-                : isCreating
-                  ? "Lưu nháp"
-                  : "Lưu tiện nghi"}
+              {saveLabel}
             </button>
           </>
         }
       >
         <div className="space-y-5">
-          <div>
-            <label className={labelCls}>
-              Chọn tiện nghi <span className="text-red-500">*</span>
-            </label>
-            <select
-              className={inputCls}
-              value={tnMa}
-              onChange={(e) => setTnMa(e.target.value)}
-              disabled={!!tnMa}
-            >
-              <option value="">-- Chọn tiện nghi --</option>
-              {options.map((o) => (
-                <option key={o.tn_ma} value={o.tn_ma}>
-                  {o.tn_ten}
-                </option>
-              ))}
-            </select>
-          </div>
+          {!presetTnMa && (
+            <div>
+              <label className={labelCls}>
+                Chọn tiện nghi <span className="text-red-500">*</span>
+              </label>
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Tìm tiện nghi (gõ không dấu vẫn được)..."
+                className={inputCls}
+              />
 
-          <div>
-            <label className={labelCls}>Hình ảnh & Mô tả chi tiết</label>
-
-            {images.length > 0 && (
-              <div className="mb-3 space-y-3">
-                {images.map((img, idx) => (
-                  <div
-                    key={idx}
-                    className="flex gap-3 rounded-lg border border-slate-200 bg-white p-3"
-                  >
-                    <div className="relative h-24 w-24 shrink-0 overflow-hidden rounded-lg border border-slate-200">
-                      <img
-                        src={img.preview}
-                        alt="preview"
-                        className="h-full w-full object-cover"
-                      />
+              {availableOptions.length === 0 ? (
+                <p className="mt-3 text-sm italic text-slate-400">
+                  Tất cả tiện nghi đã được thêm cho phòng.
+                </p>
+              ) : filteredOptions.length === 0 ? (
+                <p className="mt-3 text-sm italic text-slate-400">
+                  Không tìm thấy tiện nghi phù hợp.
+                </p>
+              ) : (
+                <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
+                  {filteredOptions.map((option) => {
+                    const active = selected.some(
+                      (item) => item.tn_ma === option.tn_ma,
+                    );
+                    return (
                       <button
+                        key={option.tn_ma}
                         type="button"
-                        onClick={() => handleRemoveImage(idx)}
-                        title="Xóa ảnh này"
-                        className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-red-500 text-white shadow-sm hover:bg-red-600"
+                        aria-pressed={active}
+                        title={option.tn_ten}
+                        onClick={() => toggleAmenity(option)}
+                        className={`flex min-w-0 items-start gap-2 rounded-lg border px-3 py-2 text-left text-sm transition ${
+                          active
+                            ? "border-blue-500 bg-blue-50 font-medium text-blue-700"
+                            : "border-slate-200 bg-white text-slate-700 hover:border-blue-300 hover:bg-blue-50/60"
+                        }`}
                       >
-                        <span className="material-symbols-outlined text-[14px]">
-                          close
+                        <span className="material-symbols-outlined shrink-0 text-[20px]">
+                          {iconForTienNghi(option.tn_ten)}
+                        </span>
+                        <span className="min-w-0 flex-1 whitespace-normal break-words leading-snug">
+                          {option.tn_ten}
+                        </span>
+                        <span
+                          className={`material-symbols-outlined mt-0.5 shrink-0 text-[18px] ${
+                            active ? "text-blue-600" : "text-slate-300"
+                          }`}
+                        >
+                          {active ? "check_circle" : "add_circle"}
                         </span>
                       </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {selected.length > 0 && (
+            <div>
+              <label className={labelCls}>Đã chọn ({selected.length})</label>
+              <div className="space-y-3">
+                {selected.map((item) => (
+                  <div
+                    key={item.tn_ma}
+                    className="rounded-xl border border-slate-200 bg-white p-3"
+                  >
+                    <div className="mb-2 flex items-start justify-between gap-2 border-b border-slate-100 pb-2">
+                      <div className="flex min-w-0 flex-wrap items-center gap-2">
+                        <span className="material-symbols-outlined shrink-0 text-[20px] text-blue-600">
+                          {iconForTienNghi(item.tn_ten)}
+                        </span>
+                        <span className="min-w-0 whitespace-normal break-words text-sm font-semibold text-slate-800">
+                          {item.tn_ten}
+                        </span>
+                        <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-500">
+                          {item.images.length}/{MAX_IMAGES_PER_AMENITY} ảnh
+                        </span>
+                      </div>
+
+                      {!presetTnMa && (
+                        <button
+                          type="button"
+                          onClick={() => toggleAmenity(item)}
+                          className="shrink-0 text-xs font-medium text-red-500 hover:underline"
+                        >
+                          Bỏ chọn
+                        </button>
+                      )}
                     </div>
 
-                    <div className="flex flex-1 flex-col justify-between">
+                    {item.images.length > 0 && (
+                      <div className="mb-2 space-y-2">
+                        {item.images.map((image, imageIndex) => (
+                          <div
+                            key={image.key}
+                            className="flex flex-col gap-2 rounded-lg border border-slate-200 p-2 sm:flex-row sm:items-center"
+                          >
+                            <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-lg border border-slate-200">
+                              <img
+                                src={image.preview}
+                                alt="preview"
+                                className="h-full w-full object-cover"
+                              />
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleRemoveImage(item.tn_ma, image.key)
+                                }
+                                title="Xóa ảnh này"
+                                className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-red-500 text-white shadow-sm hover:bg-red-600"
+                              >
+                                <span className="material-symbols-outlined text-[14px]">
+                                  close
+                                </span>
+                              </button>
+                            </div>
+
+                            <div className="flex min-w-0 flex-1 flex-col gap-2">
+                              <input
+                                type="text"
+                                placeholder="Nhập mô tả cho ảnh này..."
+                                className={inputCls}
+                                value={image.mota}
+                                onChange={(e) =>
+                                  handleMota(
+                                    item.tn_ma,
+                                    image.key,
+                                    e.target.value,
+                                  )
+                                }
+                              />
+                              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                                <label className="flex cursor-pointer items-center gap-2">
+                                  <input
+                                    type="radio"
+                                    name={`main-image-${item.tn_ma}`}
+                                    checked={image.isMain}
+                                    onChange={() =>
+                                      handleSetMain(item.tn_ma, image.key)
+                                    }
+                                    className="h-4 w-4 accent-blue-500"
+                                  />
+                                  <span
+                                    className={`text-sm ${image.isMain ? "font-semibold text-blue-600" : "text-slate-600"}`}
+                                  >
+                                    Ảnh chính
+                                  </span>
+                                </label>
+                                <span className="text-xs text-slate-400">
+                                  #{imageIndex + 1}
+                                </span>
+                                <div className="ml-auto flex items-center rounded-md border border-slate-200 bg-slate-50">
+                                  <button
+                                    type="button"
+                                    disabled={imageIndex === 0}
+                                    onClick={() =>
+                                      handleMoveFileImage(item.tn_ma, image.key, "top")
+                                    }
+                                    aria-label="Đưa ảnh lên đầu"
+                                    title="Đưa ảnh lên đầu"
+                                    className="p-1 text-slate-500 hover:text-blue-600 disabled:opacity-30"
+                                  >
+                                    <span className="material-symbols-outlined text-[18px]">
+                                      vertical_align_top
+                                    </span>
+                                  </button>
+                                  <div className="h-4 w-px bg-slate-300" />
+                                  <button
+                                    type="button"
+                                    disabled={imageIndex === 0}
+                                    onClick={() =>
+                                      handleMoveFileImage(item.tn_ma, image.key, "up")
+                                    }
+                                    aria-label="Đưa ảnh lên"
+                                    title="Đưa ảnh lên"
+                                    className="p-1 text-slate-500 hover:text-blue-600 disabled:opacity-30"
+                                  >
+                                    <span className="material-symbols-outlined text-[18px]">
+                                      arrow_upward
+                                    </span>
+                                  </button>
+                                  <div className="h-4 w-px bg-slate-300" />
+                                  <button
+                                    type="button"
+                                    disabled={
+                                      imageIndex === item.images.length - 1
+                                    }
+                                    onClick={() =>
+                                      handleMoveFileImage(item.tn_ma,
+                                        image.key,
+                                        "down",
+                                      )
+                                    }
+                                    aria-label="Đưa ảnh xuống"
+                                    title="Đưa ảnh xuống"
+                                    className="p-1 text-slate-500 hover:text-blue-600 disabled:opacity-30"
+                                  >
+                                    <span className="material-symbols-outlined text-[18px]">
+                                      arrow_downward
+                                    </span>
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    <label
+                      className={`inline-flex items-center gap-2 rounded-lg border-2 border-dashed px-3 py-2 text-sm font-medium transition ${
+                        item.images.length >= MAX_IMAGES_PER_AMENITY
+                          ? "cursor-not-allowed border-slate-200 text-slate-400"
+                          : "cursor-pointer border-slate-300 text-slate-600 hover:border-blue-500 hover:bg-blue-50"
+                      }`}
+                    >
+                      <span className="material-symbols-outlined text-[18px]">
+                        add_photo_alternate
+                      </span>
+                      Thêm ảnh
                       <input
-                        type="text"
-                        placeholder="Nhập mô tả cho ảnh này..."
-                        className={inputCls}
-                        value={img.mota}
-                        onChange={(e) => handleMota(idx, e.target.value)}
+                        type="file"
+                        accept="image/*"
+                        multiple
+                        className="hidden"
+                        disabled={
+                          item.images.length >= MAX_IMAGES_PER_AMENITY
+                        }
+                        onChange={(e) => handleFiles(item.tn_ma, e)}
                       />
-                      <label className="mt-2 flex cursor-pointer items-center gap-2">
-                        <input
-                          type="radio"
-                          name="mainImage"
-                          checked={img.isMain}
-                          onChange={() => handleSetMain(idx)}
-                          className="h-4 w-4 accent-blue-500"
-                        />
-                        <span
-                          className={`text-sm ${img.isMain ? "font-semibold text-blue-600" : "text-slate-600"}`}
-                        >
-                          Chọn làm ảnh chính
-                        </span>
-                      </label>
-                    </div>
+                    </label>
                   </div>
                 ))}
               </div>
-            )}
-
-            <label className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border-2 border-dashed border-slate-300 bg-white py-3 text-sm font-medium text-slate-600 transition hover:border-blue-500 hover:bg-blue-50">
-              <span className="material-symbols-outlined text-[20px]">
-                add_photo_alternate
-              </span>
-              Thêm ảnh mới
-              <input
-                type="file"
-                accept="image/*"
-                multiple
-                onChange={handleImageChange}
-                className="hidden"
-              />
-            </label>
-          </div>
+            </div>
+          )}
         </div>
       </Modal>
     </section>

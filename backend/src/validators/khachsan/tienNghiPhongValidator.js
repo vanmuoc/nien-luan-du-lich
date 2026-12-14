@@ -2,6 +2,11 @@
 const { AppError } = require('../../shared/errors/AppError');
 const { str, optionalStr } = require('../common');
 
+const MAX_AMENITIES_PER_REQUEST = 50;
+const MAX_IMAGES_PER_AMENITY = 10;
+const MAX_LINK = 500;
+const MAX_MOTA = 255;
+
 function fail(errors) {
   throw new AppError('VALIDATION_ERROR', 422, 'Dữ liệu không hợp lệ', errors);
 }
@@ -108,10 +113,91 @@ function validateImageOrder(body = {}) {
   return { phongMa, tnMa, items };
 }
 
+/**
+ * Body thêm **nhiều tiện nghi** cùng lúc cho phòng đã tạo:
+ * `{ phong_ma, amenities: [{ tn_ma, images: [{ link, mota, anhchinh }] }] }`.
+ * Ảnh đã được upload trước qua `POST /phong/upload-image`.
+ */
+function validateBulkAddBody(body = {}) {
+  const errors = [];
+  const phongMa = readCode(errors, 'phong_ma', body.phong_ma, 'mã phòng');
+
+  if (!Array.isArray(body.amenities) || body.amenities.length === 0) {
+    errors.push({ field: 'amenities', message: 'Chọn ít nhất một tiện nghi' });
+    if (errors.length) fail(errors);
+    return { phong_ma: phongMa, amenities: [] };
+  }
+  if (body.amenities.length > MAX_AMENITIES_PER_REQUEST) {
+    errors.push({
+      field: 'amenities',
+      message: `Mỗi lần chỉ thêm tối đa ${MAX_AMENITIES_PER_REQUEST} tiện nghi`,
+    });
+  }
+
+  const seen = new Set();
+  const amenities = body.amenities.map((amenity, index) => {
+    const tnMa = readCode(errors, `amenities[${index}].tn_ma`, amenity?.tn_ma, 'mã tiện nghi');
+    if (tnMa && seen.has(tnMa)) {
+      errors.push({
+        field: `amenities[${index}].tn_ma`,
+        message: 'Tiện nghi bị lặp trong cùng một lần lưu',
+      });
+    }
+    if (tnMa) seen.add(tnMa);
+
+    const rawImages = amenity?.images;
+    if (rawImages !== undefined && rawImages !== null && !Array.isArray(rawImages)) {
+      errors.push({
+        field: `amenities[${index}].images`,
+        message: 'Danh sách ảnh không hợp lệ',
+      });
+    }
+    const list = Array.isArray(rawImages) ? rawImages : [];
+    if (list.length > MAX_IMAGES_PER_AMENITY) {
+      errors.push({
+        field: `amenities[${index}].images`,
+        message: `Mỗi tiện nghi tối đa ${MAX_IMAGES_PER_AMENITY} ảnh`,
+      });
+    }
+
+    const images = list.map((image, imageIndex) => {
+      const linkField = `amenities[${index}].images[${imageIndex}].link`;
+      const link = optionalStr(image?.link);
+      if (!link) {
+        errors.push({ field: linkField, message: 'Thiếu đường dẫn ảnh' });
+      } else if (!link.startsWith('/uploads/')) {
+        errors.push({ field: linkField, message: 'Đường dẫn ảnh phải bắt đầu bằng /uploads/' });
+      } else if (link.length > MAX_LINK) {
+        errors.push({ field: linkField, message: `Đường dẫn ảnh tối đa ${MAX_LINK} ký tự` });
+      }
+
+      const mota = optionalStr(image?.mota);
+      if (mota && mota.length > MAX_MOTA) {
+        errors.push({
+          field: `amenities[${index}].images[${imageIndex}].mota`,
+          message: `Mô tả ảnh tối đa ${MAX_MOTA} ký tự`,
+        });
+      }
+
+      return {
+        link,
+        mota,
+        anhchinh: image?.anhchinh === true || image?.anhchinh === 'true',
+      };
+    });
+
+    return { tn_ma: tnMa, images };
+  });
+
+  if (errors.length) fail(errors);
+  return { phong_ma: phongMa, amenities };
+}
+
 module.exports = {
   validatePhongQuery,
   validateRemoveQuery,
   validateAddImageBody,
+  validateBulkAddBody,
   validateAmenityOrder,
   validateImageOrder,
 };

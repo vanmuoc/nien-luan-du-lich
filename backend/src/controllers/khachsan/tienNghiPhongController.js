@@ -65,6 +65,20 @@ const TienNghiPhongController = {
     }
   },
 
+  /** Thêm nhiều tiện nghi cùng lúc cho phòng đã tạo (ảnh đã upload trước). */
+  addMany: async (req, res, next) => {
+    try {
+      const { phong_ma, amenities } = req.body;
+      const data = await TienNghiPhongService.addMany(getHotelId(req), {
+        phong_ma,
+        amenities,
+      });
+      return created(res, data, `Đã thêm ${amenities.length} tiện nghi`);
+    } catch (error) {
+      return next(error);
+    }
+  },
+
   removeTienNghi: async (req, res, next) => {
     try {
       const { phongMa, tnMa } = req.validatedQuery;

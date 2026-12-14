@@ -172,6 +172,7 @@ export const Modal = ({
   children,
   footer,
   maxWidth = "max-w-lg",
+  maxHeight = "max-h-[90dvh]",
 }) => {
   useEffect(() => {
     if (!isOpen) return;
@@ -188,7 +189,7 @@ export const Modal = ({
         onClick={onClose}
       />
       <div
-        className={`relative flex max-h-[90dvh] w-full ${maxWidth} flex-col overflow-hidden rounded-xl bg-white shadow-2xl`}
+        className={`relative flex ${maxHeight} w-full ${maxWidth} flex-col overflow-hidden rounded-xl bg-white shadow-2xl`}
       >
         <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-6 py-4">
           <div className="min-w-0">

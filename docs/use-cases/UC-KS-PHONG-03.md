@@ -30,6 +30,7 @@ Khách sạn thêm phòng vào một tầng theo đúng 3 chế độ: **Hàng l
 - **Đại diện** (`representative`): tạo 1 phòng đại diện (`is_dai_dien = true`) + `đến − từ + 1` phòng vật lý cùng `nhom_phong_ma` dạng `GRP<timestamp>`; tên phòng con = `tiền tố + số + hậu tố`.
 - Mỗi phòng đại diện hoặc phòng độc lập có **một** bản ghi trạng thái `TTDP01` (Chưa gửi duyệt); phòng vật lý **không** có bản ghi trạng thái riêng và kế thừa trạng thái của đại diện.
 - Tiện nghi + ảnh chỉ ghi cho phòng đại diện hoặc phòng độc lập; phòng vật lý đọc ké của đại diện (`TienNghiPhongModel.getByPhong`).
+- Chọn **nhiều tiện nghi cùng lúc** trong một lần: mỗi tiện nghi ghi `tn_sothutu` theo đúng thứ tự người dùng xếp, mỗi ảnh ghi `pha_sothutu` theo thứ tự trong tiện nghi, tối đa 10 ảnh/tiện nghi. Chế độ Hàng loạt áp dụng bộ tiện nghi đó cho **mọi phòng trong dải**; chế độ Đại diện chỉ phòng đại diện lưu, phòng con đọc ké.
 - Ảnh phòng (`images[]`) ghi cho phòng đại diện hoặc phòng độc lập (bảng `hinhanhphong`, ảnh đầu tiên là ảnh chính nếu client không chỉ định); phòng vật lý đọc ké qua `HinhAnhPhongModel.getByPhong`. Cả **3 chế độ** đều nhận ảnh phòng: `single` (1 phòng), `representative` (chỉ phòng đại diện lưu, phòng con đọc ké), `bulk` (mỗi phòng trong dải nhận cùng bộ ảnh, tối đa 20 ảnh/phòng).
 - Bảng giá mặc định (`rates`) chỉ ghi khi `gp_giathue > 0`; với phòng đại diện, `so_luong = max(số phòng vật lý, 1)`. Đợt giá đặc biệt (`dots`) ghi cho từng phòng được tạo.
 - Toàn bộ phòng + trạng thái + bảng giá + tiện nghi/ảnh nằm trong **một transaction**: lỗi giữa chừng thì rollback, không để lại bản ghi dở.
@@ -55,7 +56,7 @@ Khách sạn thêm phòng vào một tầng theo đúng 3 chế độ: **Hàng l
 | `den_phong` | số | Có với `bulk`/`representative` | nguyên ≥ 1; `den_phong − tu_phong + 1 ≤ 200` |
 | `rates[]` | mảng | Không | `{ kg_ma, gp_giathue, so_luong }`; chỉ ghi dòng có `gp_giathue > 0` |
 | `dots[]` | mảng | Không | `{ ten_dot ≤ 100, ngay_bat_dau, ngay_ket_thuc, chi_tiet[] }` |
-| `amenities[]` | mảng | Không | `{ tn_ma, images: [{ link, mota, anhchinh }] }`; ảnh đã tải qua API upload |
+| `amenities[]` | mảng | Không | `{ tn_ma, images: [{ link, mota, anhchinh }] }`; ảnh đã tải qua API upload; tối đa 50 tiện nghi, 10 ảnh/tiện nghi, `link` bắt đầu bằng `/uploads/` |
 | `images[]` | mảng | Không | `{ link, mota?, anhchinh? }`; tối đa 20 ảnh, `link` bắt đầu bằng `/uploads/` và ≤ 500 ký tự, `mota` ≤ 255 ký tự; chỉ dùng với `single`/`representative` (hợp đồng chi tiết tại `UC-KS-PHONG-04`) |
 
 `POST /api/phong/upload-image` — `multipart/form-data`, một file ở field `image`:
@@ -100,7 +101,7 @@ Khách sạn thêm phòng vào một tầng theo đúng 3 chế độ: **Hàng l
    - 1 phòng: **Tên phòng** (*).
    - Đại diện: **Tên phòng đại diện** (*), **Tiền tố**, **Hậu tố**, **Từ số phòng** (*), **Đến số phòng** (*).
 5. Panel hiện xem trước số phòng sẽ tạo và tên tương ứng; `den < tu` thì khoá nút gửi và báo lỗi.
-6. (Tuỳ chọn) bấm **+ Thêm tiện nghi**: chọn tiện nghi, tải từng ảnh qua `POST /phong/upload-image`, sắp xếp/chọn ảnh chính, bấm **Lưu nháp** để đưa vào danh sách chờ gửi. Khối **Thư viện ảnh phòng** phía trên cho tải ảnh phòng nháp qua `POST /hinh-anh-phong/upload` (chỉ bật ở chế độ 1 phòng/Đại diện).
+6. (Tuỳ chọn) bấm **+ Thêm tiện nghi**: hộp thoại mở lưới **card tiện nghi** (có ô tìm kiếm, gõ không dấu vẫn khớp) — bấm card để chọn/bỏ chọn, chọn được **nhiều tiện nghi cùng lúc**; tiện nghi đã có bị ẩn khỏi lưới. Vùng **Đã chọn (N)** bên dưới mỗi tiện nghi một card cho tải ảnh trực tiếp (`POST /phong/upload-image`), nhập mô tả, chọn **Ảnh chính** và đổi thứ tự ảnh (lên đầu/↑/↓, tối đa 10 ảnh/tiện nghi). Bấm **Lưu nháp** để đưa cả bộ vào danh sách chờ gửi. Khối **Thư viện ảnh phòng** phía trên cho tải ảnh phòng nháp qua `POST /hinh-anh-phong/upload` (bật ở cả 3 chế độ).
 7. Bấm nút gửi (`Tạo các phòng` / `Thêm phòng` / `Tạo phòng & Đại diện`): FE gọi `POST /phong` với `mode`, thông tin phòng, `rates`, `dots`, `amenities`, `images`.
 8. Service kiểm tra tầng thuộc khách sạn, dựng danh sách phòng theo chế độ, kiểm tra trùng tên trong khách sạn, rồi mở transaction ghi phòng → trạng thái → bảng giá → đợt giá → tiện nghi/ảnh → ảnh phòng.
 9. Thành công: toast **Thêm phòng thành công!**, panel đóng, chọn phòng đại diện/phòng đầu tiên vừa tạo, tải lại danh sách + badge **Tổng/Chờ duyệt/Đã duyệt**.
@@ -113,7 +114,9 @@ Khách sạn thêm phòng vào một tầng theo đúng 3 chế độ: **Hàng l
 | A1 | `bulk`/`representative` để trống tiền tố + hậu tố | Tên tự sinh `Phòng 1`, `Phòng 2`… |
 | A2 | `representative` chỉ có 1 số phòng (từ = đến) | Tạo 1 đại diện + 1 phòng vật lý |
 | A3 | Không thêm tiện nghi/ảnh | Phòng vẫn tạo thành công, chưa có ảnh/tiện nghi |
-| A4 | Tải nhiều ảnh cho một tiện nghi | Mỗi ảnh là một dòng `tiennghi_phong` cùng `tn_ma`; ảnh đánh dấu `anhchinh` hiển thị nhãn **Chính** |
+| A4 | Thêm nhiều tiện nghi cùng lúc (có/không kèm ảnh) | Mỗi tiện nghi là một khối riêng, ghi đủ `tiennghi_phong` theo `tn_sothutu` đã xếp; ảnh đánh dấu `anhchinh` hiển thị nhãn **Chính** |
+| A4b | Ảnh tiện nghi nhiều hơn hạn mức | Ô **Thêm ảnh** khoá khi đủ 10 ảnh/tiện nghi; API trả `422` nếu vượt |
+| A4c | Chế độ Hàng loạt với `N` phòng | Khối Tiện nghi phòng hiện banner *“Chế độ Hàng loạt: bộ tiện nghi này áp dụng cho cả N phòng trong dải.”*; bộ tiện nghi nháp áp cho mọi phòng trong dải |
 | A5 | Gửi `rates` toàn 0 hoặc bỏ trống | Không ghi bảng giá; phòng vẫn tạo, tiến độ “Đã thiết lập bảng giá” chưa đạt |
 | A6 | Tạo thất bại giữa transaction | Rollback toàn bộ; danh sách và số đếm không đổi, panel giữ dữ liệu đã nhập |
 | A7 | Panel đang mở, đổi tab | Giữ các trường chung đã nhập; trường riêng của tab trước không gửi lên |
@@ -154,6 +157,8 @@ Khách sạn thêm phòng vào một tầng theo đúng 3 chế độ: **Hàng l
 - [ ] Given chọn **1 phòng** và nhập `Suite Colline`, When gửi, Then tạo đúng 1 phòng độc lập mang tên đó.
 - [ ] Given chọn **Đại diện**, nhập `Family 1`, tiền tố `Family`, từ 2 đến 4, When gửi, Then tạo `Family 1` (đại diện) + `Family2..Family4` cùng `nhom_phong_ma`, chỉ đại diện có `TTDP01`.
 - [ ] Given tạo kèm tiện nghi có 3 ảnh, Then phòng đại diện/độc lập có 3 dòng `tiennghi_phong`; phòng vật lý cùng nhóm đọc được đúng 3 ảnh đó.
+- [ ] Given chọn 3 tiện nghi cùng lúc ở bất kỳ chế độ nào, Then cả 3 khối hiện trong **Đã chọn**, lưu xong phòng có đủ 3 tiện nghi với `tn_sothutu` 0/1/2 đúng thứ tự đã xếp; chế độ Hàng loạt áp dụng cho mọi phòng trong dải.
+- [ ] Given một tiện nghi có 2 ảnh đánh số 0/1, Then ảnh `#1` là ảnh chính và `pha_sothutu` khớp thứ tự đã kéo/đổi trong hộp thoại.
 - [ ] Given tạo 1 phòng/Đại diện kèm 3 ảnh phòng nháp, Then phòng đại diện/độc lập có 3 dòng `hinhanhphong`, ảnh đầu là ảnh chính; phòng vật lý cùng nhóm đọc được đúng 3 ảnh đó.
 - [ ] Given chế độ Hàng loạt tạo 4 phòng kèm 3 ảnh nháp, Then cả 4 phòng đều có 3 dòng `hinhanhphong` cùng thứ tự 0/1/2, ảnh đầu là ảnh chính.
 - [ ] Given mở chi tiết phòng vật lý, Then thấy ảnh/tiện nghi kế thừa, ghi chú thuộc đại diện và không có nút **Gửi duyệt**.
@@ -177,4 +182,5 @@ Khách sạn thêm phòng vào một tầng theo đúng 3 chế độ: **Hàng l
 ## §12. Câu hỏi mở
 
 - Không có. Đã chốt 13/12/2026: giữ đúng 3 chế độ; tên phòng theo `tiền tố + số + hậu tố` (trim, không tự chèn dấu cách); phòng vật lý không có trạng thái/tiện nghi riêng; chỉ đại diện được gửi duyệt.
-- Cần chốt sau (không chặn): có cho phép sửa `mode`/tách nhóm sau khi tạo không; có giới hạn số ảnh mỗi tiện nghi ở tầng API không (hiện validator không giới hạn).
+- Chốt 14/12/2026: thêm nhiều tiện nghi cùng lúc bằng hộp thoại **lưới card + vùng Đã chọn** (ảnh thêm ngay trong hộp thoại, 10 ảnh/tiện nghi); tiện nghi đã có bị ẩn; chế độ Hàng loạt có banner "áp dụng cho cả N phòng"; thứ tự tiện nghi/ảnh lưu theo `tn_sothutu`/`pha_sothutu`.
+- Cần chốt sau (không chặn): có cho phép sửa `mode`/tách nhóm sau khi tạo không.

@@ -244,9 +244,9 @@ const PhongService = {
         // Tiện nghi ban đầu (mỗi tiện nghi có thể có nhiều ảnh).
         // Chỉ phòng đại diện (hoặc phòng độc lập) lưu bản ghi; phòng vật lý đọc ké.
         if (plan.isDaiDien || !plan.nhomPhongMa) {
-          for (const amenity of payload.amenities) {
+          for (const [amenityIndex, amenity] of payload.amenities.entries()) {
             const images = amenity.images.length ? amenity.images : [null];
-            for (const image of images) {
+            for (const [imageIndex, image] of images.entries()) {
               await TienNghiPhongModel.insertImage(
                 {
                   tn_ma: amenity.tn_ma,
@@ -255,7 +255,8 @@ const PhongService = {
                   pha_link: image?.link ?? null,
                   pha_anhchinh: image?.anhchinh ?? false,
                   pha_mota: image?.mota ?? null,
-                  pha_sothutu: 1,
+                  pha_sothutu: imageIndex,
+                  tn_sothutu: amenityIndex,
                 },
                 client
               );
