@@ -14,6 +14,7 @@ import {
 const SuaPhongPanel = ({ phong, ksMa, onSuccess, onCancel }) => {
   const [formData, setFormData] = useState({
     phong_ten: "",
+    phong_so: "",
     phong_succhua: 2,
     dmp_ma: "",
     lp_ma: "",
@@ -28,6 +29,7 @@ const SuaPhongPanel = ({ phong, ksMa, onSuccess, onCancel }) => {
     if (phong) {
       setFormData({
         phong_ten: phong.phong_ten || "",
+        phong_so: phong.phong_so || "",
         phong_succhua: phong.phong_succhua || 2,
         dmp_ma: phong.dmp_ma || "",
         lp_ma: phong.lp_ma || "",
@@ -94,17 +96,33 @@ const SuaPhongPanel = ({ phong, ksMa, onSuccess, onCancel }) => {
         </div>
       )}
 
-      <div>
-        <label className={labelCls}>
-          Tên phòng <span className="text-red-500">*</span>
-        </label>
-        <input
-          type="text"
-          value={formData.phong_ten}
-          onChange={set("phong_ten")}
-          className={inputCls}
-          placeholder="VD: Phòng VIP 1"
-        />
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div>
+          <label className={labelCls}>
+            Tên phòng <span className="text-red-500">*</span>
+          </label>
+          <input
+            type="text"
+            value={formData.phong_ten}
+            onChange={set("phong_ten")}
+            className={inputCls}
+            placeholder="VD: Phòng VIP 1"
+          />
+        </div>
+        <div>
+          <label className={labelCls}>Số phòng</label>
+          <input
+            type="text"
+            maxLength={50}
+            value={formData.phong_so}
+            onChange={set("phong_so")}
+            className={inputCls}
+            placeholder="VD: AA.110"
+          />
+          <p className={noteCls}>
+            Số/mã phòng vật lý. Bỏ trống thì lấy bằng tên phòng; phòng đại diện được để trống.
+          </p>
+        </div>
       </div>
 
       <div>

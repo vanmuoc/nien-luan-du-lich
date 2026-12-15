@@ -5,6 +5,7 @@ import {
   formatVnd,
   sectionTitleCls,
 } from "./phongShared";
+import { moTaPhong } from "../../../utils/nhanPhong";
 
 const DAYS = 30;
 const THU = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
@@ -25,6 +26,23 @@ const getDotPrice = (dot, kgMa) => {
   return undefined;
 };
 
+/** Giá khách trả của cùng dòng giá (`gp_giakhachtra` do BE tính, đã gồm phí sàn). */
+const getDotKhachTra = (dot, kgMa) => {
+  if (Array.isArray(dot.chi_tiet)) {
+    const found = dot.chi_tiet.find((c) => c.kg_ma === kgMa);
+    if (found) return found.gp_giakhachtra;
+  }
+  if (dot.kg_ma === kgMa && dot.gp_giakhachtra != null) return dot.gp_giakhachtra;
+  return undefined;
+};
+
+/**
+ * Lịch giá 30 ngày của một phòng (UC-KS-PHONG-01 §5).
+ *
+ * Mỗi ô hiển thị **giá khách trả**; rê chuột hiện tooltip 3 dòng: khách sạn nhận / sàn thu /
+ * khách trả. Cả ba lấy từ số BE trả về (`gp_giathue`, `gp_giakhachtra`), không tự nhân phí ở
+ * FE, nên khớp đúng số khách thấy ở trang khách (UC-KH-GIA-01).
+ */
 const PhongLichGia = ({ phong, gia }) => {
   // ✅ Lấy thêm chiết khấu
   const {
@@ -63,7 +81,11 @@ const PhongLichGia = ({ phong, gia }) => {
           chi_tiet: [],
         });
       }
-      map.get(key).chi_tiet.push({ kg_ma: d.kg_ma, gp_giathue: d.gp_giathue });
+      map.get(key).chi_tiet.push({
+        kg_ma: d.kg_ma,
+        gp_giathue: d.gp_giathue,
+        gp_giakhachtra: d.gp_giakhachtra,
+      });
     });
     return Array.from(map.values());
   }, [cacDotGia]);
@@ -82,9 +104,11 @@ const PhongLichGia = ({ phong, gia }) => {
         if (!map.has(key)) {
           map.set(key, { start, end, chi_tiet: [] });
         }
-        map
-          .get(key)
-          .chi_tiet.push({ kg_ma: d.kg_ma, gp_giathue: d.gp_giathue });
+        map.get(key).chi_tiet.push({
+          kg_ma: d.kg_ma,
+          gp_giathue: d.gp_giathue,
+          gp_giakhachtra: d.gp_giakhachtra,
+        });
       });
     return Array.from(map.values());
   }, [lichSuGia]);
@@ -153,7 +177,7 @@ const PhongLichGia = ({ phong, gia }) => {
                     colSpan={activeKhungGios.length}
                     className="sticky top-0 z-10 border-b border-slate-200 bg-[#f5f5f5] text-xs font-semibold text-slate-700"
                   >
-                    {phong?.phong_ten || "Phòng mới"}
+                    {phong ? moTaPhong(phong) : "Phòng mới"}
                   </th>
                 </tr>
                 <tr>
@@ -236,10 +260,20 @@ const PhongLichGia = ({ phong, gia }) => {
 
                         const priceHotel = dotPrice || macDinh;
 
-                        // ✅ TÍNH TOÁN 3 LOẠI GIÁ
-                        const tienChiecKhau =
-                          priceHotel * (chiecKhauPhanTram / 100);
-                        const priceKhachTra = priceHotel + tienChiecKhau;
+                        // Giá khách trả do BE tính sẵn (`gp_giakhachtra`, đã gồm phí sàn) để
+                        // khớp đúng số khách thấy ở trang khách — FE **không** tự cộng phí
+                        // (UC-KH-GIA-01, FE-CP-01). `|| priceHotel` chỉ là lưới an toàn khi
+                        // API cũ chưa trả trường này.
+                        const khachTraMacDinh = macDinhRange
+                          ? Number(getDotKhachTra(macDinhRange, kg.kg_ma)) || 0
+                          : 0;
+                        const khachTraDot = dot
+                          ? Number(getDotKhachTra(dot, kg.kg_ma)) || 0
+                          : 0;
+                        const priceKhachTra =
+                          khachTraDot || khachTraMacDinh || priceHotel;
+                        // Phần sàn thu = đúng chênh lệch khách trả − khách sạn nhận.
+                        const tienChiecKhau = priceKhachTra - priceHotel;
 
                         return (
                           <td

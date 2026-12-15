@@ -5,6 +5,7 @@ const {
   validatePageQuery,
   validateListQuery,
   validateCreateBody,
+  validateUpdateBody,
   validateBulkGiaQuery,
   validateBulkGiaBody,
 } = require('./phongValidator');
@@ -101,6 +102,53 @@ test('phong: tạo 1 phòng trim tên và nhận tiện nghi kèm ảnh', () => 
   assert.equal(result.phong_ten, 'Suite Colline');
   assert.equal(result.amenities[0].tn_ma, 'TNP020');
   assert.equal(result.amenities[0].images[0].anhchinh, true);
+});
+
+test('phong: tạo 1 phòng nhận số phòng riêng, trim; trống ⇒ null', () => {
+  const coSo = validateCreateBody({
+    mode: 'single',
+    tang_stt: 'TANG000002',
+    ndv_ma: 'NDV_4043',
+    phong_ten: 'Phòng View Biển',
+    phong_so: '  AA.110  ',
+  });
+  assert.equal(coSo.phong_ten, 'Phòng View Biển');
+  assert.equal(coSo.phong_so, 'AA.110');
+
+  const trongSo = validateCreateBody({
+    mode: 'single',
+    tang_stt: 'TANG000002',
+    ndv_ma: 'NDV_4043',
+    phong_ten: 'Phòng View Biển',
+  });
+  assert.equal(trongSo.phong_so, null);
+});
+
+test('phong: số phòng quá 50 ký tự ⇒ 422 tại phong_so', () => {
+  assert.throws(
+    () =>
+      validateCreateBody({
+        mode: 'single',
+        tang_stt: 'T1',
+        ndv_ma: 'NDV_1',
+        phong_ten: 'A',
+        phong_so: 'A'.repeat(51),
+      }),
+    (error) =>
+      error.status === 422 &&
+      error.errors.some(
+        (item) => item.field === 'phong_so' && item.message.includes('50')
+      )
+  );
+});
+
+test('phong: sửa phòng nhận số phòng riêng', () => {
+  const result = validateUpdateBody({
+    phong_ten: 'Phòng View Biển',
+    phong_so: 'AA.110',
+    ndv_ma: 'NDV_4043',
+  });
+  assert.equal(result.phong_so, 'AA.110');
 });
 
 test('phong: single/representative thiếu tên ⇒ 422 tại phong_ten', () => {

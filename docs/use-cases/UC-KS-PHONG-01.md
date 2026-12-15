@@ -61,7 +61,7 @@ Khách sạn chọn nhanh một phòng trong tầng ở **cột trái**, xem và
 |---|---|---|---|
 | `tangStt` | chuỗi | Có | ≤ 10 ký tự, tầng thuộc khách sạn đang đăng nhập |
 | `chiChon` | `'true'` | Không | Chỉ trả phòng `is_dai_dien = true` hoặc `nhom_phong_ma IS NULL` |
-| `q` | chuỗi | Không | trim, ≤ 50 ký tự, tìm theo `phong_ten` |
+| `q` | chuỗi | Không | trim, ≤ 50 ký tự, tìm theo `phong_ten` hoặc `phong_so` |
 | `page` / `pageSize` | số | Không | mặc định 1 / 20; `pageSize` kẹp ≤ 100 (`API-07`) |
 
 `GET /api/phong/thong-ke`:
@@ -105,6 +105,7 @@ Danh sách (`paginated`):
     {
       "phong_ma": "P0000001",
       "phong_ten": "Phòng Gia Đình 07",
+      "phong_so": "AA.101",
       "is_dai_dien": true,
       "nhom_phong_ma": "GRP1712345678901",
       "so_phong_con": 3,
@@ -127,9 +128,9 @@ Chi tiết (`GET /api/phong/:id`):
 ```json
 {
   "data": {
-    "phong": { "phong_ma": "P0000001", "phong_ten": "Phòng Gia Đình 07", "ttdp_ma": "TTDP03", "...": "..." },
+    "phong": { "phong_ma": "P0000001", "phong_ten": "Phòng Gia Đình 07", "phong_so": "AA.101", "ttdp_ma": "TTDP03", "...": "..." },
     "parent": null,
-    "children": [{ "phong_ma": "P0000002", "phong_ten": "Phòng 08" }]
+    "children": [{ "phong_ma": "P0000002", "phong_ten": "Phòng 08", "phong_so": "AA.102" }]
   }
 }
 ```
@@ -140,7 +141,13 @@ Cấu hình giá (`GET /api/gia-phong/cau-hinh`):
 {
   "data": {
     "giaMacDinh": [
-      { "kg_ma": "KG00000003", "gp_giathue": "5000000.00", "gp_ngaybatdau": "2026-12-18", "so_luong": 1 }
+      {
+        "kg_ma": "KG00000003",
+        "gp_giathue": "5000000.00",
+        "gp_giakhachtra": 5500000,
+        "gp_ngaybatdau": "2026-12-18",
+        "so_luong": 1
+      }
     ],
     "cacDotGia": [],
     "lichSuGia": [],
@@ -148,6 +155,12 @@ Cấu hình giá (`GET /api/gia-phong/cau-hinh`):
   }
 }
 ```
+
+- `gp_giathue` = giá **khách sạn nhận** (số nhập trong bảng giá).
+- `gp_giakhachtra` = giá **khách trả** do BE tính sẵn bằng `shared/utils/giaKhachTra.js`
+  (`GIA-01..08`, `UC-KH-GIA-01`) — cùng công thức với trang khách, **không làm tròn nghìn**.
+  FE hiển thị đúng số này, không tự nhân phí; tooltip "Sàn thu" = `gp_giakhachtra − gp_giathue`.
+  Có ở **cả ba** mảng `giaMacDinh`, `cacDotGia`, `lichSuGia`.
 
 `gp_ngaybatdau` là ngày bắt đầu của **dòng đang mở** (dòng sẽ bị sửa khi lưu); lớn hơn hôm nay ⇒ giao diện ghi thêm **Chờ áp dụng từ dd/mm/yyyy**.
 

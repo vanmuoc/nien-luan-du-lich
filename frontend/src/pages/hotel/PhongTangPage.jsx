@@ -31,6 +31,7 @@ import {
   getStatusStyle,
 } from "../../components/hotel/phong/phongShared";
 import { useConfirm } from "../../contexts/ConfirmContext";
+import { moTaPhong } from "../../utils/nhanPhong";
 
 const EMPTY_STATS = { tong: 0, choDuyet: 0, daDuyet: 0 };
 
@@ -240,7 +241,7 @@ const PhongTangPage = () => {
   const childRooms = detail?.children || [];
   const pinnedRoom =
     selectedPhong && selectedMa && !listSelected ? selectedPhong : null;
-  const pinnedNote = parentRoom ? `Thuộc: ${parentRoom.phong_ten}` : "";
+  const pinnedNote = parentRoom ? `Thuộc: ${moTaPhong(parentRoom)}` : "";
 
   const gia = usePhongGia(selectedPhong?.phong_ma, ksMa);
   const tn = usePhongTienNghi(selectedPhong?.phong_ma);
@@ -286,7 +287,7 @@ const PhongTangPage = () => {
 
   const title = isCreating
     ? previewTitle || "Phòng mới"
-    : selectedPhong?.phong_ten || "";
+    : moTaPhong(selectedPhong);
 
   const isDaiDien = isCreating
     ? creationMode === "representative"
@@ -361,7 +362,7 @@ const PhongTangPage = () => {
   };
 
   const handleDelete = async (p) => {
-    const confirmMsg = `Bạn có chắc chắn muốn xóa phòng "${p.phong_ten}"?\nHành động này không thể hoàn tác.`;
+    const confirmMsg = `Bạn có chắc chắn muốn xóa phòng "${moTaPhong(p)}"?\nHành động này không thể hoàn tác.`;
     if (
       !(await confirm(confirmMsg, {
         title: "Xác nhận xoá",
@@ -375,7 +376,7 @@ const PhongTangPage = () => {
       selectPhong(null);
       await roomList.remove(p.phong_ma);
       reloadStats();
-      showToast(`Đã xóa phòng ${p.phong_ten}!`, "success");
+      showToast(`Đã xóa phòng ${moTaPhong(p)}!`, "success");
     } catch (error) {
       showToast(error.response?.data?.message || "Lỗi khi xóa phòng", "error");
     }
@@ -567,7 +568,7 @@ const PhongTangPage = () => {
                   )}
                   {parentRoom && (
                     <span className="rounded-full bg-orange-100 px-3 py-1 text-xs font-bold text-orange-700">
-                      Thuộc: {parentRoom.phong_ten}
+                      Thuộc: {moTaPhong(parentRoom)}
                     </span>
                   )}
                 </div>

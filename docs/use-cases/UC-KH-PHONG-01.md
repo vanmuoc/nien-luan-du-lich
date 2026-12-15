@@ -45,7 +45,7 @@ mà không cần tài khoản — giống trang chi tiết phòng của localhom
 |---|---|---|---|
 | `page` | số | Không | ≥ 1, mặc định 1 (`parsePaging`) |
 | `pageSize` | số | Không | 1–100, mặc định 20 (`parsePaging`) |
-| `q` | chuỗi | Không | ≤ 50 ký tự, tìm theo tên phòng hoặc tên khách sạn |
+| `q` | chuỗi | Không | ≤ 50 ký tự, tìm theo tên phòng, số phòng hoặc tên khách sạn |
 | `tinh` | chuỗi | Không | ≤ 10 ký tự, mã tỉnh (`tinh.th_ma`) |
 
 `GET /api/cong-khai/phong/:phongMa`:
@@ -65,6 +65,7 @@ Danh sách — `200`:
     {
       "phong_ma": "P0000140",
       "phong_ten": "Phòng Phổ Thông",
+      "phong_so": "Phòng Phổ Thông",
       "phong_succhua": 2,
       "ks_ma": "KS00000002",
       "ks_ten": "Khách Sạn Châu Á",
@@ -91,7 +92,7 @@ Chi tiết - `200`:
 ```json
 {
   "data": {
-    "phong": { "phong_ma": "P0000140", "phong_ten": "Phòng Phổ Thông", "phong_succhua": 2, "lp_ten": "Single Room", "dmp_ten": "Phòng Giường Đơn", "so_danh_gia": 0, "phong_danhgia": 0 },
+    "phong": { "phong_ma": "P0000140", "phong_ten": "Phòng Phổ Thông", "phong_so": "Phòng Phổ Thông", "phong_succhua": 2, "lp_ten": "Single Room", "dmp_ten": "Phòng Giường Đơn", "so_danh_gia": 0, "phong_danhgia": 0 },
     "khachSan": { "ks_ma": "KS00000002", "ks_ten": "Khách Sạn Châu Á", "ks_sdt": "0798239093", "ks_danhgia": 0, "dia_chi": "Ấp trường Khánh 1", "xa_ten": "Thạnh Hòa", "th_ten": "Cần Thơ", "map_url": "https://www.google.com/maps/place/..." },
     "anhPhong": [{ "haphong_ma": "HP0000019", "link": "/uploads/hinhanh_phong/hap-xxx.jpg", "mota": null, "anhchinh": true, "sothutu": 1 }],
     "tienNghi": [
@@ -121,10 +122,15 @@ Chi tiết - `200`:
 
 Quy tắc chọn giá:
 
-- `gia_tu` = giá nhỏ nhất trong các dòng `gia_phong` đang hiệu lực **hôm nay**
+- `gia_tu` = giá khách trả nhỏ nhất trong các dòng `gia_phong` đang hiệu lực **hôm nay**
   (`gp_ngaybatdau <= hôm nay AND (gp_ngayketthuc IS NULL OR gp_ngayketthuc >= hôm nay)`), không có thì `null`.
 - `lichGia`: với mỗi ngày trong `soNgay` và mỗi khung giờ của khách sạn, lấy dòng
   `gp_ten_dot = 'MẶC ĐỊNH'` phủ ngày đó; nhiều dòng phủ (không nên xảy ra) thì chọn `gp_ngaybatdau` lớn nhất, rồi `gp_id` lớn nhất. Không có dòng ⇒ `gia = null` (giao diện hiện “—”).
+- **Giá khách trả (`GIA-01..08`, `UC-KH-GIA-01`)**: `gp_giathue` là giá **khách sạn nhận**;
+  `gia_tu` và `gia` trong `lichGia` là **giá khách trả** = `giaKhachTra(gp_giathue, phí sàn của
+  ngành dịch vụ của phòng)`. BE tính bằng `shared/utils/giaKhachTra.js`, không làm tròn nghìn,
+  FE không tự cộng phí. Vì vậy cùng một phòng, số ở thẻ danh sách, “Giá thấp nhất hôm nay”,
+  bảng lịch giá và dòng tạm tính **luôn bằng nhau**.
 - Ngày trả về dạng `YYYY-MM-DD` (dùng `formatDateOnly`), không dùng `toISOString()`.
 - `anh_chinh` = ảnh có `anhchinh = true`, nếu không có thì ảnh `sothutu` nhỏ nhất.
 - **Bảng giá — chọn khung giờ (chuẩn bị đặt phòng, `PhongLichGiaCongKhai`)**: mỗi **dòng là một
@@ -162,6 +168,15 @@ Quy tắc chọn giá:
   và dải ảnh nhỏ (bấm ảnh nhỏ hoặc nút thì đồng hồ 4 giây đếm lại từ đầu, dải ảnh tự cuộn để ảnh đang
   xem nằm giữa). Ảnh nhỏ: `h-16 w-24`, viền `outline-variant/50`, ảnh đang xem viền `primary`.
   Ảnh lớn bấm mở ảnh gốc ở tab mới; phòng chưa có ảnh ⇒ ô giữ chỗ “Phòng chưa có ảnh”.
+  **Thư viện gộp ảnh tiện nghi (chốt 15/12/2026)**: `PhongGallery` nhận **toàn bộ** ảnh — ảnh phòng
+  (`anhPhong`, ảnh chính trước) rồi ảnh của **từng tiện nghi** theo thứ tự tiện nghi
+  (`tienNghi[].anh_list`), **bỏ ảnh trùng đường dẫn**; ảnh của tiện nghi mang nhãn
+  `Tiện nghi: <tn_ten>` ở góc trên phải thay cho “Ảnh phòng / Ảnh chính”. Bấm một **chip tiện nghi
+  có ảnh** ⇒ thư viện chuyển sang **đúng bộ ảnh của tiện nghi đó** (thanh nhãn “Ảnh tiện nghi: …
+  · n ảnh” + nút **“Xem tất cả ảnh phòng”** ngay trên khung ảnh); bấm lại chip đang chọn hoặc nút
+  đó ⇒ về bộ ảnh đầy đủ. Đổi bộ ảnh thì thư viện dựng lại (ảnh đầu, đồng hồ 4 giây đếm lại). Trên
+  màn hẹp (chip nằm dưới ảnh) bấm chip tự cuộn thư viện lên **ngay dưới thanh menu + header phụ**
+  (tính theo chiều cao thật của cả hai khối ghim ⇒ thanh nhãn không bị che).
 - **Bố cục trang chi tiết — header phụ (chốt 16/12/2026)**: ngay dưới đường dẫn có **header phụ**
   `ThanhGiaLienHe` chứa **toàn bộ** nội dung ô “Giá thấp nhất hôm nay” trước đây ở cột phải:
   giá thấp nhất + “Giá theo từng khung giờ, chưa gồm phụ thu và giảm giá”, khách sạn kèm **đánh giá
@@ -189,16 +204,15 @@ Quy tắc chọn giá:
     `pha_sothutu`, rồi `pha_ma`), mỗi phần tử `{ pha_ma, link, mota, anhchinh, sothutu }`, bỏ ảnh
     trùng đường dẫn; tiện nghi chưa có ảnh ⇒ `[]`.
   - `anh` = `anh_list[0].link` (ảnh chính) để nơi khác dùng nhanh, không có ảnh ⇒ `null`.
-  - Thứ tự mục theo `tn_sothutu` rồi tên tiện nghi. Giao diện chia **hai tầng** cho gọn
-    (`TienNghiPhongCongKhai`) và **không** đổi response:
-    - Tiện nghi **có ảnh**: mỗi tiện nghi một **thẻ** (tên **16px**, mô tả 13px, badge `n ảnh`) hiện
-      **tất cả ảnh** trong `anh_list` (lưới 1 cột < 640px, `sm:2`, `2xl:3`), khung `aspect-[16/10]`
-      `object-contain`, bấm ảnh mở ảnh gốc ở tab mới.
-    - Tiện nghi **không có ảnh**: gom thành **chip** icon 18px + tên **14px** (trước là 12px, chữ quá
-      nhỏ), xếp ngang `flex-wrap` (không mỗi mục một dòng như trước); mô tả nằm trong `title` và
-      `sr-only` để vẫn đọc được mà không tốn chiều cao.
-    - Có cả hai loại ⇒ thẻ ảnh đứng trước, dưới là tiêu đề phụ **“Tiện nghi khác (N)”** + dải chip;
-      chỉ có một loại ⇒ chỉ vẽ loại đó, không có tiêu đề phụ.
+  - Thứ tự mục theo `tn_sothutu` rồi tên tiện nghi. Giao diện **chỉ hiện tên** (chốt 15/12/2026):
+    mỗi tiện nghi là một **chip** icon 18px + tên 14px, xếp ngang `flex-wrap`; **không** hiện ảnh,
+    không thẻ ảnh, không badge số ảnh (ảnh đã gom vào thư viện ảnh của phòng — xem §5).
+    - Tiện nghi **có ảnh** là **nút** (`button` + `aria-pressed`) kèm icon `photo_library` 16px,
+      bấm để thư viện ảnh của phòng đổi sang bộ ảnh của tiện nghi đó (`onChon`); tiện nghi **không
+      có ảnh** là chip tĩnh, không bấm được.
+    - Mô tả (`tn_mota`) nằm trong `title` và `sr-only` để vẫn đọc được mà không tốn chiều cao.
+    - Dưới tiêu đề khối có dòng gợi ý nhỏ “Bấm tiện nghi có biểu tượng ảnh để xem ảnh của tiện nghi
+      đó.” — chỉ hiện khi phòng có ít nhất một tiện nghi có ảnh.
 - `khachSan.map_url` = `dia_chi.dc_gps` của khách sạn (link bản đồ khách sạn tự nhập ở hồ sơ), đã
   chuẩn hoá bằng `normalizeMapUrl`: chỉ nhận `http:`/`https:`, thiếu hoặc sai scheme ⇒ `null` và giao
   diện **ẩn** dòng “Bản đồ”. Không trả `dc_gps` thô ngoài trường này.
@@ -212,9 +226,10 @@ Quy tắc chọn giá:
 3. Trả `data` + `meta`; giao diện hiện lưới thẻ phòng (ảnh, tên, khách sạn, giá từ, số khung giờ).
 4. Khách bấm một thẻ ⇒ `/phong/:phongMa`; trang gọi API chi tiết với `soNgay=14`.
 5. API kiểm phòng có công khai không; trả `phong`, `khachSan`, `anhPhong`, `tienNghi`, `khungGio`, `lichGia`.
-6. Giao diện hiện **header phụ** (giá thấp nhất + liên hệ khách sạn, ghim dưới thanh menu), thư viện ảnh,
-   khối tiện nghi (thẻ ảnh cho tiện nghi có ảnh + dải chip gọn cho tiện nghi không có ảnh), bảng giá theo
-   khung giờ và lịch 14 ngày (tái dùng cách vẽ của `PhongLichGia.jsx`).
+6. Giao diện hiện **header phụ** (giá thấp nhất + liên hệ khách sạn, ghim dưới thanh menu), thư viện
+   ảnh (**ảnh phòng + ảnh tiện nghi gộp chung**), khối tiện nghi **chỉ tên** (bấm tiện nghi có ảnh để
+   đổi bộ ảnh của thư viện), bảng giá theo khung giờ và lịch 14 ngày (tái dùng cách vẽ của
+   `PhongLichGia.jsx`).
 
 ## §7. Luồng thay thế
 
@@ -246,11 +261,21 @@ Quy tắc chọn giá:
 | Shared | `backend/src/shared/utils/paging.js` (`parsePaging`, `buildMeta`), `search.js` (`likePattern`), `dateOnly.js`, `lichGiaCongKhai.js`, `phongCongKhai.js` (quy tắc phòng bán được, dùng chung với `phongModel.js` + `duyetPhongModel.js`), `mapLink.js` (`normalizeMapUrl` — chỉ nhận link `http(s)`), `tienNghiCongKhai.js` (`groupTienNghi` — gộp tiện nghi theo `tn_ma`, giữ đủ `anh_list`) (+ `.test.js` mỗi file) |
 | Frontend | `frontend/src/pages/khachhang/DanhSachPhong.jsx`, `ChiTietPhong.jsx` (`ThanhGiaLienHe` — header phụ ghim dưới menu), `frontend/src/hooks/useChiTietPhongCongKhai.js`, `frontend/src/hooks/usePagedList.js` (dùng lại cho danh sách), `frontend/src/services/khachhang/congKhaiService.js`, `frontend/src/components/khachhang/{PhongCard,PhongGallery,PhongLichGiaCongKhai,KhoiDatPhong,ChonDichVu,TienNghiPhongCongKhai}.jsx`, `frontend/src/components/khachhang/{phongLichGia,datPhong}.js`, `frontend/src/layouts/CustomerLayout.jsx` (đo header → biến CSS `--app-header-h`), `frontend/src/routes/AppRoutes.jsx` |
 
+> **Màn khách không hiển thị số phòng vật lý** (`phong_so`): API công khai vẫn trả `phong_so` cho
+> công cụ nội bộ, nhưng thẻ phòng ở danh sách và trang chi tiết chỉ dùng `phong_ten` (chốt 15/12/2026).
+
+> **Thư viện ảnh gộp cả ảnh tiện nghi** (chốt 15/12/2026): `ChiTietPhong.jsx` dựng danh sách ảnh gộp
+> (`anhPhong` + `tienNghi[].anh_list`, bỏ trùng theo `link`, ảnh phòng đứng trước) và giữ trạng thái
+> “đang xem ảnh tiện nghi”; `PhongGallery` nhận thêm `nhanDangXem` + `onXemTatCa` để dựng thanh nhãn
+> và nút “Xem tất cả ảnh phòng”. Khối `TienNghiPhongCongKhai` chỉ còn chip tên.
+
 > Tên service FE là `congKhaiService.js` (không phải `phongService.js`) để không trùng tên với
 > `frontend/src/services/khachsan/phongService.js`.
 
 ## §10. Tiêu chí nghiệm thu
 
+- [x] Given phòng có `phong_so` khác `phong_ten`, Then thẻ phòng ở danh sách công khai và trang chi tiết **chỉ hiện
+  `phong_ten`**, không hiện số phòng vật lý ở bất kỳ vị trí nào (chốt 15/12/2026: khách hàng không được thấy).
 - [x] Given DB hiện tại, When gọi danh sách, Then trả đúng 6 phòng đại diện **hoặc** độc lập có trạng thái mới nhất
   `TTDP03` (`P0000131`, `P0000132`, `P0000136`, `P0000137`, `P0000139`, `P0000140`), `total = 6`.
 - [x] Given phòng vật lý `P0000141`–`P0000145` (thuộc nhóm có đại diện `P0000140`), When gọi danh sách/chi tiết,
@@ -301,22 +326,24 @@ Quy tắc chọn giá:
 - [x] Given phòng có ≥ 2 ảnh (`P0000140` có 7 ảnh), When mở trang chi tiết và không bấm gì, Then
   thư viện ảnh tự chuyển sang ảnh kế sau **4 giây**, bộ đếm đổi `1 / 7 → 2 / 7`; bấm ◀ ▶ hoặc ảnh nhỏ
   thì chuyển đúng ảnh và đồng hồ 4 giây đếm lại; bấm nút tạm dừng thì ảnh đứng yên.
-- [x] Given tiện nghi có nhiều ảnh (`P0000131` / `TNP020` có 3 ảnh), When mở trang chi tiết, Then `tienNghi`
-  có đúng **1** mục `TNP020` với `anh_list` **3 ảnh** (ảnh `pha_anhchinh = true` đứng đầu) và giao diện
-  vẽ **cả 3 ảnh** trong thẻ (1 cột < 640px, `sm:2`, `2xl:3`), bấm ảnh mở ảnh gốc ở tab mới;
-  không còn cảnh báo trùng `key`.
+- [x] Given tiện nghi có nhiều ảnh (`P0000131` / `TNP020` có 3 ảnh) và phòng **không** có ảnh riêng,
+  When mở trang chi tiết, Then `tienNghi` có đúng **1** mục `TNP020` với `anh_list` **3 ảnh** (ảnh
+  `pha_anhchinh = true` đứng đầu); thư viện ảnh mặc định hiện **đúng 3 ảnh đó** (nhãn
+  “Tiện nghi: Ban công / Cửa sổ Panorama”), khối tiện nghi chỉ có **1 chip tên**, không có ảnh;
+  bấm chip ⇒ thanh “Ảnh tiện nghi: … · 3 ảnh” + nút “Xem tất cả ảnh phòng”, chip đổi
+  `aria-pressed`; bấm lại chip ⇒ về bộ ảnh đầy đủ.
 - [x] Given tiện nghi không có ảnh (`P0000140`), When mở trang chi tiết, Then `anh_list = []`,
-  `anh = null` và mỗi tiện nghi hiện thành **chip** icon + tên, xếp ngang `flex-wrap` — không còn
-  mỗi mục chiếm một dòng, không có ảnh vỡ.
-- [x] Given một phòng có **cả hai loại** tiện nghi (kiểm 16/12/2026 bằng cách chặn phản hồi API
-  phía trình duyệt cho `P0000140` thêm 1 tiện nghi có ảnh — **không ghi CSDL**), Then thẻ ảnh
-  (`396×248`, `object-contain`) đứng trước, dưới là tiêu đề phụ **“Tiện nghi khác (9)”** + 9 chip;
-  chỉ có một loại thì **không** vẽ tiêu đề phụ (kiểm trên `P0000131` — chỉ 1 thẻ 3 ảnh, 0 chip — và
-  `P0000140` — 0 thẻ, 9 chip).
-- [x] Given 10 tiện nghi không có ảnh (`P0000136`), Then khối tiện nghi cao **131px / 3 dòng chip** ở
-  khung 885px (chip cao 26px, không chip nào chiếm hết dòng); ở bề rộng 320px (iframe, vw 305) khối
-  cao **326px / 9 dòng**, chip rộng nhất 224px ≤ khối 273px, `scrollWidth = clientWidth = 305`,
-  **0** phần tử tràn ngang.
+  `anh = null` và mỗi tiện nghi hiện thành **chip** icon + tên, xếp ngang `flex-wrap` — không có ảnh,
+  không badge số ảnh; chip **không** bấm được (không phải `button`), không có ảnh vỡ.
+- [x] Given một phòng có **cả ảnh phòng lẫn ảnh tiện nghi** (kiểm bằng cách chặn phản hồi API phía
+  trình duyệt cho `P0000139` thêm 2 ảnh vào một tiện nghi — **không ghi CSDL**), Then thư viện mặc
+  định gộp **3 ảnh phòng + 2 ảnh tiện nghi = 5 ảnh** (ảnh phòng đứng trước, ảnh tiện nghi mang nhãn
+  `Tiện nghi: …`); bấm chip tiện nghi đó ⇒ thư viện còn **2 ảnh** của tiện nghi; bấm “Xem tất cả ảnh
+  phòng” ⇒ về 5 ảnh; không còn cảnh báo trùng `key`.
+- [x] Given 10 tiện nghi không có ảnh (`P0000136`), Then danh sách chip (đo 15/12/2026) cao **117px /
+  3 dòng** ở khung 885px (10 chip, chip rộng nhất 260px, không chip nào chiếm hết dòng); ở bề rộng
+  320px danh sách cao **408px / 10 dòng**, chip rộng nhất 260px ≤ khối, `scrollWidth = clientWidth`,
+  **0** phần tử tràn ngang; mọi chip không ảnh đều **không** phải `button`.
 - [x] Given khách sạn có `dia_chi.dc_gps` là link Google Maps, When gọi chi tiết, Then `khachSan.map_url`
   đúng link đó và thẻ liên hệ hiện “Xem bản đồ” mở tab mới (`rel="noopener noreferrer"`);
   When `dc_gps` rỗng hoặc không phải `http(s)`, Then `map_url = null` và dòng “Bản đồ” bị ẩn.
@@ -338,7 +365,10 @@ Quy tắc chọn giá:
   Để thử bảng nhiều cột, file `backend/db/migrations/008_them_khung_gio_test_ks0000002.sql` thêm 3
   khung giờ (08:00–12:00, 12:00–16:00, 16:00–18:00) + giá mặc định cho `P0000136/137/139/140` —
   **chờ người dùng chạy**, AI không ghi CSDL (`DB-RO-01..07`). Giá đặt ≥ giá thấp nhất hiện có để
-  “Giá từ” ở danh sách không đổi (`P0000136/137` 799.000, `P0000139/140` 500.000).
+  “Giá từ” ở danh sách không đổi; **lưu ý**: từ 15/12/2026 “Giá từ” là **giá khách trả** (đã gồm
+  phí sàn — `GIA-01..08`), nên con số hiển thị là `giaKhachTra(giá nhỏ nhất, phí)` chứ không còn
+  đúng bằng `gp_giathue` (`P0000136/137` 799.000 → 878.900; `P0000139/140` 500.000 → 550.000 với
+  phí 10%).
 - **Dữ liệu thử tiện nghi có ảnh**: `backend/db/migrations/009_anh_tien_nghi_test.sql` gán ảnh (dùng
   lại tệp đã có trong `uploads/tiennghi_phong/`, không tạo tệp mới) cho 4 tiện nghi của `P0000140` —
   `TNP016` (mini-bar), `TNP017` (bàn làm việc), `TNP019` (rèm cửa), `TNP015` (ấm siêu tốc) — để một

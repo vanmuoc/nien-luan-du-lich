@@ -12,6 +12,7 @@ const {
 
 const MAX_ROOMS_PER_REQUEST = 200;
 const MAX_TEXT = 1000;
+const MAX_PHONG_SO = 50;
 
 function fail(errors) {
   throw new AppError('VALIDATION_ERROR', 422, 'Dữ liệu không hợp lệ', errors);
@@ -78,6 +79,20 @@ function validatePageQuery(query = {}) {
     dmpMa,
     chiChon,
   };
+}
+
+/**
+ * Số/mã phòng vật lý (`phong_so`): trim, ≤ 50 ký tự, không bắt buộc ở API.
+ *
+ * CSDL đã ràng buộc `chk_phong_so_bat_buoc` (bắt buộc trừ phòng đại diện); API để trống
+ * được để client cũ không vỡ, service tự điền theo tên hiển thị (UC-KS-PHONG-03 §4).
+ */
+function readPhongSo(errors, raw) {
+  const value = optionalStr(raw);
+  if (value && value.length > MAX_PHONG_SO) {
+    errors.push({ field: 'phong_so', message: `Số phòng tối đa ${MAX_PHONG_SO} ký tự` });
+  }
+  return value;
 }
 
 /** Mảng mức giá theo khung giờ. */
@@ -204,6 +219,7 @@ function validateCreateBody(body = {}) {
   if (mode !== 'bulk') {
     checkRequiredText(errors, 'phong_ten', body.phong_ten, 50);
   }
+  const phongSo = readPhongSo(errors, body.phong_so);
 
   let tuPhong;
   let denPhong;
@@ -236,6 +252,7 @@ function validateCreateBody(body = {}) {
     dmp_ma: dmpMa,
     lp_ma: lpMa,
     phong_ten: phongTen,
+    phong_so: phongSo,
     phong_succhua: phongSucChua ?? null,
     tien_to: tienTo,
     hau_to: hauTo,
@@ -252,6 +269,7 @@ function validateCreateBody(body = {}) {
 function validateUpdateBody(body = {}) {
   const errors = [];
   checkRequiredText(errors, 'phong_ten', body.phong_ten, 50);
+  const phongSo = readPhongSo(errors, body.phong_so);
   const ndvMa = readCode(errors, 'ndv_ma', body.ndv_ma, 'ngành dịch vụ', { required: true });
   const dmpMa = readCode(errors, 'dmp_ma', body.dmp_ma, 'danh mục phòng');
   const lpMa = readCode(errors, 'lp_ma', body.lp_ma, 'loại phòng');
@@ -260,6 +278,7 @@ function validateUpdateBody(body = {}) {
 
   return {
     phong_ten: str(body.phong_ten),
+    phong_so: phongSo,
     phong_succhua: phongSucChua ?? null,
     dmp_ma: dmpMa,
     lp_ma: lpMa,

@@ -25,8 +25,9 @@ const FROM_CONG_KHAI = `
   LEFT JOIN loaiphong lp ON lp.lp_ma = p.lp_ma`;
 
 const SELECT_CONG_KHAI = `
-  SELECT p.phong_ma, p.phong_ten, p.phong_succhua, p.phong_danhgia,
+  SELECT p.phong_ma, p.phong_ten, p.phong_so, p.phong_succhua, p.phong_danhgia,
          p.phong_luotxem, p.phong_luotthich, p.phong_luotmua,
+         p.ndv_ma,
          k.khu_ma, k.khu_ten,
          k.ks_ma, ks.ks_ten, ks.ks_sdt, ks.ks_danhgia,
          dc.dc_mota AS dia_chi, dc.dc_gps, xa.xa_ten, tinh.th_ten,
@@ -69,7 +70,7 @@ const PhongCongKhaiModel = {
     if (keyword) {
       params.push(keyword);
       clauses.push(
-        `(p.phong_ten ILIKE $${params.length} OR ks.ks_ten ILIKE $${params.length})`
+        `(p.phong_ten ILIKE $${params.length} OR p.phong_so ILIKE $${params.length} OR ks.ks_ten ILIKE $${params.length})`
       );
     }
     if (tinh) {
@@ -162,7 +163,7 @@ const PhongCongKhaiModel = {
    */
   getDichVuTheoKhu: async (khuMa) => {
     const { rows } = await db.query(
-      `SELECT v.dvks_ma, v.dvks_ten, v.dvks_mota,
+      `SELECT v.dvks_ma, v.dvks_ten, v.dvks_mota, v.ndv_ma,
               d.dmdvks_ten, d.dmdvks_icon,
               v.dvks_khunggiobatdauphucvu::text AS gio_bat_dau,
               v.dvks_khunggiothoiphucvu::text AS gio_ket_thuc,

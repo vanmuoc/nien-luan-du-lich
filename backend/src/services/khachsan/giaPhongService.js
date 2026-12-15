@@ -5,6 +5,7 @@ const { TEN_DOT_MAC_DINH, STMDTL_MAC_DINH } = require('../../shared/constants/gi
 const { AppError } = require('../../shared/errors/AppError');
 const { formatDateOnly, previousDateOnly, nextDateOnly } = require('../../shared/utils/dateOnly');
 const { planMacDinhSave } = require('../../shared/utils/giaMacDinh');
+const { giaKhachTra } = require('../../shared/utils/giaKhachTra');
 
 /** Ngày (YYYY-MM-DD) liền trước `ngay`, dùng để đóng dòng giá cũ. */
 function previousDay(ngay) {
@@ -64,13 +65,22 @@ const GiaPhongService = {
     for (const row of hienTaiRows) theoKhungGio.set(row.kg_ma, chuanHoa(row));
     for (const row of openRows) theoKhungGio.set(row.kg_ma, chuanHoa(row));
 
+    // Mỗi dòng giá trả về **hai** con số: `gp_giathue` = khách sạn nhận, `gp_giakhachtra` =
+    // khách trả (đã cộng phí sàn). Cùng công thức với trang khách để không lệch số
+    // (UC-KH-GIA-01); FE chỉ hiển thị, không tự cộng phí.
+    const themGiaKhachTra = (row) => ({
+      ...row,
+      gp_giakhachtra: giaKhachTra(row.gp_giathue, chiecKhauPhanTram),
+    });
+    const lichSuGiaCoPhi = lichSuGia.map(themGiaKhachTra);
+
     return {
       giaMacDinh: Array.from(theoKhungGio.values()).map((row) => ({
-        ...row,
+        ...themGiaKhachTra(row),
         so_luong: soLuongMacDinh,
       })),
-      cacDotGia: lichSuGia.filter((row) => row.gp_ten_dot !== TEN_DOT_MAC_DINH),
-      lichSuGia,
+      cacDotGia: lichSuGiaCoPhi.filter((row) => row.gp_ten_dot !== TEN_DOT_MAC_DINH),
+      lichSuGia: lichSuGiaCoPhi,
       chiecKhauPhanTram,
     };
   },

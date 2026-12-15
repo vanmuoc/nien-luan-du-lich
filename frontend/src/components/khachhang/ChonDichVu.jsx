@@ -2,28 +2,46 @@
 import { useState } from "react";
 import { assetUrl } from "../../config/assets";
 import { formatVnd } from "../hotel/phong/phongShared";
-import { giaHopLe, moTaGioPhucVu, SO_LUONG_TOI_DA } from "./datPhong";
+import {
+  chuanHoaSoLuong,
+  giaHopLe,
+  khoaDichVu,
+  moTaGioPhucVu,
+  nhanNgayNgan,
+  soLuongToiDaNgay,
+  tinhTrangNgayDichVu,
+} from "./datPhong";
 import ChiTietDichVuModal from "./ChiTietDichVuModal";
 
 /**
- * Chọn dịch vụ của khu khi đặt phòng (UC-KH-DATPHONG-01).
+ * Chọn dịch vụ **theo ngày** khi đặt phòng (UC-KH-DATPHONG-02).
  *
  * Component chỉ nhận props, không gọi API và không tự tính tổng (FE-CP-01);
  * trang (`ChiTietPhong`) giữ state số lượng, `KhoiDatPhong` cộng vào dòng tạm tính.
  *
- * - Dịch vụ **chưa có giá** (`gia = null`) ⇒ khoá checkbox, hiện “Chưa có giá”.
- * - Chọn xong hiện ô số lượng (− / số / +), mặc định **1**; giảm về 0 = bỏ chọn.
- * - **Bấm vào tên dịch vụ** ⇒ mở popup `ChiTietDichVuModal` xem toàn bộ thông tin
- *   (ảnh lớn, mô tả đầy đủ, giờ phục vụ, số lượt/ngày, khu, đơn giá). Popup chỉ là
- *   state hiển thị tại chỗ nên không ảnh hưởng lựa chọn; tên tách khỏi `<label>` để
- *   bấm tên **không** tick nhầm checkbox.
+ * - Mỗi dịch vụ có **dải chip ngày** đúng cửa sổ đang xem (7/14/30 ngày, khớp bảng giá),
+ *   mỗi chip ghi `dd/MM` + `còn N`. Ngày khách đã tick khung giờ phòng được viền nổi.
+ * - Bấm chip ⇒ chọn **1 suất** cho ngày đó và hiện ô `− / số / +` riêng của ngày; bấm lại
+ *   chip đang chọn ⇒ bỏ ngày đó. Chọn được nhiều ngày cho cùng một dịch vụ.
+ * - Ngày `con_lai = 0` ⇒ chip `disabled` + **“Hết chỗ”**; hôm nay đã qua giờ kết thúc phục vụ
+ *   ⇒ **“Đã hết giờ phục vụ”**; trần 0 (dữ liệu cũ) ⇒ **“Không giới hạn”**.
+ * - Dịch vụ **chưa có giá** (`gia = null`) ⇒ khoá toàn bộ chip, hiện “Chưa có giá”.
+ * - **Bấm vào tên dịch vụ** ⇒ mở popup `ChiTietDichVuModal` (ảnh, mô tả, giờ phục vụ, bảng tồn).
+ *   Tên tách khỏi vùng bấm chip để không chọn nhầm ngày.
  * - Ảnh giữ đúng tỉ lệ gốc (`object-contain`), khung nhỏ cố định để lưới không nhảy.
  */
-const ChonDichVu = ({ khu = null, dichVu = [], soLuongTheoMa = {}, onDoiSoLuong }) => {
+const ChonDichVu = ({
+  khu = null,
+  dichVu = [],
+  soLuongTheoNgay = {},
+  onDoiSoLuong,
+  ngayDaChon,
+}) => {
   const [dangXem, setDangXem] = useState(null);
+  const bayGio = new Date();
 
-  const doi = (ma, soLuong) => {
-    if (typeof onDoiSoLuong === "function") onDoiSoLuong(ma, soLuong);
+  const doi = (dvksMa, ngay, soLuong) => {
+    if (typeof onDoiSoLuong === "function") onDoiSoLuong(dvksMa, ngay, soLuong);
   };
 
   const moPopup = (item) => setDangXem(item);
@@ -43,19 +61,26 @@ const ChonDichVu = ({ khu = null, dichVu = [], soLuongTheoMa = {}, onDoiSoLuong 
         )}
       </div>
       <p className="text-xs text-on-surface-variant">
-        Giá dịch vụ nhân theo số lượng bạn chọn; chưa gồm phụ thu và giảm giá. Bấm vào
-        tên dịch vụ để xem đầy đủ thông tin.
+        Chọn dịch vụ theo từng ngày: bấm ngày còn chỗ để thêm suất, bấm lại để bỏ. Giá nhân theo
+        số suất, đã gồm phí sàn, chưa gồm phụ thu và giảm giá. Bấm vào tên dịch vụ để xem đầy đủ
+        thông tin.
       </p>
 
       {dichVu.length ? (
         <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-1 2xl:grid-cols-2">
           {dichVu.map((item) => {
             const gia = giaHopLe(item.gia);
-            const soLuong = Math.min(
-              Number(soLuongTheoMa?.[item.dvks_ma]) || 0,
-              SO_LUONG_TOI_DA
-            );
-            const chon = soLuong > 0 && gia !== null;
+            const ngayList = Array.isArray(item.ton_theo_ngay)
+              ? item.ton_theo_ngay.map((row) => row?.ngay).filter(Boolean)
+              : [];
+            const chonTheoNgay = ngayList
+              .map((ngay) => ({
+                ngay,
+                soLuong: chuanHoaSoLuong(soLuongTheoNgay?.[khoaDichVu(item.dvks_ma, ngay)]),
+              }))
+              .filter((row) => row.soLuong > 0);
+            const tongSuat = chonTheoNgay.reduce((tong, row) => tong + row.soLuong, 0);
+            const chon = tongSuat > 0 && gia !== null;
             const anh = assetUrl(item.anh_chinh) || assetUrl(item.dmdvks_icon);
             const gioPhucVu = moTaGioPhucVu(item.gio_bat_dau, item.gio_ket_thuc);
 
@@ -69,32 +94,14 @@ const ChonDichVu = ({ khu = null, dichVu = [], soLuongTheoMa = {}, onDoiSoLuong 
                 }`}
               >
                 <div className="flex items-start gap-3">
-                  {/* Ô tick + ảnh: bấm để chọn/bỏ chọn (tên dịch vụ tách riêng bên dưới) */}
-                  <label
-                    className={`flex shrink-0 items-start gap-3 ${
-                      gia === null ? "cursor-not-allowed" : "cursor-pointer"
-                    }`}
-                  >
-                    <input
-                      type="checkbox"
-                      className="mt-1 h-4 w-4 shrink-0 rounded border-outline-variant text-primary focus:ring-2 focus:ring-primary/40 disabled:cursor-not-allowed disabled:opacity-50"
-                      checked={chon}
-                      disabled={gia === null}
-                      onChange={(event) => doi(item.dvks_ma, event.target.checked ? 1 : 0)}
-                      aria-label={
-                        gia === null ? `${item.dvks_ten} chưa có giá` : `Chọn ${item.dvks_ten}`
-                      }
+                  {anh && (
+                    <img
+                      src={anh}
+                      alt=""
+                      loading="lazy"
+                      className="h-16 w-24 shrink-0 rounded-lg border border-outline-variant/50 bg-surface-container-low object-contain"
                     />
-
-                    {anh && (
-                      <img
-                        src={anh}
-                        alt=""
-                        loading="lazy"
-                        className="h-16 w-24 rounded-lg border border-outline-variant/50 bg-surface-container-low object-contain"
-                      />
-                    )}
-                  </label>
+                  )}
 
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -109,6 +116,11 @@ const ChonDichVu = ({ khu = null, dichVu = [], soLuongTheoMa = {}, onDoiSoLuong 
                       {item.dmdvks_ten && (
                         <span className="rounded-full bg-surface-container px-2 py-0.5 text-[11px] font-medium text-on-surface-variant">
                           {item.dmdvks_ten}
+                        </span>
+                      )}
+                      {chon && (
+                        <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">
+                          {tongSuat} suất · {chonTheoNgay.length} ngày
                         </span>
                       )}
                     </div>
@@ -134,7 +146,7 @@ const ChonDichVu = ({ khu = null, dichVu = [], soLuongTheoMa = {}, onDoiSoLuong 
                             <span className="material-symbols-outlined text-[14px]">
                               groups
                             </span>
-                            Tối đa {item.soluot_toi_da} lượt/ngày
+                            Tối đa {item.soluot_toi_da} suất/ngày
                           </span>
                         )}
                       </p>
@@ -145,48 +157,122 @@ const ChonDichVu = ({ khu = null, dichVu = [], soLuongTheoMa = {}, onDoiSoLuong 
                         gia === null ? "text-outline" : "text-primary"
                       }`}
                     >
-                      {gia === null ? "Chưa có giá" : `${formatVnd(gia)} đ`}
+                      {gia === null ? "Chưa có giá" : `${formatVnd(gia)} đ / suất`}
                     </p>
                   </div>
                 </div>
 
-                {chon && (
-                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-outline-variant/60 pt-2">
-                    <span className="text-xs text-on-surface-variant">Số lượng</span>
+                {ngayList.length > 0 ? (
+                  <div className="mt-2 border-t border-outline-variant/60 pt-2">
+                    <p className="text-xs text-on-surface-variant">Chọn ngày</p>
 
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => doi(item.dvks_ma, soLuong - 1)}
-                        aria-label={`Giảm số lượng ${item.dvks_ten}`}
-                        title={soLuong === 1 ? "Bấm để bỏ chọn dịch vụ" : "Giảm số lượng"}
-                        className="flex h-10 w-10 items-center justify-center rounded-lg border border-outline-variant text-on-surface transition hover:bg-surface-container-low focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                      >
-                        <span className="material-symbols-outlined text-[18px]">remove</span>
-                      </button>
+                    <ul className="mt-1 flex gap-1.5 overflow-x-auto pb-1 [scrollbar-width:thin]">
+                      {ngayList.map((ngay) => {
+                        const trang = tinhTrangNgayDichVu(item, ngay, bayGio);
+                        const daChonNgay = chonTheoNgay.find((row) => row.ngay === ngay);
+                        const coPhong =
+                          ngayDaChon && typeof ngayDaChon.has === "function"
+                            ? ngayDaChon.has(ngay)
+                            : false;
+                        const khoa = !trang.chonDuoc || gia === null;
 
-                      <span
-                        aria-live="polite"
-                        className="min-w-[2.5rem] text-center text-sm font-semibold text-on-surface"
-                      >
-                        {soLuong}
-                      </span>
+                        return (
+                          <li key={ngay} className="shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => doi(item.dvks_ma, ngay, daChonNgay ? 0 : 1)}
+                              disabled={khoa}
+                              aria-pressed={Boolean(daChonNgay)}
+                              aria-label={`${item.dvks_ten} ${nhanNgayNgan(ngay)}: ${trang.nhan}${
+                                coPhong ? " (bạn đã chọn khung giờ phòng ngày này)" : ""
+                              }`}
+                              title={
+                                trang.chonDuoc
+                                  ? daChonNgay
+                                    ? "Bấm để bỏ ngày này"
+                                    : `Chọn 1 suất cho ${nhanNgayNgan(ngay)}`
+                                  : trang.nhan
+                              }
+                              className={`flex min-h-[2.5rem] min-w-[4.5rem] flex-col items-start justify-center rounded-lg border px-2 py-1 text-left transition focus:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-50 ${
+                                daChonNgay
+                                  ? "border-primary bg-primary/10 text-primary"
+                                  : "border-outline-variant text-on-surface hover:bg-surface-container-low"
+                              } ${coPhong && !daChonNgay ? "ring-1 ring-inset ring-primary/30" : ""}`}
+                            >
+                              <span className="text-[11px] font-semibold">
+                                {nhanNgayNgan(ngay)}
+                                {daChonNgay ? ` · ×${daChonNgay.soLuong}` : ""}
+                              </span>
+                              <span
+                                className={`text-[11px] ${
+                                  trang.chonDuoc ? "text-on-surface-variant" : "text-error"
+                                }`}
+                              >
+                                {trang.nhan}
+                              </span>
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
 
-                      <button
-                        type="button"
-                        onClick={() => doi(item.dvks_ma, soLuong + 1)}
-                        disabled={soLuong >= SO_LUONG_TOI_DA}
-                        aria-label={`Tăng số lượng ${item.dvks_ten}`}
-                        className="flex h-10 w-10 items-center justify-center rounded-lg border border-outline-variant text-on-surface transition hover:bg-surface-container-low focus:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-40"
-                      >
-                        <span className="material-symbols-outlined text-[18px]">add</span>
-                      </button>
-                    </div>
+                    {chonTheoNgay.map((row) => {
+                      const toiDa = soLuongToiDaNgay(item, row.ngay, bayGio);
+                      const trang = tinhTrangNgayDichVu(item, row.ngay, bayGio);
 
-                    <span className="text-sm font-semibold text-primary">
-                      {formatVnd(soLuong * gia)} đ
-                    </span>
+                      return (
+                        <div
+                          key={row.ngay}
+                          className="mt-1.5 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-surface-container-low px-2 py-1.5"
+                        >
+                          <span className="text-xs text-on-surface-variant">
+                            Ngày {nhanNgayNgan(row.ngay)} · {trang.nhan}
+                          </span>
+
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => doi(item.dvks_ma, row.ngay, row.soLuong - 1)}
+                              aria-label={`Giảm suất ${item.dvks_ten} ngày ${nhanNgayNgan(row.ngay)}`}
+                              title={
+                                row.soLuong === 1 ? "Bấm để bỏ ngày này" : "Giảm số suất"
+                              }
+                              className="flex h-10 w-10 items-center justify-center rounded-lg border border-outline-variant text-on-surface transition hover:bg-surface-container-lowest focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                            >
+                              <span className="material-symbols-outlined text-[18px]">remove</span>
+                            </button>
+
+                            <span
+                              aria-live="polite"
+                              className="min-w-[2.5rem] text-center text-sm font-semibold text-on-surface"
+                            >
+                              {row.soLuong}
+                            </span>
+
+                            <button
+                              type="button"
+                              onClick={() => doi(item.dvks_ma, row.ngay, row.soLuong + 1)}
+                              disabled={row.soLuong >= toiDa}
+                              aria-label={`Tăng suất ${item.dvks_ten} ngày ${nhanNgayNgan(row.ngay)}`}
+                              className="flex h-10 w-10 items-center justify-center rounded-lg border border-outline-variant text-on-surface transition hover:bg-surface-container-lowest focus:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-40"
+                            >
+                              <span className="material-symbols-outlined text-[18px]">add</span>
+                            </button>
+                          </div>
+
+                          {gia !== null && (
+                            <span className="text-sm font-semibold text-primary">
+                              {formatVnd(row.soLuong * gia)} đ
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
+                ) : (
+                  <p className="mt-2 rounded-lg border border-dashed border-outline-variant px-2 py-1.5 text-xs text-on-surface-variant">
+                    Chưa có lịch phục vụ theo ngày.
+                  </p>
                 )}
               </li>
             );
@@ -201,7 +287,7 @@ const ChonDichVu = ({ khu = null, dichVu = [], soLuongTheoMa = {}, onDoiSoLuong 
       <ChiTietDichVuModal
         dichVu={dangXem}
         khu={khu}
-        soLuong={Math.min(Number(soLuongTheoMa?.[dangXem?.dvks_ma]) || 0, SO_LUONG_TOI_DA)}
+        soLuongTheoNgay={soLuongTheoNgay}
         onDong={dongPopup}
         onDoiChon={doi}
       />

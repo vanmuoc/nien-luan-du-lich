@@ -4,6 +4,7 @@ import { khungGioService } from "../../services/san/khungGioService";
 import { giaPhongService } from "../../services/khachsan/giaPhongService";
 import ToastNotification from "../common/Crud/ToastNotification";
 import { useConfirm } from "../../contexts/ConfirmContext";
+import { moTaPhong } from "../../utils/nhanPhong";
 
 const BangGiaPhongModal = ({ isOpen, onClose, phong, ksMa }) => {
   const confirm = useConfirm();
@@ -169,7 +170,7 @@ const BangGiaPhongModal = ({ isOpen, onClose, phong, ksMa }) => {
           <div className="flex items-center justify-between px-6 py-4">
             <div>
               <h2 className="text-xl font-bold text-slate-900">
-                Cấu hình Bảng giá: {phong?.phong_ten}
+                Cấu hình Bảng giá: {phong ? moTaPhong(phong) : ""}
               </h2>
               <p className="text-sm text-slate-500">
                 Mã phòng: {phong?.phong_ma}

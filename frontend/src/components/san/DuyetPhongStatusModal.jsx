@@ -1,4 +1,5 @@
 // src/components/san/DuyetPhongStatusModal.jsx
+import { moTaPhong } from "../../utils/nhanPhong";
 /**
  * Hộp thoại xác nhận duyệt / đình chỉ một phòng.
  * Component chỉ nhận props, không gọi API (FE-AR-01..03).
@@ -30,7 +31,7 @@ const DuyetPhongStatusModal = ({
       <div className="bg-surface-container-lowest rounded-xl p-6 w-full max-w-md max-h-[90dvh] overflow-y-auto shadow-2xl animate-fade-in">
         <h3 className="font-bold text-lg mb-2">
           {isApprove ? "Phê duyệt" : "Đình chỉ"}:{" "}
-          <span className="text-blue-600">{phong.phong_ten}</span>
+          <span className="text-blue-600">{moTaPhong(phong)}</span>
         </h3>
         <p className="text-sm text-outline mb-4">
           Nhập phản hồi cho Khách sạn (không bắt buộc):

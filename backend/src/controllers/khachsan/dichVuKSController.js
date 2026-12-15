@@ -21,6 +21,16 @@ const DichVuKSController = {
     }
   },
 
+  /** Tồn theo ngày (chỉ đọc) — UC-KH-DATPHONG-02. */
+  getTon: async (req, res, next) => {
+    try {
+      const { soNgay } = req.validatedQuery || {};
+      return ok(res, await DichVuKSService.getTon(getHotelId(req), req.params.id, soNgay));
+    } catch (error) {
+      return next(error);
+    }
+  },
+
   create: async (req, res, next) => {
     try {
       const data = await DichVuKSService.create(getHotelId(req), req.body);

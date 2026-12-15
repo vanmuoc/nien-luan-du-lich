@@ -1,11 +1,11 @@
 // src/pages/khachhang/ChiTietPhong.jsx
-import { useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import PhongGallery from "../../components/khachhang/PhongGallery";
 import KhoiDatPhong from "../../components/khachhang/KhoiDatPhong";
 import ChonDichVu from "../../components/khachhang/ChonDichVu";
 import TienNghiPhongCongKhai from "../../components/khachhang/TienNghiPhongCongKhai";
-import { chuanHoaSoLuong } from "../../components/khachhang/datPhong";
+import { chuanHoaSoLuong, khoaDichVu } from "../../components/khachhang/datPhong";
 import useChiTietPhongCongKhai from "../../hooks/useChiTietPhongCongKhai";
 import {
   describeSlot,
@@ -51,8 +51,9 @@ const HopRong = ({ icon, children }) => (
  * Nội dung là **toàn bộ** ô “Giá thấp nhất hôm nay” trước đây nằm ở cột phải (chốt 17/12/2026:
  * bỏ ô đó, đưa lên thành header phụ). Chỉ nhận props, không gọi API (FE-CP-01).
  */
-const ThanhGiaLienHe = ({ giaTu, khachSan, diaChi }) => (
+const ThanhGiaLienHe = ({ giaTu, khachSan, diaChi, domRef }) => (
   <section
+    ref={domRef}
     aria-label="Giá và liên hệ khách sạn"
     className="sticky z-30 overflow-hidden rounded-2xl border border-outline-variant/70 bg-surface-container-lowest/95 shadow-sm backdrop-blur"
     style={{ top: "var(--app-header-h, 60px)" }}
@@ -71,7 +72,7 @@ const ThanhGiaLienHe = ({ giaTu, khachSan, diaChi }) => (
           <p className="text-base font-semibold text-outline">Chưa có giá</p>
         )}
         <p className="text-[11px] text-on-surface-variant">
-          Giá theo từng khung giờ, chưa gồm phụ thu và giảm giá.
+          Giá khách trả theo từng khung giờ (đã gồm phí sàn), chưa gồm phụ thu và giảm giá.
         </p>
       </div>
 
@@ -151,8 +152,112 @@ const ChiTietPhongNoiDung = ({ phongMa, soNgay, onDoiSoNgay }) => {
    * đổi “Số ngày xem” thì khối này được dựng lại từ `key` ở `ChiTietPhong` (A6, A12).
    */
   const [daChon, setDaChon] = useState(() => new Set());
-  const [soLuongTheoMa, setSoLuongTheoMa] = useState(() => ({}));
+  const [soLuongTheoNgay, setSoLuongTheoNgay] = useState(() => ({}));
   const { data, loading, error, reload } = useChiTietPhongCongKhai(phongMa, soNgay);
+
+  /** Ngày đã có ít nhất một khung giờ phòng được chọn ⇒ tô nổi chip ngày của dịch vụ. */
+  const ngayPhongDaChon = useMemo(() => {
+    const tap = new Set();
+    daChon.forEach((khoa) => {
+      const [ngay] = String(khoa).split("|");
+      if (ngay) tap.add(ngay);
+    });
+    return tap;
+  }, [daChon]);
+
+  /**
+   * Thư viện ảnh gộp (chốt 15/12/2026): ảnh phòng + ảnh của **mọi** tiện nghi, bỏ ảnh trùng
+   * đường dẫn. Bấm một tiện nghi có ảnh (`tnDangXem`) thì thư viện chỉ hiện bộ ảnh của tiện nghi
+   * đó; bấm lại chip đang chọn hoặc nút “Xem tất cả ảnh phòng” thì về bộ ảnh đầy đủ.
+   */
+  const [tnDangXem, setTnDangXem] = useState(null);
+  const galleryRef = useRef(null);
+  const headerPhuRef = useRef(null);
+
+  const anhPhongApi = data?.anhPhong;
+  const tienNghiApi = data?.tienNghi;
+
+  const tienNghiDangXem = useMemo(() => {
+    if (!tnDangXem || !Array.isArray(tienNghiApi)) return null;
+    return tienNghiApi.find((item) => item.tn_ma === tnDangXem) || null;
+  }, [tnDangXem, tienNghiApi]);
+
+  const thuVienAnh = useMemo(() => {
+    const daCo = new Set();
+    const danhSach = [];
+    const them = (anh) => {
+      if (!anh || !anh.link || daCo.has(anh.link)) return;
+      daCo.add(anh.link);
+      danhSach.push(anh);
+    };
+
+    (Array.isArray(anhPhongApi) ? anhPhongApi : []).forEach((anh, index) => {
+      them({
+        key: anh.haphong_ma || anh.link || index,
+        link: anh.link,
+        mota: anh.mota || null,
+        anhchinh: Boolean(anh.anhchinh),
+        nhan: "",
+      });
+    });
+
+    (Array.isArray(tienNghiApi) ? tienNghiApi : []).forEach((item) => {
+      (Array.isArray(item.anh_list) ? item.anh_list : []).forEach((anh, index) => {
+        them({
+          key: anh.pha_ma || `${item.tn_ma}-${index}`,
+          link: anh.link,
+          mota: anh.mota || null,
+          anhchinh: Boolean(anh.anhchinh),
+          nhan: `Tiện nghi: ${item.tn_ten}`,
+        });
+      });
+    });
+
+    return danhSach;
+  }, [anhPhongApi, tienNghiApi]);
+
+  const anhTienNghiDangXem = useMemo(() => {
+    if (!tienNghiDangXem) return [];
+    const daCo = new Set();
+    return (Array.isArray(tienNghiDangXem.anh_list) ? tienNghiDangXem.anh_list : [])
+      .filter((anh) => {
+        if (!anh || !anh.link || daCo.has(anh.link)) return false;
+        daCo.add(anh.link);
+        return true;
+      })
+      .map((anh, index) => ({
+        key: anh.pha_ma || `${tienNghiDangXem.tn_ma}-${index}`,
+        link: anh.link,
+        mota: anh.mota || null,
+        anhchinh: Boolean(anh.anhchinh),
+        nhan: `Tiện nghi: ${tienNghiDangXem.tn_ten}`,
+      }));
+  }, [tienNghiDangXem]);
+
+  const chonTienNghi = (tnMa) => {
+    setTnDangXem((cu) => (cu === tnMa ? null : tnMa));
+
+    // Màn hẹp: chip nằm dưới thư viện ảnh ⇒ cuộn thư viện lên ngay dưới **hai** khối ghim
+    // (thanh menu + header phụ giá/liên hệ). `scrollIntoView` chỉ tính `--app-header-h` nên thanh
+    // nhãn “Ảnh tiện nghi: …” bị header phụ che ⇒ tự tính `window.scrollTo` theo chiều cao thật
+    // của header phụ (`headerPhuRef`).
+    const khung = galleryRef.current;
+    if (!khung) return;
+
+    const menu = Number.parseFloat(
+      getComputedStyle(document.documentElement).getPropertyValue("--app-header-h"),
+    );
+    const chiemCho = (Number.isFinite(menu) ? menu : 60) +
+      (headerPhuRef.current ? headerPhuRef.current.getBoundingClientRect().height : 0);
+    const rect = khung.getBoundingClientRect();
+
+    if (rect.top < chiemCho || rect.bottom > window.innerHeight) {
+      window.scrollTo({
+        top: Math.max(0, rect.top + window.scrollY - chiemCho - 12),
+        behavior: "smooth",
+      });
+    }
+  };
 
   const doiChonO = (khoa) => {
     setDaChon((truoc) => {
@@ -163,19 +268,20 @@ const ChiTietPhongNoiDung = ({ phongMa, soNgay, onDoiSoNgay }) => {
     });
   };
 
-  const doiSoLuong = (dvksMa, soLuong) => {
-    setSoLuongTheoMa((truoc) => {
+  const doiSoLuongDichVu = (dvksMa, ngay, soLuong) => {
+    setSoLuongTheoNgay((truoc) => {
       const sau = { ...truoc };
+      const khoa = khoaDichVu(dvksMa, ngay);
       const chuan = chuanHoaSoLuong(soLuong);
-      if (chuan) sau[dvksMa] = chuan;
-      else delete sau[dvksMa];
+      if (chuan) sau[khoa] = chuan;
+      else delete sau[khoa];
       return sau;
     });
   };
 
   const boChonTatCa = () => {
     setDaChon(new Set());
-    setSoLuongTheoMa({});
+    setSoLuongTheoNgay({});
   };
 
   const quayLai = (
@@ -243,7 +349,7 @@ const ChiTietPhongNoiDung = ({ phongMa, soNgay, onDoiSoNgay }) => {
     );
   }
 
-  const { phong, khachSan, anhPhong, tienNghi, khungGio, lichGia, tuNgay, denNgay } = data;
+  const { phong, khachSan, tienNghi, khungGio, lichGia, tuNgay, denNgay } = data;
   const khu = data.khu || null;
   const dichVu = Array.isArray(data.dichVu) ? data.dichVu : [];
   const diaChi = [khachSan.dia_chi, khachSan.xa_ten, khachSan.th_ten].filter(Boolean).join(", ");
@@ -257,7 +363,12 @@ const ChiTietPhongNoiDung = ({ phongMa, soNgay, onDoiSoNgay }) => {
       </nav>
 
       {/* Header phụ: toàn bộ ô giá + liên hệ, ghim dưới thanh menu khi cuộn */}
-      <ThanhGiaLienHe giaTu={data.gia_tu} khachSan={khachSan} diaChi={diaChi} />
+      <ThanhGiaLienHe
+        giaTu={data.gia_tu}
+        khachSan={khachSan}
+        diaChi={diaChi}
+        domRef={headerPhuRef}
+      />
 
       <div className="grid min-w-0 gap-6 lg:grid-cols-12">
         {/* ===== Cột trái: ảnh + tên phòng (hẹp lại khi có cột phải để thấy đủ nội dung) ===== */}
@@ -295,8 +406,21 @@ const ChiTietPhongNoiDung = ({ phongMa, soNgay, onDoiSoNgay }) => {
             </h1>
           </header>
 
-          {/* Ảnh nằm **dưới** tên phòng để mở trang là thấy ngay tên phòng (chốt 16/12/2026). */}
-          <PhongGallery anhPhong={anhPhong} ten={phong.phong_ten} />
+          {/* Ảnh nằm **dưới** tên phòng để mở trang là thấy ngay tên phòng (chốt 16/12/2026).
+              Thư viện gộp ảnh phòng + ảnh tiện nghi; bấm tiện nghi có ảnh để đổi bộ ảnh. */}
+          <div ref={galleryRef}>
+            <PhongGallery
+              key={tienNghiDangXem ? tienNghiDangXem.tn_ma : "tat-ca-anh"}
+              anhPhong={tienNghiDangXem ? anhTienNghiDangXem : thuVienAnh}
+              ten={phong.phong_ten}
+              nhanDangXem={
+                tienNghiDangXem
+                  ? `Ảnh tiện nghi: ${tienNghiDangXem.tn_ten} · ${anhTienNghiDangXem.length} ảnh`
+                  : ""
+              }
+              onXemTatCa={tienNghiDangXem ? () => setTnDangXem(null) : null}
+            />
+          </div>
         </div>
 
         {/* ===== Cột phải: tiện nghi, dịch vụ, khung giờ ===== */}
@@ -308,7 +432,20 @@ const ChiTietPhongNoiDung = ({ phongMa, soNgay, onDoiSoNgay }) => {
             </h2>
 
             {tienNghi.length ? (
-              <TienNghiPhongCongKhai tienNghi={tienNghi} />
+              <>
+                {tienNghi.some((item) =>
+                  (Array.isArray(item.anh_list) ? item.anh_list : []).some((anh) => anh?.link),
+                ) && (
+                  <p className="text-xs text-on-surface-variant">
+                    Bấm tiện nghi có biểu tượng ảnh để xem ảnh của tiện nghi đó.
+                  </p>
+                )}
+                <TienNghiPhongCongKhai
+                  tienNghi={tienNghi}
+                  dangChon={tienNghiDangXem ? tienNghiDangXem.tn_ma : null}
+                  onChon={chonTienNghi}
+                />
+              </>
             ) : (
               <HopRong icon="checklist">Phòng chưa cập nhật tiện nghi.</HopRong>
             )}
@@ -318,8 +455,9 @@ const ChiTietPhongNoiDung = ({ phongMa, soNgay, onDoiSoNgay }) => {
           <ChonDichVu
             khu={khu}
             dichVu={dichVu}
-            soLuongTheoMa={soLuongTheoMa}
-            onDoiSoLuong={doiSoLuong}
+            soLuongTheoNgay={soLuongTheoNgay}
+            onDoiSoLuong={doiSoLuongDichVu}
+            ngayDaChon={ngayPhongDaChon}
           />
 
           <section aria-labelledby="khung-gio-heading" className="space-y-3">
@@ -386,7 +524,7 @@ const ChiTietPhongNoiDung = ({ phongMa, soNgay, onDoiSoNgay }) => {
           dichVu={dichVu}
           daChon={daChon}
           onDoiChon={doiChonO}
-          soLuongTheoMa={soLuongTheoMa}
+          soLuongTheoNgay={soLuongTheoNgay}
           onBoChonTatCa={boChonTatCa}
         />
       </section>

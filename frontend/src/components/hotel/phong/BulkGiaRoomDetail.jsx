@@ -1,4 +1,5 @@
 import { formatVnd } from "./phongShared";
+import { moTaPhong } from "../../../utils/nhanPhong";
 
 /**
  * Chi tiết giá của **một khung giờ** cho các phòng đang chọn.
@@ -36,7 +37,7 @@ const BulkGiaRoomDetail = ({
       className={chipCls(room)}
       onClick={() => onHighlight?.(room.phong_ma)}
     >
-      {room.phong_ten}
+      {moTaPhong(room)}
     </button>
   );
 
@@ -45,7 +46,7 @@ const BulkGiaRoomDetail = ({
       key={row.room.phong_ma}
       className="flex flex-wrap items-center justify-between gap-1 border-b border-slate-100 py-1 last:border-0"
     >
-      <span className="min-w-0 truncate text-slate-600">{row.room.phong_ten}</span>
+      <span className="min-w-0 truncate text-slate-600">{moTaPhong(row.room)}</span>
       <span className="shrink-0 font-medium text-slate-800">
         {row.hienTai == null
           ? giaMoi > 0

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { hinhAnhPhongService } from "../../../services/khachsan/hinhAnhPhongService";
 import { useConfirm } from "../../../contexts/ConfirmContext";
+import { moTaPhong } from "../../../utils/nhanPhong";
 import ImageThumb from "../../common/ImageThumb";
 import {
   Modal,
@@ -674,7 +675,7 @@ const PhongHinhAnhSection = ({
         isOpen={addOpen}
         onClose={closeAdd}
         title="Thêm ảnh phòng"
-        subtitle={phong?.phong_ten}
+        subtitle={moTaPhong(phong)}
         maxWidth="max-w-2xl"
         footer={
           <>
@@ -826,7 +827,7 @@ const PhongHinhAnhSection = ({
         isOpen={!!editing}
         onClose={closeEdit}
         title="Sửa mô tả ảnh"
-        subtitle={phong?.phong_ten}
+        subtitle={moTaPhong(phong)}
         maxWidth="max-w-lg"
         footer={
           <>

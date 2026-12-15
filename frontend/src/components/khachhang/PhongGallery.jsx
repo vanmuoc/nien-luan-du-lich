@@ -13,10 +13,19 @@ const THOI_GIAN_TU_CHUYEN = 4000;
  * - Nút ◀ ▶ + dải ảnh nhỏ; bấm ảnh nhỏ hoặc nút thì đặt lại đồng hồ 4 giây.
  * - Nút tạm dừng/tiếp tục tự chuyển (có nhãn cho trình đọc màn hình).
  * - Ảnh lớn bấm mở ảnh gốc ở tab mới.
+ * - `anhPhong` là **thư viện đã gộp** (ảnh phòng + ảnh tiện nghi, xem `ChiTietPhong`); ảnh của
+ *   tiện nghi mang `nhan` riêng để nhãn góc trên phải ghi đúng nguồn.
+ * - Đang xem ảnh của một tiện nghi: `nhanDangXem` + `onXemTatCa` dựng thanh nhãn “Ảnh tiện nghi:
+ *   …” kèm nút **“Xem tất cả ảnh phòng”** ngay trên khung ảnh (chốt 15/12/2026).
  *
  * Component chỉ nhận props, không gọi API (FE-CP-01).
  */
-const PhongGallery = ({ anhPhong = [], ten = "Phòng" }) => {
+const PhongGallery = ({
+  anhPhong = [],
+  ten = "Phòng",
+  nhanDangXem = "",
+  onXemTatCa = null,
+}) => {
   const [dangChon, setDangChon] = useState(0);
   const [tuDong, setTuDong] = useState(true);
   // Mỗi lần người dùng tự chọn ảnh thì tăng số này để đồng hồ 4 giây đếm lại từ đầu.
@@ -92,6 +101,25 @@ const PhongGallery = ({ anhPhong = [], ten = "Phòng" }) => {
         }
       }}
     >
+      {/* Đang lọc theo tiện nghi: nói rõ đang xem ảnh của tiện nghi nào + đường quay lại. */}
+      {(nhanDangXem || onXemTatCa) && (
+        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-primary/30 bg-primary/5 px-3 py-2">
+          <span className="material-symbols-outlined shrink-0 text-[18px] text-primary" aria-hidden="true">
+            photo_library
+          </span>
+          <p className="min-w-0 flex-1 truncate text-sm font-medium text-on-surface">{nhanDangXem}</p>
+          {onXemTatCa && (
+            <button
+              type="button"
+              onClick={onXemTatCa}
+              className="shrink-0 rounded-lg border border-primary/40 px-3 py-1 text-xs font-semibold text-primary transition hover:bg-primary/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+            >
+              Xem tất cả ảnh phòng
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Khung ảnh: khung ngoài bo tròn, viền `outline-variant` + nền chuyển sắc rất nhẹ (mat) và
           bóng mờ; ảnh dùng `object-contain` nên **luôn đúng tỉ lệ gốc**, phần thừa nằm trong mat
           (không phải mảng xám đậm như trước). Khung cố định 16:10 nên tự chuyển ảnh không nhảy trang. */}
@@ -107,7 +135,7 @@ const PhongGallery = ({ anhPhong = [], ten = "Phòng" }) => {
             <img
               key={item.haphong_ma || item.link || index}
               src={assetUrl(item.link)}
-              alt={`${ten} - ảnh ${index + 1}`}
+              alt={item.nhan ? `${item.nhan} - ảnh ${index + 1}` : `${ten} - ảnh ${index + 1}`}
               loading={index === 0 ? "eager" : "lazy"}
               className={`absolute inset-0 h-full w-full rounded-xl object-contain transition-opacity duration-500 ${
                 index === viTri ? "opacity-100" : "opacity-0"
@@ -146,7 +174,7 @@ const PhongGallery = ({ anhPhong = [], ten = "Phòng" }) => {
                 {viTri + 1} / {tongSo}
               </span>
               <span className="rounded-full bg-black/45 px-2.5 py-1 text-xs font-medium text-white backdrop-blur-sm">
-                {anh.anhchinh ? "Ảnh chính" : "Ảnh phòng"}
+                {anh.nhan || (anh.anhchinh ? "Ảnh chính" : "Ảnh phòng")}
               </span>
             </div>
 

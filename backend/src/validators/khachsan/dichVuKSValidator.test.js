@@ -6,6 +6,7 @@ const {
   validateDichVuKSListQuery,
   validateDichVuKSBody,
   validateDichVuKSCreateBody,
+  validateDichVuKSTonQuery,
 } = require('./dichVuKSValidator');
 
 const baseBody = {
@@ -156,4 +157,61 @@ test('dichVuKS update: không bắt buộc giờ và giá (dữ liệu cũ vẫn
   assert.equal(result.dvks_khunggiobatdauphucvu, null);
   assert.equal(result.dvks_khunggiothoiphucvu, null);
   assert.equal(result.gdv_gia, undefined);
+});
+
+/* ===== Số lượt phục vụ tối đa / ngày = trần tồn (UC-KH-DATPHONG-02) ===== */
+
+test('dichVuKS body: thiếu số lượt phục vụ tối đa ⇒ 422', () => {
+  assert.throws(
+    () => validateDichVuKSBody({ ...baseBody, dvks_soluotphucphutoidatrongngay: '' }),
+    (error) =>
+      error.status === 422 &&
+      error.errors.some((item) => item.field === 'dvks_soluotphucphutoidatrongngay')
+  );
+});
+
+test('dichVuKS body: số lượt 0 hoặc âm ⇒ 422 (bỏ nghĩa "0 = không giới hạn")', () => {
+  for (const value of ['0', '-5']) {
+    assert.throws(
+      () => validateDichVuKSBody({ ...baseBody, dvks_soluotphucphutoidatrongngay: value }),
+      (error) =>
+        error.status === 422 &&
+        error.errors.some(
+          (item) =>
+            item.field === 'dvks_soluotphucphutoidatrongngay' &&
+            item.message === 'Số lượt phục vụ tối đa mỗi ngày phải từ 1 trở lên'
+        ),
+      `giá trị ${value} phải bị chặn`
+    );
+  }
+});
+
+test('dichVuKS body: số lượt >= 1 giữ đúng số nguyên', () => {
+  assert.equal(
+    validateDichVuKSBody({ ...baseBody, dvks_soluotphucphutoidatrongngay: '1' })
+      .dvks_soluotphucphutoidatrongngay,
+    1
+  );
+});
+
+/* ===== Query xem tồn theo ngày ===== */
+
+test('dichVuKS tồn: soNgay mặc định 7', () => {
+  assert.deepEqual(validateDichVuKSTonQuery({}), { soNgay: 7 });
+});
+
+test('dichVuKS tồn: soNgay 1, 7, 30 hợp lệ', () => {
+  assert.deepEqual(validateDichVuKSTonQuery({ soNgay: '1' }), { soNgay: 1 });
+  assert.deepEqual(validateDichVuKSTonQuery({ soNgay: 7 }), { soNgay: 7 });
+  assert.deepEqual(validateDichVuKSTonQuery({ soNgay: '30' }), { soNgay: 30 });
+});
+
+test('dichVuKS tồn: soNgay 0, 31 hoặc chữ ⇒ 422', () => {
+  for (const value of ['0', '31', 'abc', '1.5']) {
+    assert.throws(
+      () => validateDichVuKSTonQuery({ soNgay: value }),
+      (error) => error.status === 422 && error.errors[0].field === 'soNgay',
+      `giá trị ${value} phải bị chặn`
+    );
+  }
 });

@@ -5,6 +5,7 @@ import { getStatusStyle } from "../hotel/phong/phongShared";
 import DuyetPhongDetailDrawer from "../san/DuyetPhongDetailDrawer"; // ✅ Import Drawer xem chi tiết
 import Pagination from "../common/Pagination";
 import { usePagedList } from "../../hooks/usePagedList";
+import { moTaPhong } from "../../utils/nhanPhong";
 
 const AdminHotelDetailDrawer = ({ isOpen, onClose, hotel }) => {
   const [activeTab, setActiveTab] = useState("thong-tin");
@@ -114,7 +115,7 @@ const AdminHotelDetailDrawer = ({ isOpen, onClose, hotel }) => {
                       <div>
                         <div className="flex justify-between items-start mb-2">
                           <h4 className="font-bold text-slate-800">
-                            {r.phong_ten}{" "}
+                            {moTaPhong(r)}{" "}
                             {r.is_dai_dien && (
                               <span className="text-[10px] bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded ml-1">
                                 Đại diện

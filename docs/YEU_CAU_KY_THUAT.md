@@ -99,6 +99,13 @@
 | CLARIFY-06 | Không hỏi điều đã có trong tài liệu/code — phải tự tra trước. |
 | CLARIFY-07 | Nếu hai tài liệu mâu thuẫn → báo rõ chỗ mâu thuẫn, không tự chọn bên. |
 | CLARIFY-08 | Mọi câu hỏi/cần xác nhận phải đưa ra **dạng trắc nghiệm** để người dùng chọn (A/B/C…, tối đa 4 phương án, phương án đề xuất đứng đầu và ghi rõ "đề xuất"). Nếu công cụ có hỗ trợ thì dùng bảng chọn (`question`); không hỏi mở khi có thể quy về lựa chọn. |
+| CLARIFY-09 | Người dùng ghi **"chỉ bàn phương án"** (hoặc "chỉ bàn", "chỉ chốt phương án", "chưa code", "đừng code") → **chỉ chốt phương án, không thực hiện**: cấm tạo/sửa/xoá file (kể cả nháp trong `stage` rồi apply), cấm chạy migration/seed, cấm build/test sinh thay đổi. Người dùng trả lời lựa chọn xong **vẫn dừng** ở phương án + kế hoạch; chỉ được sửa file khi có câu cho phép rõ ràng ("làm đi", "code đi", "triển khai"). Báo cáo dùng câu "đã chốt phương án, chưa thực hiện", cấm nói "đã làm/đã sửa". |
+
+**Chế độ "chỉ bàn phương án" (`CLARIFY-09`)** — áp dụng cho cả một phiên nếu người dùng đã tuyên bố:
+
+- **Được**: đọc code/tài liệu, nêu hiện trạng, các lựa chọn A/B/C kèm ưu/nhược, phương án đề xuất, phạm vi ảnh hưởng (file dự kiến, API/CSDL dự kiến), hỏi trắc nghiệm để chốt (`CLARIFY-08`).
+- **Cấm**: ghi file (kể cả `%TEMP%\opencode\stage\`), apply, chạy migration/seed, chạy build/test làm đổi repo, "tiện tay làm luôn", mở đầu công việc thật khi chưa được cho phép.
+- Trả lời lựa chọn xong **không** đồng nghĩa với "được làm": lượt đó chỉ ghi lại **phương án đã chốt + kế hoạch ngắn + file sẽ đụng**, rồi chờ câu cho phép.
 
 #### C. CSDL chỉ đọc — DB-READ-ONLY
 
@@ -1057,6 +1064,22 @@ Hiện trạng: service lấy `max + 1` rồi format. Cách này **có race cond
 | BE-SRV-04 | Có `GET /health` trả `{status:'ok'}`. |
 | BE-SRV-05 | Không log secret/config khi khởi động. |
 | BE-SRV-06 | Có xử lý `SIGTERM`: đóng server + pool. |
+
+### 7.13. Giá khách phải trả & phí sàn — `GIA-01..08`
+
+Chốt 15/12/2026. Đây là quy tắc **xuyên suốt** phòng và dịch vụ; hợp đồng chi tiết ở
+`docs/use-cases/UC-KH-GIA-01.md`.
+
+| Mã | Quy tắc |
+|---|---|
+| GIA-01 | `gia_phong.gp_giathue` và `gia_dich_vu.gdv_gia` là **giá khách sạn nhận**, không phải giá bán. Khách trả = `giá × (1 + phí/100)`; `phí` = `phichieckhausan.pcks_phantram` của **mốc `pcks_thoidiem` mới nhất** theo `ndv_ma` (ngành dịch vụ của phòng / của dịch vụ) + sàn `ST00000002`. |
+| GIA-02 | Công thức nằm **một chỗ duy nhất**: `backend/src/shared/utils/giaKhachTra.js`. BE tính, FE chỉ hiển thị. **Cấm** FE tự nhân phí, cấm chép công thức sang file khác. |
+| GIA-03 | **Không** làm tròn lên nghìn: giá khách trả giữ tới đồng. Chỉ `Math.round` để bỏ phần lẻ dưới 1 đồng; nhân trong không gian số nguyên `(giá × (100 + phí)) / 100` để không lệch số thực. |
+| GIA-04 | Mọi API phục vụ khách trả **giá khách trả**: `gia_tu`, `lichGia[].mucGia[].gia`, `dichVu[].gia`. Không trả kèm giá gốc cho khách. |
+| GIA-05 | API phục vụ khách sạn / sàn trả **cả hai** để đối chiếu: `gp_giathue` (khách sạn nhận) và `gp_giakhachtra` (khách trả). Dòng "Sàn thu" trong tooltip = `gp_giakhachtra − gp_giathue`. |
+| GIA-06 | Ngành chưa cấu hình phí (không có dòng trong `phichieckhausan`) ⇒ phí = 0, giá khách trả **bằng** giá khách sạn nhận (không nhân, không làm tròn). |
+| GIA-07 | `phichieckhausan` là bảng **lịch sử**: đổi phí chỉ được `INSERT` mốc mới, **cấm** `UPDATE` dòng cũ; phí mới không hồi tố giá đã hiển thị/đã chốt trước đó. |
+| GIA-08 | Con số khách trả phải **khớp ở mọi màn**: thẻ phòng ở danh sách, "Giá thấp nhất hôm nay", bảng lịch giá, dòng tạm tính, giá dịch vụ và popup dịch vụ. Lệch một màn là lỗi. |
 
 ## 8. Quy tắc Frontend
 
@@ -2047,7 +2070,7 @@ TRƯỚC KHI VIẾT
 [ ] Grep tên hàm/biến cần dùng để chắc chắn tồn tại
 [ ] Kiểm tra package.json trước khi dùng thư viện
 [ ] Xác định file nào sẽ tạo, file nào sẽ sửa
-[ ] Mơ hồ → HỎI lại (CLARIFY-01..08)
+[ ] Mơ hồ → HỎI lại (CLARIFY-01..09); người dùng ghi "chỉ bàn phương án" → CHỈ chốt phương án, không ghi file (CLARIFY-09)
 [ ] Không bịa endpoint/bảng/cột/hàm/thư viện/kết quả test (NOFAB-01..07)
 [ ] Không tự git add/commit/push — chỉ đề xuất lệnh (GIT-07..12)
 [ ] CSDL chỉ đọc — không chạy lệnh ghi/migration; đưa lệnh cho người dùng (DB-RO-01..07)

@@ -8,6 +8,7 @@ const { AppError } = require('../../shared/errors/AppError');
 const { buildMeta } = require('../../shared/utils/paging');
 const { formatDateOnly } = require('../../shared/utils/dateOnly');
 const { TEN_DOT_MAC_DINH, STMDTL_MAC_DINH } = require('../../shared/constants/giaPhong');
+const { giaKhachTra } = require('../../shared/utils/giaKhachTra');
 
 const APPROVED = DuyetPhongModel.STATUS_APPROVED;
 const REJECTED = DuyetPhongModel.STATUS_REJECTED;
@@ -50,14 +51,23 @@ const DuyetPhongService = {
         GiaPhongModel.getChiecKhauPhanTram(phong.ndv_ma, STMDTL_MAC_DINH),
       ]);
 
+    // Sàn duyệt phòng thấy **cùng** hai con số với khách sạn và với khách: giá khách sạn nhận
+    // (`gp_giathue`) và giá khách trả (`gp_giakhachtra`) — một công thức chung
+    // (`shared/utils/giaKhachTra`, UC-KH-GIA-01).
+    const themGiaKhachTra = (row) => ({
+      ...row,
+      gp_giakhachtra: giaKhachTra(row.gp_giathue, chiecKhauPhanTram),
+    });
+    const lichSuGiaCoPhi = lichSuGia.map(themGiaKhachTra);
+
     return {
       phong,
       khungGios,
       tienNghi,
       hinhAnh,
-      giaMacDinh,
-      cacDotGia: lichSuGia.filter((row) => row.gp_ten_dot !== TEN_DOT_MAC_DINH),
-      lichSuGia,
+      giaMacDinh: giaMacDinh.map(themGiaKhachTra),
+      cacDotGia: lichSuGiaCoPhi.filter((row) => row.gp_ten_dot !== TEN_DOT_MAC_DINH),
+      lichSuGia: lichSuGiaCoPhi,
       chiecKhauPhanTram,
     };
   },

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { moTaPhong } from "../../../utils/nhanPhong";
 import {
   Modal,
   iconForTienNghi,
@@ -180,7 +181,7 @@ const TienNghiPickerModal = ({
         !roomsWith(option.tn_ma).has(room.phong_ma),
     );
     if (!missing) {
-      showToast?.(`Phòng ${room.phong_ten} đã có đủ tiện nghi.`);
+      showToast?.(`Phòng ${moTaPhong(room)} đã có đủ tiện nghi.`);
       return;
     }
     openDetailAt(missing.tn_ma, event.currentTarget);
@@ -228,7 +229,7 @@ const TienNghiPickerModal = ({
           <div className="mb-3 flex flex-wrap gap-1">
             {coRooms.map((room) => (
               <span key={room.phong_ma} className={chipCls(room)}>
-                {room.phong_ten}
+                {moTaPhong(room)}
               </span>
             ))}
           </div>
@@ -245,7 +246,7 @@ const TienNghiPickerModal = ({
           <div className="flex flex-wrap gap-1">
             {thieuRooms.map((room) => (
               <span key={room.phong_ma} className={chipCls(room)}>
-                {room.phong_ten}
+                {moTaPhong(room)}
               </span>
             ))}
           </div>
@@ -429,14 +430,14 @@ const TienNghiPickerModal = ({
                 data-room-chip={room.phong_ma}
                 aria-pressed={highlightMa === room.phong_ma}
                 onClick={(event) => handleRoomChip(event, room)}
-                title={`Xem tiện nghi ${room.phong_ten} còn thiếu`}
+                title={`Xem tiện nghi ${moTaPhong(room)} còn thiếu`}
                 className={`max-w-full truncate rounded-full border px-2 py-0.5 text-xs transition ${
                   highlightMa === room.phong_ma
                     ? "border-blue-400 bg-blue-50 font-semibold text-blue-700"
                     : "border-slate-200 bg-white text-slate-600 hover:border-blue-300 hover:bg-blue-50/60"
                 }`}
               >
-                {room.phong_ten}
+                {moTaPhong(room)}
               </button>
             ))}
           </div>

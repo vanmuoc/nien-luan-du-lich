@@ -1,11 +1,15 @@
 // src/services/khachhang/phongCongKhaiService.js
 const PhongCongKhaiModel = require('../../models/khachhang/phongCongKhaiModel');
+const PhiSanModel = require('../../models/shared/phiSanModel');
+const TonDichVuModel = require('../../models/shared/tonDichVuModel');
 const { AppError } = require('../../shared/errors/AppError');
 const { buildMeta } = require('../../shared/utils/paging');
 const { formatDateOnly, nextDateOnly } = require('../../shared/utils/dateOnly');
 const { buildLichGia, giaThapNhat } = require('../../shared/utils/lichGiaCongKhai');
+const { giaKhachTra } = require('../../shared/utils/giaKhachTra');
 const { normalizeMapUrl } = require('../../shared/utils/mapLink');
 const { groupTienNghi } = require('../../shared/utils/tienNghiCongKhai');
+const { buildTonTheoNgay, gomTonTheoDichVu } = require('../../shared/utils/tonDichVu');
 
 const SO_NGAY_MAC_DINH = 14;
 
@@ -16,11 +20,20 @@ function toNumber(value) {
   return Number.isFinite(number) ? number : null;
 }
 
-/** Một dòng danh sách phòng công khai. */
-function toItem(row) {
+/**
+ * Một dòng danh sách phòng công khai.
+ *
+ * `gia_tu` trả về **giá khách trả** (đã gồm phí sàn của ngành dịch vụ của phòng) — quy tắc
+ * "giá khách thấy = giá khách trả" (UC-KH-GIA-01); FE không tự cộng phí.
+ *
+ * @param {object} row
+ * @param {number} phanTramPhu % phí sàn của ngành dịch vụ của phòng (0 nếu chưa cấu hình)
+ */
+function toItem(row, phanTramPhu = 0) {
   return {
     phong_ma: row.phong_ma,
     phong_ten: row.phong_ten,
+    phong_so: row.phong_so,
     phong_succhua: toNumber(row.phong_succhua),
     phong_danhgia: toNumber(row.phong_danhgia) ?? 0,
     phong_luotxem: toNumber(row.phong_luotxem) ?? 0,
@@ -36,7 +49,7 @@ function toItem(row) {
     dmp_ten: row.dmp_ten,
     lp_ten: row.lp_ten,
     anh_chinh: row.anh_chinh,
-    gia_tu: toNumber(row.gia_tu),
+    gia_tu: giaKhachTra(toNumber(row.gia_tu), phanTramPhu),
     so_khung_gio: toNumber(row.so_khung_gio) ?? 0,
     so_danh_gia: toNumber(row.so_danh_gia) ?? 0,
   };
@@ -55,8 +68,11 @@ const PhongCongKhaiService = {
       tinh: query.tinh,
     });
 
+    // % phí sàn của các ngành xuất hiện trong trang — một truy vấn cho cả trang (PERF-07).
+    const phiTheoNganh = await PhiSanModel.getTheoNganh(items.map((row) => row.ndv_ma));
+
     return {
-      data: items.map(toItem),
+      data: items.map((row) => toItem(row, phiTheoNganh.get(row.ndv_ma) ?? 0)),
       meta: buildMeta({ page: query.page, pageSize: query.pageSize }, total),
     };
   },
@@ -90,13 +106,36 @@ const PhongCongKhaiService = {
       PhongCongKhaiModel.getDichVuTheoKhu(phong.khu_ma),
     ]);
 
-    const lichGia = buildLichGia({ tuNgay, soNgay, khungGio, giaRows });
-    const item = toItem(phong);
+    // Phí sàn của ngành phòng và ngành của từng dịch vụ — **một** truy vấn (PERF-07).
+    // Ngành chưa cấu hình phí thì `giaKhachTra` giữ nguyên giá khách sạn nhận.
+    const phiTheoNganh = await PhiSanModel.getTheoNganh([
+      phong.ndv_ma,
+      ...dichVuRows.map((row) => row.ndv_ma),
+    ]);
+    const phiPhong = phiTheoNganh.get(phong.ndv_ma) ?? 0;
+
+    const lichGia = buildLichGia({ tuNgay, soNgay, khungGio, giaRows }).map((ngay) => ({
+      ngay: ngay.ngay,
+      mucGia: ngay.mucGia.map((muc) => ({
+        kg_ma: muc.kg_ma,
+        // `chonGia` đã chọn đúng dòng của ngày; chỉ đổi sang giá khách trả ở đây để mọi
+        // màn của khách dùng chung một con số (UC-KH-GIA-01).
+        gia: giaKhachTra(muc.gia, phiPhong),
+      })),
+    }));
+    const item = toItem(phong, phiPhong);
 
     // Ảnh của từng dịch vụ cho popup chi tiết bên trang khách — một truy vấn cho cả khu.
-    const anhDichVu = await PhongCongKhaiModel.getAnhDichVuTheoKhu(
-      dichVuRows.map((row) => row.dvks_ma)
-    );
+    // Tồn theo ngày (UC-KH-DATPHONG-02) lấy cùng lượt, cũng **một** truy vấn cho cả khu.
+    const dvksMaList = dichVuRows.map((row) => row.dvks_ma);
+    const [anhDichVu, tonRows] = await Promise.all([
+      PhongCongKhaiModel.getAnhDichVuTheoKhu(dvksMaList),
+      TonDichVuModel.getTheoKhoang(dvksMaList, tuNgay, denNgay),
+    ]);
+    const tonTheoDv = gomTonTheoDichVu(tonRows);
+    // Cùng bộ ngày với bảng giá ⇒ khách chọn dịch vụ đúng những ngày đang thấy.
+    const ngayList = lichGia.map((item) => item.ngay);
+
     const anhTheoDvks = new Map();
     for (const row of anhDichVu) {
       const list = anhTheoDvks.get(row.dvks_ma) || [];
@@ -112,6 +151,7 @@ const PhongCongKhaiService = {
       phong: {
         phong_ma: item.phong_ma,
         phong_ten: item.phong_ten,
+        phong_so: item.phong_so,
         phong_succhua: item.phong_succhua,
         phong_danhgia: item.phong_danhgia,
         phong_luotxem: item.phong_luotxem,
@@ -150,7 +190,13 @@ const PhongCongKhaiService = {
         gio_bat_dau: row.gio_bat_dau,
         gio_ket_thuc: row.gio_ket_thuc,
         soluot_toi_da: toNumber(row.dvks_soluotphucphutoidatrongngay) ?? 0,
-        gia: toNumber(row.gia),
+        // Tồn từng ngày trong cửa sổ đang xem (UC-KH-DATPHONG-02): thiếu dòng ⇒ còn đủ trần.
+        ton_theo_ngay: buildTonTheoNgay({
+          cap: row.dvks_soluotphucphutoidatrongngay,
+          ngayList,
+          conLaiTheoNgay: tonTheoDv.get(row.dvks_ma),
+        }),
+        gia: giaKhachTra(toNumber(row.gia), phiTheoNganh.get(row.ndv_ma) ?? 0),
       })),
       anhPhong: anhPhong.map((row) => ({
         haphong_ma: row.haphong_ma,
@@ -176,7 +222,8 @@ const PhongCongKhaiService = {
       soNgay,
       tuNgay,
       denNgay,
-      // "Giá từ" của hôm nay, tính từ chính ma trận giá (không thêm truy vấn)
+      // "Giá từ" của hôm nay = giá khách trả thấp nhất, tính từ chính ma trận giá (đã gồm
+      // phí sàn, không thêm truy vấn).
       gia_tu: giaThapNhat(lichGia[0]),
     };
   },

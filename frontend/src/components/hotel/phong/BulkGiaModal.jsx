@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { moTaPhong } from "../../../utils/nhanPhong";
 import { phongService } from "../../../services/khachsan/phongService";
 import {
   Modal,
@@ -235,7 +236,7 @@ const BulkGiaModal = ({
       return;
     }
 
-    showToast?.(`Phòng ${room.phong_ten} đã có giá cho tất cả khung giờ.`);
+    showToast?.(`Phòng ${moTaPhong(room)} đã có giá cho tất cả khung giờ.`);
   };
 
   const setPrice = (kgMa, value) =>
@@ -375,7 +376,7 @@ const BulkGiaModal = ({
                     : "border-slate-200 bg-white text-slate-600 hover:border-blue-300"
                 }`}
               >
-                {room.phong_ten}
+                {moTaPhong(room)}
               </button>
             ))}
           </div>

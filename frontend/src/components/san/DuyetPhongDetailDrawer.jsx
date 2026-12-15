@@ -4,6 +4,7 @@ import PhongTienNghiSection from "../hotel/phong/PhongTienNghiSection";
 import PhongBangGiaSection from "../hotel/phong/PhongBangGiaSection";
 import PhongLichGia from "../hotel/phong/PhongLichGia";
 import { getStatusStyle, buildGalleryImages } from "../hotel/phong/phongShared";
+import { moTaPhong } from "../../utils/nhanPhong";
 
 const ReadOnlyField = ({ label, value }) => (
   <div>
@@ -97,7 +98,7 @@ const DuyetPhongDetailDrawer = ({
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-3">
               <h2 className="text-xl font-bold text-slate-900 sm:text-2xl">
-                {room?.phong_ten}
+                {room ? moTaPhong(room) : ""}
               </h2>
               <RoomKindBadge phong={room} />
               <span
@@ -194,6 +195,7 @@ const DuyetPhongDetailDrawer = ({
                 Thông tin chi tiết
               </h3>
               <ReadOnlyField label="Tên phòng" value={room?.phong_ten} />
+              <ReadOnlyField label="Số phòng" value={room?.phong_so || "—"} />
               <ReadOnlyField label="Mã phòng" value={room?.phong_ma} />
               <ReadOnlyField
                 label="Khu / Tầng"

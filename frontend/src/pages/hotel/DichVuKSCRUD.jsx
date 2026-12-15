@@ -22,6 +22,7 @@ import { useDichVuKSOptions } from "../../hooks/useDichVuKSOptions";
 import { useDichVuKSDrawer } from "../../hooks/useDichVuKSDrawer";
 import { useDichVuKSHinhAnh } from "../../hooks/useDichVuKSHinhAnh";
 import { useDichVuKSGia } from "../../hooks/useDichVuKSGia";
+import { useTonDichVuKS } from "../../hooks/useTonDichVuKS";
 import { useDichVuKSAnhTam } from "../../hooks/useDichVuKSAnhTam";
 import { useDichVuKSChuaPhanLoai } from "../../hooks/useDichVuKSChuaPhanLoai";
 import { useDanhMucDichVuKSDrawer } from "../../hooks/useDanhMucDichVuKSDrawer";
@@ -116,6 +117,7 @@ const DichVuKSCRUD = () => {
   const detailOpen = drawerState.open && Boolean(editingMa);
   const images = useDichVuKSHinhAnh(editingMa, detailOpen);
   const prices = useDichVuKSGia(editingMa, detailOpen);
+  const ton = useTonDichVuKS(editingMa, 7, detailOpen);
 
   /* ===== Drawer danh mục ===== */
   const categoryDrawer = useDanhMucDichVuKSDrawer({
@@ -424,6 +426,7 @@ const DichVuKSCRUD = () => {
           options={options}
           editingId={editingMa}
           onChange={setField}
+          ton={ton}
         />
 
         {!drawerState.item && (

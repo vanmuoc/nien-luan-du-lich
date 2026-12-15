@@ -8,7 +8,7 @@ export const EMPTY_DICHVUKS_FORM = {
   dvks_mota: '',
   dvks_khunggiobatdauphucvu: '',
   dvks_khunggiothoiphucvu: '',
-  dvks_soluotphucphutoidatrongngay: '0',
+  dvks_soluotphucphutoidatrongngay: '1',
   ndv_ma: '',
   dmdvks_ma: '',
   ldvdl_ma: '',
@@ -24,7 +24,7 @@ const toForm = (item) => ({
   dvks_mota: item.dvks_mota || '',
   dvks_khunggiobatdauphucvu: (item.dvks_khunggiobatdauphucvu || '').slice(0, 5),
   dvks_khunggiothoiphucvu: (item.dvks_khunggiothoiphucvu || '').slice(0, 5),
-  dvks_soluotphucphutoidatrongngay: String(item.dvks_soluotphucphutoidatrongngay ?? 0),
+  dvks_soluotphucphutoidatrongngay: String(item.dvks_soluotphucphutoidatrongngay ?? 1),
   ndv_ma: item.ndv_ma || '',
   dmdvks_ma: item.dmdvks_ma || '',
   ldvdl_ma: item.ldvdl_ma || '',
@@ -39,7 +39,7 @@ const toPayload = (form) => ({
   dvks_mota: form.dvks_mota,
   dvks_khunggiobatdauphucvu: form.dvks_khunggiobatdauphucvu,
   dvks_khunggiothoiphucvu: form.dvks_khunggiothoiphucvu,
-  dvks_soluotphucphutoidatrongngay: form.dvks_soluotphucphutoidatrongngay || '0',
+  dvks_soluotphucphutoidatrongngay: form.dvks_soluotphucphutoidatrongngay || '1',
   ndv_ma: form.ndv_ma,
   dmdvks_ma: form.dmdvks_ma,
   ldvdl_ma: form.ldvdl_ma,
@@ -60,6 +60,13 @@ const validate = (form, isEdit) => {
     form.dvks_khunggiothoiphucvu <= form.dvks_khunggiobatdauphucvu
   ) {
     return 'Giờ kết thúc phải sau giờ bắt đầu.';
+  }
+  // Trần tồn mỗi ngày của dịch vụ (UC-KH-DATPHONG-02): bắt buộc, nguyên, >= 1.
+  const soLuotRaw = String(form.dvks_soluotphucphutoidatrongngay ?? '').trim();
+  if (!soLuotRaw) return 'Vui lòng nhập số lượt phục vụ tối đa mỗi ngày.';
+  const soLuot = Number(soLuotRaw);
+  if (!Number.isInteger(soLuot) || soLuot < 1) {
+    return 'Số lượt phục vụ tối đa mỗi ngày phải là số nguyên từ 1 trở lên.';
   }
   if (!isEdit) {
     if (form.gdv_gia === '' || form.gdv_gia === null || form.gdv_gia === undefined) {

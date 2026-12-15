@@ -10,6 +10,7 @@ import { usePagedList } from "../../hooks/usePagedList";
 import { useDebouncedValue } from "../../hooks/useDebouncedValue";
 import useDuyetPhongDetail from "../../hooks/useDuyetPhongDetail";
 import { toApiError } from "../../config/http";
+import { soPhongRieng } from "../../utils/nhanPhong";
 
 const EMPTY_TOAST = { show: false, message: "", type: "success" };
 
@@ -115,6 +116,11 @@ const DuyetPhongCRUD = () => {
       render: (i) => (
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-semibold">{i.phong_ten}</span>
+          {soPhongRieng(i) && (
+            <span className="font-mono text-xs text-slate-500">
+              Số phòng {soPhongRieng(i)}
+            </span>
+          )}
           <span
             title={
               i.nhom_phong_ma

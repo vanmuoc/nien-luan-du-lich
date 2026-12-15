@@ -18,7 +18,7 @@ function buildFilter({ q, status, th_ma: thMa, xa_ma: xaMa, ks_ma: ksMa }) {
   if (keyword) {
     params.push(keyword);
     clauses.push(
-      `(p.phong_ma ILIKE $${params.length} OR p.phong_ten ILIKE $${params.length} OR ks.ks_ten ILIKE $${params.length})`
+      `(p.phong_ma ILIKE $${params.length} OR p.phong_ten ILIKE $${params.length} OR p.phong_so ILIKE $${params.length} OR ks.ks_ten ILIKE $${params.length})`
     );
   }
 
@@ -82,7 +82,7 @@ const DuyetPhongModel = {
 
     const [items, count] = await Promise.all([
       db.query(
-        `SELECT p.phong_ma, p.phong_ten, p.phong_succhua, p.tang_stt, k.khu_ma,
+        `SELECT p.phong_ma, p.phong_ten, p.phong_so, p.phong_succhua, p.tang_stt, k.khu_ma,
                 p.nhom_phong_ma, p.is_dai_dien,
                 ks.ks_ten AS ten_khach_san, ks.ks_ma,
                 ndv.ndv_ten, dmp.dmp_ten, lp.lp_ten,
@@ -126,7 +126,7 @@ const DuyetPhongModel = {
    */
   getDetail: async (phongMa) => {
     const { rows } = await db.query(
-      `SELECT p.phong_ma, p.phong_ten, p.phong_succhua, p.tang_stt,
+      `SELECT p.phong_ma, p.phong_ten, p.phong_so, p.phong_succhua, p.tang_stt,
               p.nhom_phong_ma, p.is_dai_dien, p.ndv_ma,
               k.khu_ma, k.khu_ten, t.tang_ten,
               ks.ks_ma, ks.ks_ten AS ten_khach_san,

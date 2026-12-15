@@ -39,7 +39,7 @@ const PhongModel = {
          FROM ${TABLE} p
          ${EFFECTIVE_STATUS_JOIN}
         WHERE p.tang_stt = $1
-        ORDER BY p.phong_ten ASC
+        ORDER BY p.phong_so ASC NULLS LAST, p.phong_ten ASC
         LIMIT 1000`,
       [tangStt]
     );
@@ -54,7 +54,10 @@ const PhongModel = {
     const keyword = likePattern(q);
     if (keyword) {
       params.push(keyword);
-      clauses.push(`p.phong_ten ILIKE $${params.length}`);
+      // Ô tìm kiếm nhận cả tên hiển thị và số phòng vật lý (`UC-KS-PHONG-03` §5).
+      clauses.push(
+        `(p.phong_ten ILIKE $${params.length} OR p.phong_so ILIKE $${params.length})`
+      );
     }
     if (khuMa) {
       params.push(khuMa);
@@ -79,13 +82,14 @@ const PhongModel = {
 
     const [items, count] = await Promise.all([
       db.query(
-        `SELECT p.phong_ma, p.phong_ten, p.phong_succhua, p.phong_danhgia,
+        `SELECT p.phong_ma, p.phong_ten, p.phong_so, p.phong_succhua, p.phong_danhgia,
                 p.phong_luotthich, p.phong_luotxem, p.phong_luotmua,
                 p.tang_stt, p.dmp_ma, p.lp_ma, p.ndv_ma, p.is_dai_dien, p.nhom_phong_ma,
                 t.tang_ten, k.khu_ten, k.khu_ma, dmp.dmp_ten,
                 tt.ttdp_ma, tt.ttdp_ten,
                 dai.phong_ma AS dai_dien_ma,
                 COALESCE(dai.phong_ten, p.phong_ten) AS dai_dien_ten,
+                dai.phong_so AS dai_dien_so,
                 dai_tang.tang_stt AS dai_dien_tang_stt,
                 dai_tang.tang_ten AS dai_dien_tang_ten,
                 COALESCE((
@@ -99,7 +103,7 @@ const PhongModel = {
            JOIN khu k ON t.khu_ma = k.khu_ma
            LEFT JOIN danhmucphong dmp ON p.dmp_ma = dmp.dmp_ma
            LEFT JOIN LATERAL (
-             SELECT r.phong_ma, r.phong_ten, r.tang_stt
+             SELECT r.phong_ma, r.phong_ten, r.phong_so, r.tang_stt
                FROM phong r
               WHERE r.nhom_phong_ma = p.nhom_phong_ma
                 AND r.is_dai_dien = TRUE
@@ -108,7 +112,7 @@ const PhongModel = {
            LEFT JOIN tang dai_tang ON dai_tang.tang_stt = dai.tang_stt
            ${EFFECTIVE_STATUS_JOIN}
            ${where}
-          ORDER BY k.khu_ten ASC, t.tang_ten ASC, p.phong_ten ASC
+          ORDER BY k.khu_ten ASC, t.tang_ten ASC, p.phong_so ASC NULLS LAST, p.phong_ten ASC
           LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
         [...params, limit, offset]
       ),
@@ -216,14 +220,14 @@ const PhongModel = {
   /** Các phòng cùng nhóm (đại diện + phòng vật lý), đại diện đứng đầu. */
   getGroupRooms: async (nhomPhongMa) => {
     const { rows } = await db.query(
-      `SELECT p.phong_ma, p.phong_ten, p.phong_succhua, p.tang_stt,
+      `SELECT p.phong_ma, p.phong_ten, p.phong_so, p.phong_succhua, p.tang_stt,
               p.dmp_ma, p.lp_ma, p.ndv_ma, p.is_dai_dien, p.nhom_phong_ma,
               dmp.dmp_ten, tt.ttdp_ma, tt.ttdp_ten
          FROM ${TABLE} p
          LEFT JOIN danhmucphong dmp ON p.dmp_ma = dmp.dmp_ma
          ${EFFECTIVE_STATUS_JOIN}
         WHERE p.nhom_phong_ma = $1
-        ORDER BY p.is_dai_dien DESC, p.phong_ten ASC`,
+        ORDER BY p.is_dai_dien DESC, p.phong_so ASC NULLS LAST, p.phong_ten ASC`,
       [nhomPhongMa]
     );
     return rows;
@@ -293,6 +297,9 @@ const PhongModel = {
 
   /**
    * Tên phòng đã tồn tại trong khách sạn chưa (so khớp không phân biệt hoa thường).
+   *
+   * CSDL còn trigger `trg_check_duplicate_room_name` chặn trùng `phong_ten` theo khách sạn;
+   * service kiểm trước để trả `409` thay vì để PostgreSQL ném lỗi `500`.
    * @param {string[]} names
    */
   findDuplicateNames: async (ksMa, names, excludePhongMa = null) => {
@@ -316,15 +323,45 @@ const PhongModel = {
     return rows.map((row) => row.phong_ten);
   },
 
+  /**
+   * Số phòng đã tồn tại trong khách sạn chưa (so khớp không phân biệt hoa thường).
+   *
+   * `phong` không có `ks_ma` nên không đặt được unique index theo khách sạn;
+   * ràng buộc "mỗi số phòng dùng một lần trong khách sạn" kiểm ở service
+   * (`UC-KS-PHONG-03` §5).
+   * @param {string[]} soPhongs
+   */
+  findDuplicatePhongSo: async (ksMa, soPhongs, excludePhongMa = null) => {
+    if (!soPhongs.length) return [];
+    const params = [ksMa, soPhongs.map((so) => so.toLowerCase())];
+    let extra = '';
+    if (excludePhongMa) {
+      params.push(excludePhongMa);
+      extra = ` AND p.phong_ma <> $3`;
+    }
+
+    const { rows } = await db.query(
+      `SELECT p.phong_so
+         FROM phong p
+         JOIN tang t ON p.tang_stt = t.tang_stt
+         JOIN khu k ON t.khu_ma = k.khu_ma
+        WHERE k.ks_ma = $1 AND LOWER(p.phong_so) = ANY($2)${extra}
+        ORDER BY p.phong_so ASC`,
+      params
+    );
+    return rows.map((row) => row.phong_so);
+  },
+
   insert: async (data, client = db) => {
     const { rows } = await client.query(
       `INSERT INTO ${TABLE}
-         (phong_ma, phong_ten, phong_succhua, tang_stt, dmp_ma, lp_ma, ndv_ma, is_dai_dien, nhom_phong_ma)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+         (phong_ma, phong_ten, phong_so, phong_succhua, tang_stt, dmp_ma, lp_ma, ndv_ma, is_dai_dien, nhom_phong_ma)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
        RETURNING *`,
       [
         data.phong_ma,
         data.phong_ten,
+        data.phong_so ?? null,
         data.phong_succhua ?? null,
         data.tang_stt,
         data.dmp_ma ?? null,
@@ -340,11 +377,12 @@ const PhongModel = {
   update: async (id, data, client = db) => {
     const { rows } = await client.query(
       `UPDATE ${TABLE}
-          SET phong_ten = $1, phong_succhua = $2, dmp_ma = $3, lp_ma = $4, ndv_ma = $5
-        WHERE phong_ma = $6
+          SET phong_ten = $1, phong_so = $2, phong_succhua = $3, dmp_ma = $4, lp_ma = $5, ndv_ma = $6
+        WHERE phong_ma = $7
         RETURNING *`,
       [
         data.phong_ten,
+        data.phong_so ?? null,
         data.phong_succhua ?? null,
         data.dmp_ma ?? null,
         data.lp_ma ?? null,
@@ -367,8 +405,13 @@ const PhongModel = {
     return rows;
   },
 
-  updateName: async (id, ten, client = db) => {
-    await client.query('UPDATE phong SET phong_ten = $1 WHERE phong_ma = $2', [ten, id]);
+  /** Tên hiển thị + số phòng riêng của một phòng (phòng đại diện sửa riêng, không lan sang phòng con). */
+  updateIdentity: async (id, { phong_ten, phong_so }, client = db) => {
+    await client.query('UPDATE phong SET phong_ten = $1, phong_so = $2 WHERE phong_ma = $3', [
+      phong_ten,
+      phong_so ?? null,
+      id,
+    ]);
   },
 
   /** Danh sách trạng thái duyệt đã ghi của phòng, mới nhất trước. */

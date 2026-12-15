@@ -2,7 +2,7 @@
 import { useMemo } from "react";
 import PhongLichGiaCongKhai from "./PhongLichGiaCongKhai";
 import { formatVnd } from "../hotel/phong/phongShared";
-import { tongTienDichVu, tongTienPhong } from "./datPhong";
+import { tongTienDichVuTheoNgay, tongTienPhong } from "./datPhong";
 
 /** Mặc định rỗng dùng chung — tránh tạo `Set` mới mỗi lần render. */
 const EMPTY_SET = new Set();
@@ -22,7 +22,7 @@ const KhoiDatPhong = ({
   dichVu = [],
   daChon = EMPTY_SET,
   onDoiChon,
-  soLuongTheoMa = {},
+  soLuongTheoNgay = {},
   onBoChonTatCa,
 }) => {
   const tienPhong = useMemo(
@@ -31,12 +31,12 @@ const KhoiDatPhong = ({
   );
 
   const tienDichVu = useMemo(
-    () => tongTienDichVu(dichVu, soLuongTheoMa),
-    [dichVu, soLuongTheoMa]
+    () => tongTienDichVuTheoNgay(dichVu, soLuongTheoNgay),
+    [dichVu, soLuongTheoNgay]
   );
 
   const tongTien = tienPhong.tong + tienDichVu.tong;
-  const coChon = tienPhong.soO > 0 || tienDichVu.soDichVu > 0;
+  const coChon = tienPhong.soO > 0 || tienDichVu.soSuat > 0;
 
   return (
     <div className="space-y-4">
@@ -54,10 +54,11 @@ const KhoiDatPhong = ({
             <p className="text-sm text-on-surface">
               Đã chọn{" "}
               <span className="font-semibold text-primary">{tienPhong.soO}</span> khung giờ
-              {tienDichVu.soDichVu > 0 && (
+              {tienDichVu.soSuat > 0 && (
                 <>
                   {" · "}
-                  <span className="font-semibold text-primary">{tienDichVu.soDichVu}</span> dịch vụ
+                  <span className="font-semibold text-primary">{tienDichVu.soSuat}</span> suất dịch
+                  vụ ({tienDichVu.soNgay} ngày)
                 </>
               )}
             </p>
@@ -65,7 +66,7 @@ const KhoiDatPhong = ({
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
               <p className="text-xs text-on-surface-variant">
                 Tiền phòng {formatVnd(tienPhong.tong)} đ
-                {tienDichVu.soDichVu > 0
+                {tienDichVu.soSuat > 0
                   ? ` · Dịch vụ ${formatVnd(tienDichVu.tong)} đ`
                   : ""}
               </p>

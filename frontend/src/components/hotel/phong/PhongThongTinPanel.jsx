@@ -5,6 +5,7 @@ import {
   noteCls,
   primaryBtnCls,
 } from "./phongShared";
+import { moTaPhong, soPhongRieng } from "../../../utils/nhanPhong";
 
 const readonlyCls =
   "w-full rounded-[4px] border border-slate-200 bg-[#f3f3f3] px-3 py-2.5 text-[15px] text-slate-700";
@@ -83,7 +84,7 @@ const ThongTinPanel = ({
               info
             </span>
             Đây là phòng vật lý thuộc nhóm{" "}
-            <strong>{parentRoom.phong_ten}</strong>. Trạng thái duyệt và thông
+            <strong>{moTaPhong(parentRoom)}</strong>. Trạng thái duyệt và thông
             tin cơ bản (sức chứa, danh mục) do phòng đại diện quyết định; vui
             lòng chuyển sang tab phòng đại diện khi cần thay đổi.
           </p>
@@ -95,11 +96,17 @@ const ThongTinPanel = ({
         <div className={readonlyCls}>{phong.phong_ten}</div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <div>
           <label className={labelCls}>Mã phòng</label>
           <div className={`${readonlyCls} truncate font-mono text-sm`}>
             {phong.phong_ma}
+          </div>
+        </div>
+        <div>
+          <label className={labelCls}>Số phòng</label>
+          <div className={`${readonlyCls} truncate font-mono text-sm`}>
+            {phong.phong_so || "—"}
           </div>
         </div>
         <div>
@@ -135,6 +142,7 @@ const ThongTinPanel = ({
                 </span>
                 <span className="text-xs text-slate-500 mt-0.5">
                   {child.phong_ma}
+                  {soPhongRieng(child) ? ` · Số ${soPhongRieng(child)}` : ""}
                 </span>
               </button>
             ))}

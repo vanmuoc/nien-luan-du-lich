@@ -22,6 +22,9 @@
 5. Không chạy formatter tự động, không sửa lặt vặt khi người dùng đang test.
 6. Ngoại lệ duy nhất: người dùng yêu cầu rõ "sửa trực tiếp file X" → chỉ ghi
    đúng file đó, không kèm thay đổi khác.
+7. **Chế độ "chỉ bàn phương án"** (`CLARIFY-09`, §4.2): người dùng ghi "chỉ bàn
+   phương án" → **không ghi bất kỳ file nào** (kể cả stage), chỉ chốt phương án + kế
+   hoạch và chờ câu cho phép "làm đi".
 
 ---
 
@@ -46,6 +49,7 @@ Không làm đủ 4 việc trên thì không được tạo/sửa file.
 | Code một chức năng | **UC tương ứng** trong `docs/use-cases/` (§17) |
 | Thêm/sửa API backend | §2, §5.1, §6.2–6.6, §7 |
 | Thêm/sửa giao diện | §5.2, §8 (nhất là **§8.14 responsive**, **§8.15 phân trang/lazy-load**), §9 |
+| Giá khách phải trả / phí sàn | **§7.13** (`GIA-01..08`) + `docs/use-cases/UC-KH-GIA-01.md` |
 | Thêm module/entity mới | §10.1 (bảng chuẩn B1–B7 + F1–F4), §10.2, §17.2 |
 | Đổi schema / thêm bảng, cột | §7.5, §7.6, §10.2 (EXT-05) |
 | Việc liên quan đăng nhập, quyền | §7.8, §12.2 |
@@ -71,7 +75,7 @@ Không làm đủ 4 việc trên thì không được tạo/sửa file.
 - Không chắc → ghi **"chưa xác minh"**, không trình bày phỏng đoán như sự thật.
 - Cấm nói "đã sửa xong" khi chưa đọc lại file sau khi sửa.
 
-### 3.2. Hỏi khi mơ hồ — `CLARIFY-01..08`
+### 3.2. Hỏi khi mơ hồ — `CLARIFY-01..09`
 
 Dừng và hỏi khi gặp:
 
@@ -84,6 +88,7 @@ Dừng và hỏi khi gặp:
 | Đổi hợp đồng API | Đổi format response của endpoint đang chạy |
 | Thiếu quyền truy cập | Không đọc được file/DB |
 | Ảnh hưởng dữ liệu thật | Chạy migration, xóa bản ghi — AI **chỉ đưa lệnh**, người dùng tự chạy (§3.7) |
+| Người dùng ghi **"chỉ bàn phương án"** | Chỉ chốt phương án, **không** ghi file, không code (§4.2, `CLARIFY-09`) |
 
 Cấm tự chọn ngầm rồi báo "đã hiểu theo hướng...". Nếu bị yêu cầu "cứ làm đi" → ghi rõ giả định trong báo cáo và đánh dấu chỗ cần xác nhận.
 
@@ -189,6 +194,15 @@ Mọi câu hỏi/cần xác nhận **MUST** trình bày dạng trắc nghiệm �
 - Phương án đầu tiên là phương án mình đề xuất, ghi rõ "(đề xuất)".
 - Dùng công cụ hỏi của môi trường (`question`) khi có; chỉ hỏi bằng văn bản khi công cụ không chạy được (kèm lý do).
 - Câu hỏi phải nêu đúng 1 quyết định; nếu có nhiều quyết định thì tách nhiều câu hỏi (mỗi câu 1 bảng chọn).
+
+### 4.2. "Chỉ bàn phương án" — `CLARIFY-09`
+
+Khi mình ghi **"chỉ bàn phương án"** (hoặc "chỉ bàn", "chỉ chốt phương án", "chưa code", "đừng code") thì **chỉ chốt phương án, không thực hiện**:
+
+- **Được**: đọc code/tài liệu, nêu hiện trạng, các lựa chọn A/B/C kèm ưu/nhược, phương án đề xuất, phạm vi ảnh hưởng (file sẽ đụng, API/CSDL sẽ đổi), hỏi trắc nghiệm để chốt (§4.1).
+- **Cấm**: tạo/sửa/xoá file — kể cả nháp trong `%TEMP%\opencode\stage\` rồi apply; chạy migration/seed; build/test làm đổi repo; "tiện tay làm luôn".
+- Mình trả lời lựa chọn xong **vẫn chưa phải lệnh cho phép làm**: lượt đó chỉ ghi lại **phương án đã chốt + kế hoạch ngắn + file dự kiến**, rồi dừng.
+- Chỉ bắt đầu sửa file khi mình nói rõ **"làm đi" / "code đi" / "triển khai"**. Báo cáo dùng câu **"đã chốt phương án, chưa thực hiện"**, cấm nói "đã làm/đã sửa".
 
 ---
 

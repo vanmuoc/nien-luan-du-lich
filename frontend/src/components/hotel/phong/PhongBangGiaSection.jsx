@@ -3,6 +3,7 @@ import { giaPhongService } from "../../../services/khachsan/giaPhongService";
 import { khungGioService } from "../../../services/san/khungGioService";
 import { AuthContext } from "../../../contexts/AuthContext";
 import { useConfirm } from "../../../contexts/ConfirmContext";
+import { moTaPhong } from "../../../utils/nhanPhong";
 import {
   Modal,
   PriceInput,
@@ -418,7 +419,7 @@ const PhongBangGiaSection = ({
         isOpen={isPopupOpen}
         onClose={() => setIsPopupOpen(false)}
         title="Cấu hình Bảng giá"
-        subtitle={phong?.phong_ten}
+        subtitle={moTaPhong(phong)}
         maxWidth="max-w-3xl"
         footer={
           <>
@@ -1022,7 +1023,7 @@ const PhongBangGiaSection = ({
         isOpen={dotOpen}
         onClose={() => setDotOpen(false)}
         title="Tạo đợt giá mới"
-        subtitle={phong?.phong_ten}
+        subtitle={moTaPhong(phong)}
         maxWidth="max-w-2xl"
         footer={
           <>

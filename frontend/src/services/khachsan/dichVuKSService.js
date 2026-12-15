@@ -16,6 +16,10 @@ export const dichVuKSService = {
   update: (id, data) => axiosClient.put(`${BASE}/${id}`, data).then(unwrap),
   remove: (id) => axiosClient.delete(`${BASE}/${id}`),
 
+  /** Tồn theo ngày (chỉ đọc) — UC-KH-DATPHONG-02. */
+  getTon: (id, soNgay = 7) =>
+    axiosClient.get(`${BASE}/${id}/ton`, { params: { soNgay } }).then(unwrap),
+
   hinhAnh: {
     list: (id) => axiosClient.get(`${BASE}/${id}/hinh-anh`).then(unwrap),
     create: (id, data) => axiosClient.post(`${BASE}/${id}/hinh-anh`, data).then(unwrap),

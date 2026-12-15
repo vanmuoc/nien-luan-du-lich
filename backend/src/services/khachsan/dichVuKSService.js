@@ -7,11 +7,15 @@ const DanhMucDichVuKSModel = require('../../models/khachsan/danhMucDichVuKSModel
 const NganhDichVuModel = require('../../models/san/nganhDichVuModel');
 const LoaiDichVuKSModel = require('../../models/san/loaiDichVuKSModel');
 const KhuModel = require('../../models/khachsan/khuModel');
+const TonDichVuModel = require('../../models/shared/tonDichVuModel');
 const { AppError } = require('../../shared/errors/AppError');
 const { isForeignKeyError } = require('../../shared/errors/codes');
 const { nextCodeWithLock } = require('../../shared/utils/codeGenerator');
 const { removeUploadedFile } = require('../../shared/utils/fileStorage');
 const { buildMeta } = require('../../shared/utils/paging');
+const { formatDateOnly } = require('../../shared/utils/dateOnly');
+const { dsNgay } = require('../../shared/utils/lichGiaCongKhai');
+const { buildTonTheoNgay, gomTonTheoDichVu } = require('../../shared/utils/tonDichVu');
 
 const TABLE = 'dichvuks';
 const COLUMN = 'dvks_ma';
@@ -83,6 +87,37 @@ const DichVuKSService = {
     const item = await DichVuKSModel.findOwned(id, ksMa);
     if (!item) throw AppError.notFound('Không tìm thấy dịch vụ');
     return item;
+  },
+
+  /**
+   * Tồn theo ngày của một dịch vụ (UC-KH-DATPHONG-02) — **chỉ đọc**.
+   * Cùng công thức với trang khách: trần đọc từ `dichvuks`, thiếu dòng `dichvutonngay` ⇒ còn đủ trần.
+   *
+   * @param {string} ksMa
+   * @param {string} id `dvks_ma`
+   * @param {number} soNgay 1..30
+   */
+  getTon: async (ksMa, id, soNgay = 7) => {
+    const item = await DichVuKSModel.findOwned(id, ksMa);
+    if (!item) throw AppError.notFound('Không tìm thấy dịch vụ');
+
+    const tuNgay = formatDateOnly(new Date());
+    const ngayList = dsNgay(tuNgay, soNgay);
+    const denNgay = ngayList[ngayList.length - 1];
+    const rows = await TonDichVuModel.getTheoKhoang([item.dvks_ma], tuNgay, denNgay);
+
+    return {
+      dvks_ma: item.dvks_ma,
+      dvks_ten: item.dvks_ten,
+      toi_da: Number(item.dvks_soluotphucphutoidatrongngay) || 0,
+      tu_ngay: tuNgay,
+      den_ngay: denNgay,
+      ton_theo_ngay: buildTonTheoNgay({
+        cap: item.dvks_soluotphucphutoidatrongngay,
+        ngayList,
+        conLaiTheoNgay: gomTonTheoDichVu(rows).get(item.dvks_ma),
+      }),
+    };
   },
 
   create: async (ksMa, payload) => {

@@ -45,20 +45,20 @@ Admin thu hẹp danh sách phòng cần duyệt theo **Tỉnh/Thành → Xã/Ph�
 
 `200` — `{ data: [...], meta: { page, pageSize, total, totalPages } }`.
 
-Mỗi dòng giữ nguyên hợp đồng hiện tại (`phong_ma`, `phong_ten`, `ten_khach_san`, `ks_ma`, `ttdp_ma`, `ttdp_ten`, `yeu_cau_ks`, ...).
+Mỗi dòng giữ nguyên hợp đồng hiện tại (`phong_ma`, `phong_ten`, `phong_so`, `ten_khach_san`, `ks_ma`, `ttdp_ma`, `ttdp_ten`, `yeu_cau_ks`, ...).
 
 `GET /api/duyet-phong/:id/chi-tiet` — `200`, `{ data: { phong, khungGios, tienNghi, hinhAnh, giaMacDinh, cacDotGia, lichSuGia, chiecKhauPhanTram } }`:
 
 | Trường | Kiểu | Ghi chú |
 |---|---|---|
-| `phong` | object | `phong_ma`, `phong_ten`, `phong_succhua`, `is_dai_dien`, `nhom_phong_ma`, `dai_dien_ma`, `so_phong_vat_ly`, `khu_ma`, `khu_ten`, `tang_stt`, `tang_ten`, `ndv_ma`, `ndv_ten`, `dmp_ten`, `lp_ten`, `ten_khach_san`, `ks_ma`, `ttdp_ma`, `ttdp_ten`, `thoigian`, `yeu_cau_ks`, `phan_hoi_san` |
+| `phong` | object | `phong_ma`, `phong_ten`, `phong_so`, `phong_succhua`, `is_dai_dien`, `nhom_phong_ma`, `dai_dien_ma`, `so_phong_vat_ly`, `khu_ma`, `khu_ten`, `tang_stt`, `tang_ten`, `ndv_ma`, `ndv_ten`, `dmp_ten`, `lp_ten`, `ten_khach_san`, `ks_ma`, `ttdp_ma`, `ttdp_ten`, `thoigian`, `yeu_cau_ks`, `phan_hoi_san` |
 | `khungGios` | array | Khung giờ của khách sạn: `kg_ma`, `kg_ten`, `kg_checkin`, `kg_checkout` |
 | `tienNghi` | array | `tn_ma`, `tn_ten`, `pha_ma`, `pha_link`, `pha_anhchinh`, `pha_mota`, `pha_sothutu`, `tn_sothutu` |
 | `hinhAnh` | array | Ảnh phòng độc lập: `haphong_ma`, `haphong_link`, `haphong_anhchinh`, `haphong_mota`, `haphong_sothutu`, `phong_ma` (gallery admin gộp ảnh phòng + ảnh tiện nghi, khử trùng URL) |
-| `giaMacDinh` | array | Giá `MẶC ĐỊNH` đang hiệu lực hôm nay: `kg_ma`, `gp_giathue`, `so_luong`, `gp_ngaybatdau` |
-| `cacDotGia` | array | Các dòng `gp_ten_dot <> 'MẶC ĐỊNH'` của lịch sử giá |
-| `lichSuGia` | array | Tối đa 1000 dòng mới nhất |
-| `chiecKhauPhanTram` | number | % chiết khấu sàn theo ngành dịch vụ của phòng (0 nếu chưa cấu hình) |
+| `giaMacDinh` | array | Giá `MẶC ĐỊNH` đang hiệu lực hôm nay: `kg_ma`, `gp_giathue`, `gp_giakhachtra`, `so_luong`, `gp_ngaybatdau` |
+| `cacDotGia` | array | Các dòng `gp_ten_dot <> 'MẶC ĐỊNH'` của lịch sử giá (kèm `gp_giakhachtra`) |
+| `lichSuGia` | array | Tối đa 1000 dòng mới nhất (kèm `gp_giakhachtra`) |
+| `chiecKhauPhanTram` | number | % phí sàn theo ngành dịch vụ của phòng (0 nếu chưa cấu hình) — `GIA-01..08`; `gp_giakhachtra` = `giaKhachTra(gp_giathue, chiecKhauPhanTram)`, cùng công thức với trang khách (`UC-KH-GIA-01`) |
 
 ## §6. Luồng chính
 

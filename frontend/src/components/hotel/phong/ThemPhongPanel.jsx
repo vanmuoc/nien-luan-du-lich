@@ -13,6 +13,7 @@ const EMPTY_FORM = {
   tu_phong: "",
   den_phong: "",
   phong_ten: "",
+  phong_so: "",
   phong_succhua: 2,
   dmp_ma: "",
   lp_ma: "",
@@ -175,23 +176,61 @@ const ThemPhongPanel = ({
 
         {/* FORM NHẬP LIỆU */}
         {mode === "single" ? (
-          <input
-            type="text"
-            placeholder="Tên phòng * (VD: Phòng VIP 1)"
-            value={formData.phong_ten}
-            onChange={set("phong_ten")}
-            className={blueInputCls}
-          />
-        ) : (
-          <div className="space-y-3">
-            {mode === "representative" && (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className={labelCls}>Tên phòng *</label>
               <input
                 type="text"
-                placeholder="Tên phòng đại diện * (VD: Standard)"
+                placeholder="VD: Phòng VIP 1"
                 value={formData.phong_ten}
                 onChange={set("phong_ten")}
                 className={blueInputCls}
               />
+            </div>
+            <div>
+              <label className={labelCls}>Số phòng</label>
+              <input
+                type="text"
+                maxLength={50}
+                placeholder="VD: AA.110"
+                value={formData.phong_so}
+                onChange={set("phong_so")}
+                className={blueInputCls}
+              />
+              <p className="mt-1 text-[11px] text-slate-500">
+                Bỏ trống thì lấy bằng tên phòng.
+              </p>
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {mode === "representative" && (
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className={labelCls}>Tên phòng đại diện *</label>
+                  <input
+                    type="text"
+                    placeholder="VD: Standard"
+                    value={formData.phong_ten}
+                    onChange={set("phong_ten")}
+                    className={blueInputCls}
+                  />
+                </div>
+                <div>
+                  <label className={labelCls}>Số phòng đại diện</label>
+                  <input
+                    type="text"
+                    maxLength={50}
+                    placeholder="VD: P.101"
+                    value={formData.phong_so}
+                    onChange={set("phong_so")}
+                    className={blueInputCls}
+                  />
+                  <p className="mt-1 text-[11px] text-slate-500">
+                    Không bắt buộc — phòng đại diện là phòng bán.
+                  </p>
+                </div>
+              </div>
             )}
 
             {/* ✅ THÊM Ô TIỀN TỐ / HẬU TỐ */}

@@ -6,6 +6,11 @@ const { parsePaging } = require('../../shared/utils/paging');
 const MAX_SEARCH = 50;
 const MAX_CODE = 10;
 const MAX_KHU = 50;
+// Số ngày xem tồn: cùng trần với `validateChiTietPhongQuery` để hai cửa sổ khớp nhau.
+const MAX_SO_NGAY_TON = 30;
+const SO_NGAY_TON_MAC_DINH = 7;
+// Trần số lượt/ngày (cột integer): chặn trước để không rơi vào lỗi tràn số của PostgreSQL.
+const MAX_SO_LUOT = 2147483647;
 // numeric(15,2) ⇒ tối đa 13 chữ số phần nguyên (giống dichVuKSGiaValidator).
 const MAX_MONEY = 9999999999999.99;
 const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?$/;
@@ -116,12 +121,37 @@ function validateDichVuKSBody(body = {}, { requireGioPhucVu = false, requireGia 
     });
   }
 
-  const soLuot = readInt(
-    errors,
-    'dvks_soluotphucphutoidatrongngay',
-    body.dvks_soluotphucphutoidatrongngay,
-    { min: 0 }
-  );
+  // Từ 15/12/2026: số lượt/ngày là **trần tồn** của dịch vụ (UC-KH-DATPHONG-02) nên bắt buộc
+  // và phải >= 1 — bỏ nghĩa "0 = không giới hạn" của dữ liệu cũ. Kiểm tay để báo lỗi rõ nghĩa
+  // (readInt chỉ trả "Phải nằm trong khoảng 1 - 9007199254740991").
+  const rawSoLuot = body.dvks_soluotphucphutoidatrongngay;
+  let soLuot;
+  if (rawSoLuot === undefined || rawSoLuot === null || str(rawSoLuot) === '') {
+    errors.push({
+      field: 'dvks_soluotphucphutoidatrongngay',
+      message: 'Bắt buộc nhập số lượt phục vụ tối đa mỗi ngày (ít nhất 1)',
+    });
+  } else {
+    const so = Number(rawSoLuot);
+    if (!Number.isFinite(so) || !Number.isInteger(so)) {
+      errors.push({
+        field: 'dvks_soluotphucphutoidatrongngay',
+        message: 'Số lượt phục vụ tối đa mỗi ngày phải là số nguyên',
+      });
+    } else if (so < 1) {
+      errors.push({
+        field: 'dvks_soluotphucphutoidatrongngay',
+        message: 'Số lượt phục vụ tối đa mỗi ngày phải từ 1 trở lên',
+      });
+    } else if (so > MAX_SO_LUOT) {
+      errors.push({
+        field: 'dvks_soluotphucphutoidatrongngay',
+        message: `Số lượt phục vụ tối đa mỗi ngày không vượt quá ${MAX_SO_LUOT}`,
+      });
+    } else {
+      soLuot = so;
+    }
+  }
   const khuMa = readKhuList(errors, body.khuMa);
   const gdvGia = readNumber(errors, 'gdv_gia', body.gdv_gia, { min: 0, max: MAX_MONEY });
   if (requireGia && gdvGia === undefined && !errors.some((item) => item.field === 'gdv_gia')) {
@@ -135,7 +165,7 @@ function validateDichVuKSBody(body = {}, { requireGioPhucVu = false, requireGia 
     dvks_mota: optionalStr(body.dvks_mota),
     dvks_khunggiobatdauphucvu: batDau,
     dvks_khunggiothoiphucvu: ketThuc,
-    dvks_soluotphucphutoidatrongngay: soLuot ?? 0,
+    dvks_soluotphucphutoidatrongngay: soLuot ?? 1,
     ndv_ma: str(body.ndv_ma),
     dmdvks_ma: str(body.dmdvks_ma),
     ldvdl_ma: ldvdlMa,
@@ -149,9 +179,21 @@ function validateDichVuKSCreateBody(body = {}) {
   return validateDichVuKSBody(body, { requireGioPhucVu: true, requireGia: true });
 }
 
+/**
+ * Query `GET /api/dich-vu-ks/:id/ton?soNgay=7` — xem tồn theo ngày (UC-KH-DATPHONG-02).
+ * `soNgay` 1..30, mặc định 7; cùng giới hạn với `validateChiTietPhongQuery`.
+ */
+function validateDichVuKSTonQuery(query = {}) {
+  const errors = [];
+  const soNgay = readInt(errors, 'soNgay', query.soNgay, { min: 1, max: MAX_SO_NGAY_TON });
+  if (errors.length) fail(errors);
+  return { soNgay: soNgay ?? SO_NGAY_TON_MAC_DINH };
+}
+
 module.exports = {
   validateDichVuKSId,
   validateDichVuKSListQuery,
   validateDichVuKSBody,
   validateDichVuKSCreateBody,
+  validateDichVuKSTonQuery,
 };

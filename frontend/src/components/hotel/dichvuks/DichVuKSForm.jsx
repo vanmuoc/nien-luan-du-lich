@@ -2,12 +2,14 @@
 import { inputClass, Field } from "./dichVuKSFormShared";
 import DichVuKSKhuPicker from "./DichVuKSKhuPicker";
 import DichVuKSThongTinFields from "./DichVuKSThongTinFields";
+import TonDichVuKSBlock from "./TonDichVuKSBlock";
 
 /**
  * Form thuộc tính dịch vụ (không gọi API — FE-AR-01..03).
  * 4 cột thống kê không hiển thị vì hệ thống tự cập nhật.
+ * `ton`: `{ ton, loading, error, reload }` do trang truyền xuống (chỉ đọc, UC-KH-DATPHONG-02).
  */
-const DichVuKSForm = ({ form, onChange, options, editingId }) => {
+const DichVuKSForm = ({ form, onChange, options, editingId, ton = null }) => {
   const set = (name) => (event) => onChange(name, event.target.value);
 
   return (
@@ -70,19 +72,29 @@ const DichVuKSForm = ({ form, onChange, options, editingId }) => {
       <Field
         id="field-dvks_soluotphucphutoidatrongngay"
         label="Số lượt phục vụ tối đa / ngày"
-        help="Số nguyên không âm, mặc định 0 (không giới hạn)."
+        required
+        help="Số nguyên từ 1 trở lên — đây là trần tồn mỗi ngày của dịch vụ."
       >
         <input
           id="field-dvks_soluotphucphutoidatrongngay"
           name="dvks_soluotphucphutoidatrongngay"
           type="number"
-          min="0"
+          min="1"
           step="1"
           className={inputClass}
           value={form.dvks_soluotphucphutoidatrongngay}
           onChange={set("dvks_soluotphucphutoidatrongngay")}
         />
       </Field>
+
+      {editingId && ton && (
+        <TonDichVuKSBlock
+          ton={ton.ton}
+          loading={ton.loading}
+          error={ton.error}
+          onRetry={ton.reload}
+        />
+      )}
 
       <Field id="field-dvks_mota" label="Mô tả" full>
         <textarea

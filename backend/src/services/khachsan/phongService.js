@@ -57,38 +57,73 @@ function isPhysicalRoom(room) {
   return Boolean(room?.nhom_phong_ma) && !room?.is_dai_dien && Boolean(room?.dai_dien_ma);
 }
 
-/** Danh sách phòng cần tạo theo chế độ client chọn. */
+/**
+ * Danh sách phòng cần tạo theo chế độ client chọn.
+ *
+ * `ten` = tên hiển thị (`phong_ten`), `so` = số/mã phòng vật lý (`phong_so`).
+ * Phòng độc lập và phòng con bắt buộc có số phòng ⇒ trống thì lấy tên hiển thị.
+ * Phòng đại diện là phòng bán, được phép không có số phòng (CSDL cho phép).
+ */
 function buildRoomPlans(payload) {
-  const { mode, phong_ten: phongTen, tu_phong: tuPhong, den_phong: denPhong } = payload;
+  const {
+    mode,
+    phong_ten: phongTen,
+    phong_so: phongSo,
+    tu_phong: tuPhong,
+    den_phong: denPhong,
+  } = payload;
   const { tien_to: tienTo, hau_to: hauTo } = payload;
 
   if (mode === 'single') {
-    return [{ ten: phongTen, isDaiDien: false, nhomPhongMa: null }];
+    return [{ ten: phongTen, so: phongSo || phongTen, isDaiDien: false, nhomPhongMa: null }];
   }
 
   if (mode === 'bulk') {
     const plans = [];
     for (let index = tuPhong; index <= denPhong; index += 1) {
-      plans.push({ ten: formatRoomName(index, tienTo, hauTo), isDaiDien: false, nhomPhongMa: null });
+      const ten = formatRoomName(index, tienTo, hauTo);
+      plans.push({ ten, so: ten, isDaiDien: false, nhomPhongMa: null });
     }
     return plans;
   }
 
   // representative: 1 phòng đại diện + các phòng con cùng nhóm
   const nhomPhongMa = `GRP${Date.now()}`;
-  const plans = [{ ten: phongTen, isDaiDien: true, nhomPhongMa }];
+  const plans = [{ ten: phongTen, so: phongSo || null, isDaiDien: true, nhomPhongMa }];
   for (let index = tuPhong; index <= denPhong; index += 1) {
-    plans.push({ ten: formatRoomName(index, tienTo, hauTo), isDaiDien: false, nhomPhongMa });
+    const ten = formatRoomName(index, tienTo, hauTo);
+    plans.push({ ten, so: ten, isDaiDien: false, nhomPhongMa });
   }
   return plans;
 }
 
-/** Không cho trùng tên phòng trong cùng khách sạn. */
+/**
+ * Tên phòng đã có trong khách sạn chưa — CSDL còn trigger `trg_check_duplicate_room_name`
+ * nên đây vẫn là ràng buộc, kiểm trước để trả `409` thay vì `500`.
+ */
 async function assertUniqueNames(ksMa, names, excludePhongMa = null) {
   const duplicates = await PhongModel.findDuplicateNames(ksMa, names, excludePhongMa);
   if (duplicates.length) {
     throw AppError.duplicate(
       `Tên phòng [${duplicates.join(', ')}] đã tồn tại trong khách sạn này. Vui lòng chọn tên khác.`
+    );
+  }
+}
+
+/**
+ * Không cho trùng số phòng trong cùng khách sạn.
+ *
+ * Chỉ kiểm `phong_so`: tên hiển thị đang do trigger CSDL giữ duy nhất (xem `assertUniqueNames`),
+ * còn số phòng là định danh vật lý nên phải duy nhất riêng.
+ */
+async function assertUniquePhongSo(ksMa, soPhongs, excludePhongMa = null) {
+  const values = soPhongs.filter(Boolean);
+  if (!values.length) return;
+
+  const duplicates = await PhongModel.findDuplicatePhongSo(ksMa, values, excludePhongMa);
+  if (duplicates.length) {
+    throw AppError.duplicate(
+      `Số phòng [${duplicates.join(', ')}] đã tồn tại trong khách sạn này. Vui lòng chọn số khác.`
     );
   }
 }
@@ -181,6 +216,7 @@ const PhongService = {
 
     const plans = buildRoomPlans(payload);
     await assertUniqueNames(ksMa, plans.map((plan) => plan.ten));
+    await assertUniquePhongSo(ksMa, plans.map((plan) => plan.so));
 
     const childrenCount = plans.filter((plan) => !plan.isDaiDien).length;
 
@@ -196,6 +232,7 @@ const PhongService = {
           {
             phong_ma: phongMa,
             phong_ten: plan.ten,
+            phong_so: plan.so,
             phong_succhua: payload.phong_succhua,
             tang_stt: payload.tang_stt,
             dmp_ma: payload.dmp_ma,
@@ -313,6 +350,10 @@ const PhongService = {
 
     await assertUniqueNames(ksMa, [payload.phong_ten], id);
 
+    // Số phòng để trống ⇒ lấy tên hiển thị; phòng đại diện được phép không có số phòng.
+    const phongSo = payload.phong_so || (existing.is_dai_dien ? null : payload.phong_ten);
+    await assertUniquePhongSo(ksMa, [phongSo], id);
+
     const client = await db.connect();
     try {
       await client.query('BEGIN');
@@ -322,10 +363,14 @@ const PhongService = {
 
       if (existing.is_dai_dien && existing.nhom_phong_ma) {
         updated = await PhongModel.updateGroup(existing.nhom_phong_ma, payload, client);
-        await PhongModel.updateName(id, payload.phong_ten, client);
+        await PhongModel.updateIdentity(
+          id,
+          { phong_ten: payload.phong_ten, phong_so: phongSo },
+          client
+        );
         targetRooms = await PhongModel.getGroupRoomIds(existing.nhom_phong_ma, client);
       } else {
-        updated = await PhongModel.update(id, payload, client);
+        updated = await PhongModel.update(id, { ...payload, phong_so: phongSo }, client);
       }
 
       await requestReapproval(client, targetRooms, LY_DO_DOI_THONG_TIN);

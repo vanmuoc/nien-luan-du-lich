@@ -1,6 +1,7 @@
 // src/components/hotel/phong/PhongCard.jsx
 import { getStatusStyle } from "./phongShared";
 import { floorLabel } from "./phongText";
+import { soPhongRieng } from "../../../utils/nhanPhong";
 
 /**
  * Thẻ một phòng trong lưới "Quản lý tất cả phòng" (UC-KS-PHONG-02).
@@ -57,6 +58,7 @@ const PhongCard = ({
               </h3>
               <p className="mt-0.5 break-words font-mono text-xs text-slate-500">
                 {phong.phong_ma}
+                {soPhongRieng(phong) ? ` · Số phòng ${soPhongRieng(phong)}` : ""}
               </p>
             </div>
           </div>

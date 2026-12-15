@@ -2,7 +2,15 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { assetUrl } from "../../config/assets";
 import { formatVnd } from "../hotel/phong/phongShared";
-import { giaHopLe, moTaGioPhucVu } from "./datPhong";
+import {
+  chuanHoaSoLuong,
+  giaHopLe,
+  khoaDichVu,
+  moTaGioPhucVu,
+  nhanNgayNgan,
+  tinhTrangNgayDichVu,
+  tongTienDichVuTheoNgay,
+} from "./datPhong";
 
 /** Một dòng thông tin: icon + nhãn + giá trị. */
 const Dong = ({ icon, nhan, children }) => (
@@ -25,13 +33,16 @@ const Dong = ({ icon, nhan, children }) => (
  * - Ảnh: hiện **tất cả** ảnh của dịch vụ (`anh_list`, ảnh chính đứng đầu) — khung lớn 16:10
  *   + dải ảnh nhỏ; mọi khung đều `object-contain` để giữ đúng tỉ lệ gốc. Chỉ có ảnh chính
  *   (`anh_chinh`) thì dải ảnh nhỏ ẩn đi.
+ * - Tồn theo ngày (UC-KH-DATPHONG-02): bảng 7 ngày đầu của cửa sổ đang xem, ngày đã chọn có
+ *   nhãn `×N`; ngày hết chỗ/hết giờ có nhãn đỏ.
  * - Đóng bằng nút ✕, phím `Esc` hoặc bấm lớp phủ; khoá cuộn nền khi mở.
- * - Chân popup có nút chọn/bỏ chọn để khách khỏi phải đóng rồi bấm lại checkbox.
+ * - Chân popup hiện tạm tính của **cả dịch vụ** (mọi ngày đã chọn) + nút chọn nhanh ngày còn
+ *   chỗ đầu tiên / **Bỏ chọn** toàn bộ / **Xong**.
  */
 const ChiTietDichVuModal = ({
   dichVu = null,
   khu = null,
-  soLuong = 0,
+  soLuongTheoNgay = {},
   onDong,
   onDoiChon,
 }) => {
@@ -63,7 +74,23 @@ const ChiTietDichVuModal = ({
   const gia = giaHopLe(dichVu.gia);
   const gioPhucVu = moTaGioPhucVu(dichVu.gio_bat_dau, dichVu.gio_ket_thuc);
   const soLuot = Number(dichVu.soluot_toi_da) || 0;
-  const dangChon = soLuong > 0 && gia !== null;
+
+  // Tồn theo ngày (UC-KH-DATPHONG-02): bảng 7 ngày đầu của cửa sổ + lựa chọn hiện tại.
+  const dsNgay = Array.isArray(dichVu.ton_theo_ngay) ? dichVu.ton_theo_ngay : [];
+  const chonTheoNgay = dsNgay
+    .map((row) => ({
+      ngay: row.ngay,
+      soLuong: chuanHoaSoLuong(soLuongTheoNgay?.[khoaDichVu(dichVu.dvks_ma, row.ngay)]),
+    }))
+    .filter((row) => row.soLuong > 0);
+  const daChonTatCa = tongTienDichVuTheoNgay([dichVu], soLuongTheoNgay);
+  const dangChon = daChonTatCa.soSuat > 0 && gia !== null;
+  // Ngày gợi ý cho nút chọn nhanh: ngày đầu tiên còn chỗ và chưa chọn.
+  const ngayGoiY = dsNgay.find(
+    (row) =>
+      tinhTrangNgayDichVu(dichVu, row.ngay).chonDuoc &&
+      !chonTheoNgay.some((chon) => chon.ngay === row.ngay)
+  );
 
   // Ảnh chính luôn có mặt; `anh_list` là toàn bộ ảnh (API mới). Thiếu `anh_list` thì lùi
   // về đúng ảnh chính để popup không vỡ với response cũ.
@@ -235,7 +262,7 @@ const ChiTietDichVuModal = ({
             )}
             {dangChon && (
               <span className="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary">
-                Đang chọn {soLuong} suất
+                Đang chọn {daChonTatCa.soSuat} suất · {chonTheoNgay.length} ngày
               </span>
             )}
           </div>
@@ -252,20 +279,62 @@ const ChiTietDichVuModal = ({
               {gioPhucVu || "Chưa cập nhật"}
             </Dong>
             <Dong icon="groups" nhan="Số lượt phục vụ tối đa">
-              {soLuot > 0 ? `${formatVnd(soLuot)} lượt/ngày` : "Không giới hạn"}
+              {soLuot > 0 ? `${formatVnd(soLuot)} suất/ngày` : "Không giới hạn"}
             </Dong>
             <Dong icon="location_on" nhan="Khu phục vụ">
               {khu?.khu_ten || "Chưa xác định"}
             </Dong>
-            <Dong icon="sell" nhan="Đơn giá">
+            <Dong icon="sell" nhan="Giá khách trả">
               <span className={gia === null ? "text-outline" : "font-semibold text-primary"}>
                 {gia === null ? "Chưa có giá" : `${formatVnd(gia)} đ`}
               </span>
             </Dong>
           </dl>
 
+          {dsNgay.length > 0 && (
+            <div>
+              <h4 className="text-sm font-semibold text-on-surface">
+                Tồn {Math.min(7, dsNgay.length)} ngày tới
+              </h4>
+              <ul className="mt-1 flex gap-1.5 overflow-x-auto pb-1 [scrollbar-width:thin]">
+                {dsNgay.slice(0, 7).map((row) => {
+                  const trang = tinhTrangNgayDichVu(dichVu, row.ngay);
+                  const soChon = chonTheoNgay.find((chon) => chon.ngay === row.ngay);
+
+                  return (
+                    <li
+                      key={row.ngay}
+                      className={`shrink-0 rounded-lg border px-2 py-1 text-center ${
+                        trang.chonDuoc
+                          ? "border-outline-variant/60 bg-surface-container-lowest"
+                          : "border-error/40 bg-error/5"
+                      }`}
+                    >
+                      <span className="block text-[11px] text-outline">
+                        {nhanNgayNgan(row.ngay)}
+                      </span>
+                      <span
+                        className={`block text-[11px] font-medium ${
+                          trang.chonDuoc ? "text-on-surface" : "text-error"
+                        }`}
+                      >
+                        {trang.nhan}
+                      </span>
+                      {soChon && (
+                        <span className="block text-[11px] font-semibold text-primary">
+                          ×{soChon.soLuong}
+                        </span>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
+
           <p className="text-xs text-on-surface-variant">
-            Giá dịch vụ nhân theo số lượng bạn chọn khi đặt phòng; chưa gồm phụ thu và giảm giá.
+            Chọn dịch vụ theo từng ngày: ngày còn chỗ mới thêm được suất; giá nhân theo số suất,
+            đã gồm phí sàn, chưa gồm phụ thu và giảm giá.
           </p>
         </div>
 
@@ -273,15 +342,22 @@ const ChiTietDichVuModal = ({
           <p className="text-sm text-on-surface-variant">
             Tạm tính dịch vụ{" "}
             <span className="text-base font-bold text-primary">
-              {gia === null ? "—" : `${formatVnd(soLuong * gia)} đ`}
+              {gia === null ? "—" : `${formatVnd(daChonTatCa.tong)} đ`}
             </span>
+            {dangChon && (
+              <span className="ml-1 text-xs text-on-surface-variant">
+                · {daChonTatCa.soSuat} suất / {chonTheoNgay.length} ngày
+              </span>
+            )}
           </p>
 
           <div className="flex items-center gap-2">
-            {gia !== null && dangChon && (
+            {dangChon && (
               <button
                 type="button"
-                onClick={() => onDoiChon?.(dichVu.dvks_ma, 0)}
+                onClick={() =>
+                  chonTheoNgay.forEach((row) => onDoiChon?.(dichVu.dvks_ma, row.ngay, 0))
+                }
                 className="rounded-lg border border-outline-variant px-3 py-2 text-sm font-medium text-on-surface transition hover:bg-surface-container focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               >
                 Bỏ chọn
@@ -299,11 +375,11 @@ const ChiTietDichVuModal = ({
             ) : (
               <button
                 type="button"
-                onClick={() => onDoiChon?.(dichVu.dvks_ma, 1)}
-                disabled={gia === null}
+                onClick={() => ngayGoiY && onDoiChon?.(dichVu.dvks_ma, ngayGoiY.ngay, 1)}
+                disabled={gia === null || !ngayGoiY}
                 className="min-h-[2.5rem] rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-on-primary transition hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-40"
               >
-                {gia === null ? "Chưa có giá" : "Chọn dịch vụ"}
+                {gia === null ? "Chưa có giá" : ngayGoiY ? "Chọn ngày còn chỗ" : "Hết chỗ"}
               </button>
             )}
           </div>

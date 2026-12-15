@@ -55,25 +55,140 @@ export const tongTienPhong = ({ lichGia = [], khungGio = [], daChon } = {}) => {
   return ketQua;
 };
 
+/* ============ Dịch vụ theo ngày + tồn (UC-KH-DATPHONG-02) ============ */
+
 /**
- * Tổng tiền dịch vụ đã chọn = Σ (số lượng × đơn giá).
- * Dịch vụ không còn trong danh sách hoặc chưa có giá thì bỏ qua (không cộng, không lỗi).
+ * Khoá một suất dịch vụ theo ngày: `<dvks_ma>|<YYYY-MM-DD>`.
+ * @param {string} dvksMa
+ * @param {string} ngay
+ * @returns {string}
+ */
+export const khoaDichVu = (dvksMa, ngay) => `${dvksMa}|${ngay}`;
+
+/**
+ * Ngày hôm nay theo **giờ địa phương** dạng `YYYY-MM-DD`
+ * (không dùng `toISOString()` — sẽ lệch ngày ở UTC+7).
+ * @param {Date} [bayGio]
+ * @returns {string}
+ */
+export const ngayHomNay = (bayGio = new Date()) => {
+  const thang = String(bayGio.getMonth() + 1).padStart(2, '0');
+  const ngay = String(bayGio.getDate()).padStart(2, '0');
+  return `${bayGio.getFullYear()}-${thang}-${ngay}`;
+};
+
+/** `2026-12-16` → `16/12`; chuỗi lạ giữ nguyên. */
+export const nhanNgayNgan = (ngay) => {
+  const [, thang, ngayTrongThang] = String(ngay || '').split('-');
+  return ngayTrongThang && thang ? `${ngayTrongThang}/${thang}` : String(ngay || '—');
+};
+
+/**
+ * Hôm nay đã qua **giờ kết thúc phục vụ** chưa (giờ địa phương).
+ * Không có giờ kết thúc ⇒ coi như chưa qua (không khoá ngày).
+ *
+ * @param {unknown} gioKetThuc `"09:00:00"` / `"09:00"`
+ * @param {Date} [bayGio]
+ * @returns {boolean}
+ */
+export const daHetGioPhucVu = (gioKetThuc, bayGio = new Date()) => {
+  const khop = String(gioKetThuc || '').match(/^(\d{1,2}):(\d{2})/);
+  if (!khop) return false;
+  const phutKetThuc = Number(khop[1]) * 60 + Number(khop[2]);
+  return bayGio.getHours() * 60 + bayGio.getMinutes() >= phutKetThuc;
+};
+
+/**
+ * Dòng tồn của một ngày trong response `dichVu[].ton_theo_ngay`.
+ * @param {object} item dịch vụ từ API
+ * @param {string} ngay `YYYY-MM-DD`
+ * @returns {{ngay:string, toi_da:number, da_dung:number, con_lai:number|null}|null}
+ */
+export const tonCuaNgay = (item, ngay) => {
+  const ds = Array.isArray(item?.ton_theo_ngay) ? item.ton_theo_ngay : [];
+  return ds.find((row) => row?.ngay === ngay) || null;
+};
+
+/**
+ * Một ngày của dịch vụ có chọn được không + nhãn hiển thị trên chip.
+ *
+ * Thứ tự ưu tiên (chốt 15/12/2026):
+ * 1. Hôm nay đã qua giờ kết thúc phục vụ ⇒ khoá, “Đã hết giờ phục vụ”.
+ * 2. `con_lai = null` (trần 0 của dữ liệu cũ) ⇒ “Không giới hạn”.
+ * 3. `con_lai = 0` ⇒ khoá, “Hết chỗ”.
+ * 4. Còn lại ⇒ “còn N”.
+ *
+ * @param {object} item
+ * @param {string} ngay
+ * @param {Date} [bayGio]
+ * @returns {{chonDuoc: boolean, conLai: number|null, nhan: string}}
+ */
+export const tinhTrangNgayDichVu = (item, ngay, bayGio = new Date()) => {
+  const hetGio = ngay === ngayHomNay(bayGio) && daHetGioPhucVu(item?.gio_ket_thuc, bayGio);
+  const ton = tonCuaNgay(item, ngay);
+  const cap = Math.max(0, Math.trunc(Number(item?.soluot_toi_da) || 0));
+
+  // Không giới hạn: không có dòng tồn mà trần cũng 0, hoặc API trả con_lai = null.
+  if ((ton && ton.con_lai === null) || (!ton && cap <= 0)) {
+    return hetGio
+      ? { chonDuoc: false, conLai: null, nhan: 'Đã hết giờ phục vụ' }
+      : { chonDuoc: true, conLai: null, nhan: 'Không giới hạn' };
+  }
+
+  // Có dòng tồn ⇒ kẹp 0..trần; không có dòng ⇒ còn đủ trần.
+  const conLai =
+    ton && ton.con_lai !== null
+      ? Math.min(Math.max(0, Math.trunc(Number(ton.con_lai) || 0)), cap)
+      : cap;
+
+  if (hetGio) return { chonDuoc: false, conLai, nhan: 'Đã hết giờ phục vụ' };
+  if (conLai <= 0) return { chonDuoc: false, conLai: 0, nhan: 'Hết chỗ' };
+  return { chonDuoc: true, conLai, nhan: `còn ${conLai}` };
+};
+
+/** Trần số lượng của một ngày = `min(tồn còn lại, 99)`. */
+export const soLuongToiDaNgay = (item, ngay, bayGio = new Date()) => {
+  const { conLai } = tinhTrangNgayDichVu(item, ngay, bayGio);
+  return Math.min(conLai === null ? SO_LUONG_TOI_DA : conLai, SO_LUONG_TOI_DA);
+};
+
+/**
+ * Tổng tiền dịch vụ đã chọn = Σ (số lượng × đơn giá), mỗi khoá là **một suất của một ngày**.
+ *
+ * `soLuongTheoNgay` dạng `{ "<dvks_ma>|<YYYY-MM-DD>": 1..99 }`. Dịch vụ không còn trong
+ * danh sách hoặc chưa có giá thì bỏ qua (không cộng, không lỗi) — giống `tongTienPhong`
+ * với khoá lạc sau khi đổi “Số ngày xem”.
  *
  * @param {Array} dichVu danh sách dịch vụ của khu (từ API chi tiết phòng)
- * @param {Record<string, number>} soLuongTheoMa `{ dvks_ma: 1..99 }`
- * @returns {{soDichVu: number, tong: number}}
+ * @param {Record<string, number>} soLuongTheoNgay
+ * @returns {{soSuat:number, soNgay:number, soDichVu:number, tong:number}}
  */
-export const tongTienDichVu = (dichVu = [], soLuongTheoMa = {}) => {
-  const ketQua = { soDichVu: 0, tong: 0 };
+export const tongTienDichVuTheoNgay = (dichVu = [], soLuongTheoNgay = {}) => {
+  const ketQua = { soSuat: 0, soNgay: 0, soDichVu: 0, tong: 0 };
+  const ngayDaTinh = new Set();
+  const dichVuDaTinh = new Set();
 
-  for (const item of dichVu) {
-    const soLuong = chuanHoaSoLuong(soLuongTheoMa?.[item.dvks_ma]);
+  for (const [khoa, raw] of Object.entries(soLuongTheoNgay || {})) {
+    const [ma, ngay] = String(khoa).split('|');
+    if (!ma || !ngay) continue;
+
+    const item = dichVu.find((dv) => dv.dvks_ma === ma);
+    if (!item) continue;
+
+    const soLuong = chuanHoaSoLuong(raw);
     if (!soLuong) continue;
+
     const gia = giaHopLe(item.gia);
     if (gia === null) continue;
-    ketQua.soDichVu += 1;
+
+    ketQua.soSuat += soLuong;
     ketQua.tong += soLuong * gia;
+    ngayDaTinh.add(ngay);
+    dichVuDaTinh.add(ma);
   }
+
+  ketQua.soNgay = ngayDaTinh.size;
+  ketQua.soDichVu = dichVuDaTinh.size;
   return ketQua;
 };
 

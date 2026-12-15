@@ -11,6 +11,7 @@ const {
   validateDichVuKSListQuery,
   validateDichVuKSBody,
   validateDichVuKSCreateBody,
+  validateDichVuKSTonQuery,
 } = require('../../validators/khachsan/dichVuKSValidator');
 const {
   validateDichVuKSHinhAnhId,
@@ -39,6 +40,16 @@ router.get(
   DichVuKSController.getPage
 );
 router.get('/:id', ...hotelOnly, dvksParam, DichVuKSController.getById);
+
+// Tồn theo ngày của dịch vụ (chỉ đọc) — UC-KH-DATPHONG-02
+router.get(
+  '/:id/ton',
+  ...hotelOnly,
+  dvksParam,
+  validateQuery(validateDichVuKSTonQuery),
+  DichVuKSController.getTon
+);
+
 router.post(
   '/',
   ...hotelOnly,

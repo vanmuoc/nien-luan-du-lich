@@ -1,6 +1,7 @@
 // src/components/hotel/phong/PhongGrid.jsx
 import { useMemo } from "react";
 import PhongCard from "./PhongCard";
+import { moTaPhong } from "../../../utils/nhanPhong";
 
 /**
  * Lưới phòng của trang hiện tại: tách phòng độc lập và nhóm đại diện → vật lý
@@ -31,7 +32,7 @@ const PhongGrid = ({
     const sortedGroups = [...groups.entries()].map(([nhomMa, members]) => {
       const sorted = [...members].sort((a, b) => {
         if (a.is_dai_dien !== b.is_dai_dien) return a.is_dai_dien ? -1 : 1;
-        return a.phong_ten.localeCompare(b.phong_ten);
+        return (a.phong_so || a.phong_ten).localeCompare(b.phong_so || b.phong_ten);
       });
       const inPageRep = sorted.find((member) => member.is_dai_dien) || null;
       const sample = sorted[0];
@@ -43,6 +44,7 @@ const PhongGrid = ({
           ? {
               phong_ma: sample.dai_dien_ma,
               phong_ten: sample.dai_dien_ten,
+              phong_so: sample.dai_dien_so,
               is_dai_dien: true,
               nhom_phong_ma: nhomMa,
               dai_dien_ma: sample.dai_dien_ma,
@@ -112,8 +114,9 @@ const PhongGrid = ({
       )}
 
       {roomGroups.map((group) => {
-        const groupLabel =
-          group.daiDien?.phong_ten || group.all[0]?.dai_dien_ten || "Nhóm";
+        const groupLabel = group.daiDien
+          ? moTaPhong(group.daiDien)
+          : group.all[0]?.dai_dien_ten || "Nhóm";
         // Thẻ đại diện ghim ngoài trang vẫn được vẽ nên phải tính vào số hiển thị.
         const visibleCount = group.all.length + (group.pinned ? 1 : 0);
         const countText =

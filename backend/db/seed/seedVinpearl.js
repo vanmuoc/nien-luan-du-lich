@@ -363,12 +363,13 @@ async function seed(client, data, options) {
 
       await client.query(
         `INSERT INTO phong
-           (phong_ma, phong_ten, phong_succhua, phong_luotthich,
+           (phong_ma, phong_ten, phong_so, phong_succhua, phong_luotthich,
             phong_luotxem, phong_luotmua, tang_stt, dmp_ma, lp_ma, ndv_ma,
             is_dai_dien, nhom_phong_ma)
-         VALUES ($1, $2, $3, 0, 0, 0, $4, $5, $6, $7, $8, $9)`,
+         VALUES ($1, $2, $3, $4, 0, 0, 0, $5, $6, $7, $8, $9, $10)`,
         [
           phongMa,
+          phongTen,
           phongTen,
           type.capacity,
           tangMa,

@@ -6,6 +6,7 @@ import { useConfirm } from "../../../contexts/ConfirmContext";
 import ImageThumb from "../../common/ImageThumb";
 import TienNghiPickerModal from "./TienNghiPickerModal";
 import { iconForTienNghi, sectionTitleCls } from "./phongShared";
+import { moTaPhong } from "../../../utils/nhanPhong";
 
 const PhongTienNghiSection = ({
   phong,
@@ -533,7 +534,7 @@ const PhongTienNghiSection = ({
               ? `Thêm ảnh cho: ${presetTen}`
               : "Thêm tiện nghi cho phòng"
           }
-          subtitle={phong?.phong_ten}
+          subtitle={moTaPhong(phong)}
           options={availableOptions}
           preset={
             presetTnMa

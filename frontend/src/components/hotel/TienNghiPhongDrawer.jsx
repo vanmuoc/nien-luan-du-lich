@@ -4,6 +4,7 @@ import { tienNghiService } from "../../services/san/tienNghiService";
 import ToastNotification from "../common/Crud/ToastNotification";
 import { useConfirm } from "../../contexts/ConfirmContext";
 import ImageThumb from "../common/ImageThumb";
+import { moTaPhong } from "../../utils/nhanPhong";
 
 const EMPTY_FORM = { tn_ma: "", pha_mota: "", pha_anhchinh: false };
 
@@ -132,7 +133,7 @@ const TienNghiPhongDrawer = ({ isOpen, onClose, phong }) => {
                 Tiện nghi phòng
               </p>
               <h2 className="text-xl font-bold text-slate-900">
-                {phong?.phong_ten || "..."}
+                {phong ? moTaPhong(phong) : "..."}
               </h2>
               <p className="text-xs text-slate-500">
                 Mã phòng: <span className="font-mono">{phong?.phong_ma}</span> ·{" "}

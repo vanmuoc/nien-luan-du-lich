@@ -1,6 +1,7 @@
 // src/components/hotel/phong/PhongChonDanhSach.jsx
 import Pagination from "../../common/Pagination";
 import { getStatusStyle } from "./phongShared";
+import { soPhongRieng } from "../../../utils/nhanPhong";
 
 /** Một dòng phòng trong cột chọn — chỉ hiển thị, mọi thao tác đi qua props. */
 const PhongDong = ({ phong, active, onSelect, ghimNhan = "", ghimGhiChu = "" }) => {
@@ -56,6 +57,9 @@ const PhongDong = ({ phong, active, onSelect, ghimNhan = "", ghimGhiChu = "" }) 
           </span>
           <span className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] leading-tight">
             <span className="font-mono text-slate-500">{phong.phong_ma}</span>
+            {soPhongRieng(phong) && (
+              <span className="font-mono text-slate-500">Số {soPhongRieng(phong)}</span>
+            )}
             <span
               className={`rounded-full px-1.5 py-0.5 font-semibold ${status.badge}`}
             >

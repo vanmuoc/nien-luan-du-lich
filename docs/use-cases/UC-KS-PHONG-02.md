@@ -53,7 +53,7 @@ Khách sạn duyệt toàn bộ phòng của mình theo **cây Khu → Tầng** 
 | `khuMa` | chuỗi | Không | ≤ 10 ký tự, khu thuộc khách sạn đang đăng nhập |
 | `tangStt` | chuỗi | Không | ≤ 10 ký tự, tầng thuộc khách sạn đang đăng nhập |
 | `dmpMa` | chuỗi | Không | ≤ 10 ký tự |
-| `q` | chuỗi | Không | trim, ≤ 50 ký tự, tìm theo `phong_ten` |
+| `q` | chuỗi | Không | trim, ≤ 50 ký tự, tìm theo `phong_ten` hoặc `phong_so` |
 | `page` / `pageSize` | số | Không | mặc định 1 / 20; `pageSize` kẹp ≤ 100 (`API-07`) |
 
 `GET /api/phong/bulk-gia/summary?phongMas=P0000131,P0000132`: trả khung giờ của khách sạn + giá mặc định đang mở của từng phòng đại diện.
@@ -128,7 +128,7 @@ Khách sạn duyệt toàn bộ phòng của mình theo **cây Khu → Tầng** 
 }
 ```
 
-Danh sách phòng dùng lại hợp đồng `paginated` của `GET /phong/page` (`data` + `meta`), mỗi dòng có `phong_ma`, `phong_ten`, `is_dai_dien`, `nhom_phong_ma`, `dai_dien_ma` (mã phòng đại diện; `null` nếu phòng độc lập hoặc nhóm mất đại diện), `dai_dien_ten` (tên phòng đại diện), `dai_dien_tang_stt`, `dai_dien_tang_ten` (tầng của đại diện), `so_phong_con`, `khu_ma`, `khu_ten`, `tang_stt`, `tang_ten`, `dmp_ten`, `ttdp_ma`, `ttdp_ten`.
+Danh sách phòng dùng lại hợp đồng `paginated` của `GET /phong/page` (`data` + `meta`), mỗi dòng có `phong_ma`, `phong_ten`, `phong_so`, `is_dai_dien`, `nhom_phong_ma`, `dai_dien_ma` (mã phòng đại diện; `null` nếu phòng độc lập hoặc nhóm mất đại diện), `dai_dien_ten` (tên phòng đại diện), `dai_dien_tang_stt`, `dai_dien_tang_ten` (tầng của đại diện), `so_phong_con`, `khu_ma`, `khu_ten`, `tang_stt`, `tang_ten`, `dmp_ten`, `ttdp_ma`, `ttdp_ten`.
 
 `GET /api/tien-nghi-phong/summary` trả `tong_phong`, danh sách phòng được chọn (`phong_ma`, `phong_ten`, sắp theo tên phòng) và danh sách `{ tn_ma, so_phong, phong_mas }` cho các tiện nghi đã có ở ít nhất một phòng. `phong_mas` là mã các **phòng được chọn** đã có tiện nghi (không phải mã phòng đại diện), dùng để vẽ chi tiết "Đã có / Chưa có":
 
@@ -274,12 +274,12 @@ Danh sách phòng dùng lại hợp đồng `paginated` của `GET /phong/page` 
 | Route | `backend/src/routes/khachsan/phongRoutes.js` (`GET /phong/bulk-gia/summary`, `POST /phong/bulk-gia` khai báo trước `/:id`), `backend/src/routes/khachsan/tienNghiPhongRoutes.js` (`GET /tien-nghi-phong/summary`, `POST /tien-nghi-phong/bulk-rooms`) |
 | FE Service | `frontend/src/services/khachsan/phongService.js` (`getTreeStats`, `getBulkGiaSummary`, `bulkUpdateGia`), `frontend/src/services/khachsan/tienNghiPhongService.js` (`getSummaryByRooms`, `bulkAddRooms`) |
 | FE Hook | `frontend/src/hooks/usePagedList.js`, `useDebouncedValue.js` |
-| FE Component | `frontend/src/components/hotel/phong/KhuTangSidebar.jsx` (mới), `PhongScopeHeader.jsx` (mới — tiêu đề phạm vi + chip đếm + bộ lọc), `PhongGrid.jsx` (mới), `PhongCard.jsx` (mới), `PhongBulkBar.jsx` (mới — thanh sửa hàng loạt), `BulkGiaModal.jsx` (bảng khung giờ hàng loạt + nhãn `x/N` + chip phòng + popover chi tiết), `BulkGiaRoomDetail.jsx` (mới — chi tiết "Đã đúng giá / Sẽ đổi"), `TienNghiPickerModal.jsx` (mới — hộp thoại chọn nhiều tiện nghi dùng chung; chế độ `bulk` thêm chip tên phòng + popup chi tiết "Đã có / Chưa có" portal ra `body`, dưới 640px hiện trong card), `BulkTienNghiModal.jsx` (luồng tiện nghi hàng loạt), `phongText.js` (mới — nhãn tầng) |
+| FE Component | `frontend/src/components/hotel/phong/KhuTangSidebar.jsx` (mới), `PhongScopeHeader.jsx` (mới — tiêu đề phạm vi + chip đếm + bộ lọc), `PhongGrid.jsx` (mới), `PhongCard.jsx` (mới), `PhongBulkBar.jsx` (mới — thanh sửa hàng loạt), `BulkGiaModal.jsx` (bảng khung giờ hàng loạt + nhãn `x/N` + chip phòng + popover chi tiết), `BulkGiaRoomDetail.jsx` (mới — chi tiết "Đã đúng giá / Sẽ đổi"), `TienNghiPickerModal.jsx` (mới — hộp thoại chọn nhiều tiện nghi dùng chung; chế độ `bulk` thêm chip tên phòng + popup chi tiết "Đã có / Chưa có" portal ra `body`, dưới 640px hiện trong card), `BulkTienNghiModal.jsx` (luồng tiện nghi hàng loạt), `phongText.js` (mới — nhãn tầng), `frontend/src/utils/nhanPhong.js` (mới — `nhanPhong` / `soPhongRieng` / `moTaPhong`, quy ước hiển thị *tên hiển thị* + *số phòng*) |
 | FE Page | `frontend/src/pages/hotel/QuanLyTatCaPhong.jsx` |
 | FE Route | `frontend/src/routes/HotelRoutes.jsx` (`quan-ly-tat-ca-phong`, đã lazy + Suspense) |
 
-## §10. Tiêu chí nghiệm thu
-
+- [ ] Given phòng đã có `phong_so` khác `phong_ten`, Then thẻ phòng (lưới, cột chọn, chip hàng loạt, toast, tiêu đề panel) hiện `phong_ten` làm nhãn chính kèm **Số phòng `<phong_so>`**; dữ liệu cũ `phong_so = phong_ten` chỉ hiện một lần, không lặp.
+- [x] Given mở màn khách (`/phong`, `/phong/:phongMa`), Then **không** hiện số phòng vật lý — chỉ tên hiển thị (chốt 15/12/2026).
 - [ ] Given đăng nhập khách sạn, When mở trang, Then cột trái hiện đủ khu + số phòng, tự chọn khu/tầng đầu tiên, danh sách phân trang server.
 - [ ] Given khu có nhiều tầng, When bấm một tầng, Then danh sách chỉ còn phòng của tầng đó, tầng được tô `bg-blue-50`, số chờ duyệt hiện đúng.
 - [ ] Given bấm **Tất cả phòng**, Then bỏ lọc khu/tầng và danh sách trở về toàn khách sạn.

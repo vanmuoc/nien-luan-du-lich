@@ -7,6 +7,7 @@ import TienNghiPhongPanel from "../../components/hotel/TienNghiPhongPanel";
 import Pagination from "../../components/common/Pagination";
 import { usePagedList } from "../../hooks/usePagedList";
 import { useDebouncedValue } from "../../hooks/useDebouncedValue";
+import { moTaPhong } from "../../utils/nhanPhong";
 
 const QuanLyTienNghiPhong = () => {
   const { user } = useContext(AuthContext);
@@ -255,7 +256,7 @@ const QuanLyTienNghiPhong = () => {
                         </span>
                       </span>
                       <span className="font-bold text-slate-900">
-                        {p.phong_ten}
+                        {moTaPhong(p)}
                       </span>
                       <span className="font-mono text-xs text-slate-500">
                         {p.phong_ma}

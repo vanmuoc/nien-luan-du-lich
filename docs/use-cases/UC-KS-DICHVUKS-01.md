@@ -6,14 +6,14 @@
 |---|---|
 | ID | `UC-KS-DICHVUKS-01` |
 | Actor | `khachsan` |
-| API | `GET /api/danh-muc-dich-vu-ks/page`, `GET /api/danh-muc-dich-vu-ks` (lookup), `POST/PUT/DELETE /api/danh-muc-dich-vu-ks`; `GET /api/dich-vu-ks/page`, `GET /api/dich-vu-ks/:id`, `POST/PUT/DELETE /api/dich-vu-ks`, `GET/POST /api/dich-vu-ks/:id/hinh-anh`, `PUT/DELETE /api/dich-vu-ks/:id/hinh-anh/:hinhAnhId`, `GET/POST /api/dich-vu-ks/:id/gia`, `PUT/DELETE /api/dich-vu-ks/:id/gia/:giaId` |
+| API | `GET /api/danh-muc-dich-vu-ks/page`, `GET /api/danh-muc-dich-vu-ks` (lookup), `POST/PUT/DELETE /api/danh-muc-dich-vu-ks`; `GET /api/dich-vu-ks/page`, `GET /api/dich-vu-ks/:id`, `GET /api/dich-vu-ks/:id/ton?soNgay=7` (**mới**, chỉ đọc tồn theo ngày), `POST/PUT/DELETE /api/dich-vu-ks`, `GET/POST /api/dich-vu-ks/:id/hinh-anh`, `PUT/DELETE /api/dich-vu-ks/:id/hinh-anh/:hinhAnhId`, `GET/POST /api/dich-vu-ks/:id/gia`, `PUT/DELETE /api/dich-vu-ks/:id/gia/:giaId` |
 | Màn hình | `/hotel/dich-vu` — menu **Quản lý dịch vụ** (một mục duy nhất), bố cục master–detail: cột trái *Danh mục dịch vụ*, cột phải *lưới dịch vụ của danh mục đang chọn*. `/hotel/danh-muc-dich-vu-ks` redirect về `/hotel/dich-vu` |
 | Quy tắc liên quan | `BE-AUTH-10`, `BE-GEN-04`, `BE-TX-01..03`, `BE-SQL-01/04`, `EXT-02/04/08`, `FE-PAG-01..16`, `FE-LZY-01..08`, `FE-RSP-02/05/12/13/19/21`, `FE-FM-01..07`, `FE-NT-01..04`, `FE-PG-03` |
 | Trạng thái | `implemented` |
 
 ## §1. Mục tiêu
 
-Chủ khách sạn quản lý dịch vụ trong **một trang duy nhất**: cột trái quản lý danh mục dịch vụ (thêm/sửa/xoá, icon), cột phải xem và thao tác dịch vụ của danh mục đang chọn (chọn khu phục vụ, ngành lá, thuộc tính, ảnh, mốc giá). Bấm thẻ dịch vụ mở drawer Sửa đầy đủ.
+Chủ khách sạn quản lý dịch vụ trong **một trang duy nhất**: cột trái quản lý danh mục dịch vụ (thêm/sửa/xoá, icon), cột phải xem và thao tác dịch vụ của danh mục đang chọn (chọn khu phục vụ, ngành lá, thuộc tính, ảnh, mốc giá). Bấm thẻ dịch vụ mở drawer Sửa đầy đủ; drawer Sửa hiện thêm khối **Tồn 7 ngày tới** (chỉ đọc, `UC-KH-DATPHONG-02`) để biết trần suất/ngày đang bị trừ thế nào.
 
 ## §2. Tiền điều kiện
 
@@ -21,12 +21,16 @@ Chủ khách sạn quản lý dịch vụ trong **một trang duy nhất**: cộ
 - Khách sạn đã có ít nhất 1 **khu** (dịch vụ bắt buộc thuộc ≥ 1 khu); danh mục dịch vụ tạo ngay trong cột trái của trang (nếu chưa có, panel phải hiện gợi ý tạo danh mục).
 - `nganhdichvu` (dùng chung toàn sàn) có ngành lá; `loaidichvuks` là danh mục tra cứu công khai.
 - Bảng nối `dichvuks_khu` đã được tạo bằng migration `backend/db/migrations/001_create_dichvuks_khu.sql`.
+- Bảng `dichvutonngay` đã tồn tại (`backend/db/migrations/011_dichvutonngay.sql`) — chỉ **đọc** ở
+  endpoint `/:id/ton`; đợt này chưa có API ghi tồn.
 
 ## §3. Hậu điều kiện
 
 - `dichvuks` có bản ghi mới với mã `DVS…` do hệ thống sinh; các liên kết khu nằm trong `dichvuks_khu`;
   mốc giá đầu tiên nằm trong `gia_dich_vu` (`gdv_thoidiem = NOW()`); ảnh trong `dichvuks_hinhanh`.
 - Tạo dịch vụ thiếu giờ phục vụ hoặc thiếu giá bị chặn `422` — không phát sinh bản ghi.
+- `dvks_soluotphucphutoidatrongngay` bắt buộc `>= 1` (trần tồn mỗi ngày); giá trị `0`/rỗng bị chặn `422`.
+- `GET /api/dich-vu-ks/:id/ton` **không ghi bảng nào**, không đổi `dichvutonngay`.
 - `danhmucdichvuks` có bản ghi mới mã `DVKS…` (icon tuỳ chọn); xoá danh mục thì dịch vụ bên trong giữ nguyên với `dmdvks_ma = NULL`.
 - Sửa danh mục là **sửa từng phần**: trường không gửi lên giữ nguyên giá trị cũ (sửa tên không làm mất icon/mô tả).
 - Danh sách tải lại đúng trang hiện tại; dòng cuối của trang cuối bị xóa thì lùi 1 trang; badge đếm danh mục và số "Chưa phân loại" được cập nhật.
@@ -42,7 +46,7 @@ Chủ khách sạn quản lý dịch vụ trong **một trang duy nhất**: cộ
 | `dvks_mota` | chuỗi | Không | text |
 | `dvks_khunggiobatdauphucvu` | `HH:MM` | Có (khi tạo) | Bắt buộc khi tạo; nếu có cả hai thì **bắt đầu < kết thúc** (không hỗ trợ qua đêm) |
 | `dvks_khunggiothoiphucvu` | `HH:MM` | Có (khi tạo) | như trên |
-| `dvks_soluotphucphutoidatrongngay` | số nguyên | Không | ≥ 0, mặc định 0 |
+| `dvks_soluotphucphutoidatrongngay` | số nguyên | Có | `>= 1` (trần suất mỗi ngày của dịch vụ, dùng để tính tồn — `UC-KH-DATPHONG-02`). Giá trị thiếu/`0`/âm ⇒ `422`. Form Thêm mặc định `1` |
 | `ndv_ma` | chuỗi | Có | ≤ 10; phải là **ngành lá** tồn tại (không có `ndv_cha` con) |
 | `dmdvks_ma` | chuỗi | Có | ≤ 10; thuộc đúng khách sạn đang đăng nhập |
 | `ldvdl_ma` | chuỗi | Không | ≤ 10; tồn tại trong `loaidichvuks` |
@@ -84,6 +88,30 @@ Bốn cột `dvks_danhgia`, `dvks_luotxem`, `dvks_luotthich`, `dvks_luotmua` **k
 - `chuaPhanLoai=1` lọc `dmdvks_ma IS NULL` (dịch vụ có danh mục đã bị xoá) — dùng cho nhóm "Chưa phân loại" ở cột trái.
 - `GET /api/danh-muc-dich-vu-ks/page` trả thêm `so_dich_vu` (số dịch vụ đang thuộc danh mục, đếm trong phạm vi khách sạn) để hiển thị badge/dòng phụ ở cột trái.
 
+`GET /api/dich-vu-ks/:id/ton?soNgay=7` — **mới**, `verifyToken` + `requireRole('hotel')`, chỉ đọc
+(`UC-KH-DATPHONG-02` §5):
+
+```json
+{
+  "data": {
+    "dvks_ma": "DVS0000002",
+    "dvks_ten": "Buffet sáng",
+    "toi_da": 200,
+    "tu_ngay": "2026-12-15",
+    "den_ngay": "2026-12-21",
+    "ton_theo_ngay": [
+      { "ngay": "2026-12-15", "toi_da": 200, "da_dung": 0, "con_lai": 200 },
+      { "ngay": "2026-12-16", "toi_da": 200, "da_dung": 200, "con_lai": 0 }
+    ]
+  }
+}
+```
+
+- Cùng công thức với trang khách: `con_lai = LEAST(COALESCE(dvtn_conlai, cap), cap)`; thiếu dòng ⇒
+  `cap`; `cap = 0` (dữ liệu cũ) ⇒ `con_lai = null` (“Không giới hạn”).
+- `:id` phải thuộc đúng khách sạn đang đăng nhập (404 như `GET /:id`, không lộ dịch vụ khách sạn khác).
+- Ngày trả dạng `YYYY-MM-DD` (`TO_CHAR`) để không lệch múi giờ; `soNgay` mặc định 7, tối đa 30.
+
 ## §6. Luồng chính
 
 1. Vào `/hotel/dich-vu`: tải song song (a) danh sách **danh mục** phân trang server (20/trang, `paramKey=dmdvksPage`), (b) số dịch vụ "Chưa phân loại", (c) 4 danh mục chọn (khu, danh mục, ngành lá, loại). Danh mục đầu tiên được chọn tự động; đang chọn danh mục nào thì nạp **dịch vụ của danh mục đó** (phân trang server, `paramKey=dvksPage`).
@@ -91,11 +119,15 @@ Bốn cột `dvks_danhgia`, `dvks_luotxem`, `dvks_luotthich`, `dvks_luotmua` **k
 3. Cột phải: header tên danh mục + badge "n dịch vụ" + mô tả + nút **Thêm dịch vụ**; ô tìm kiếm (debounce 300ms) và lọc theo khu. Đổi danh mục / từ khoá / khu ⇒ danh sách dịch vụ về trang 1 (FE-PAG-05).
 4. Lưới thẻ dịch vụ (tự động 1→n cột theo bề rộng panel): ảnh chính (dự phòng icon danh mục), tên, ngành, khu, "Xem chi tiết"; nút sửa/xoá hiện khi hover. Bấm thẻ ⇒ mở drawer **Sửa** đầy đủ (form + thư viện ảnh + mốc giá).
 5. **Thêm dịch vụ**: drawer điền sẵn danh mục đang chọn; nhập tên, giờ bắt đầu/kết thúc (bắt buộc),
-   số lượt tối đa, ngành lá, loại, **giá dịch vụ (bắt buộc)**, tick ≥ 1 khu, chọn nhiều ảnh ngay trong
-   drawer. Lưu ⇒ backend kiểm tra quyền sở hữu danh mục + khu, sinh mã `DVS` + 7 số, ghi `dichvuks` +
-   `dichvuks_khu` + mốc giá đầu tiên (`GDV` + 7 số, `gdv_thoidiem = NOW()`) trong **một** transaction;
-   ảnh chờ được tải lên ngay sau khi tạo (lần lượt, ảnh đầu là ảnh chính), ảnh lỗi báo số lượng.
-6. **Sửa**: drawer nạp dòng đang chọn (gồm `khu_ma` tách từ `khu_ma_list`); lưu thay toàn bộ liên kết khu trong cùng transaction; đổi danh mục thì badge đếm của cả hai danh mục được tải lại.
+   **số suất tối đa/ngày (bắt buộc, mặc định `1`, `>= 1`)**, ngành lá, loại, **giá dịch vụ (bắt buộc)**,
+   tick ≥ 1 khu, chọn nhiều ảnh ngay trong drawer. Lưu ⇒ backend kiểm tra quyền sở hữu danh mục + khu,
+   sinh mã `DVS` + 7 số, ghi `dichvuks` + `dichvuks_khu` + mốc giá đầu tiên (`GDV` + 7 số,
+   `gdv_thoidiem = NOW()`) trong **một** transaction; ảnh chờ được tải lên ngay sau khi tạo (lần lượt,
+   ảnh đầu là ảnh chính), ảnh lỗi báo số lượng.
+6. **Sửa**: drawer nạp dòng đang chọn (gồm `khu_ma` tách từ `khu_ma_list`); lưu thay toàn bộ liên kết khu
+   trong cùng transaction; đổi danh mục thì badge đếm của cả hai danh mục được tải lại. Drawer Sửa gọi
+   `GET /api/dich-vu-ks/:id/ton?soNgay=7` và hiện khối **Tồn 7 ngày tới** ngay dưới ô số suất/ngày
+   (loading / rỗng / lỗi + **Thử lại**); drawer Thêm không gọi endpoint này (chưa có `dvks_ma`).
 7. **Xoá dịch vụ**: hỏi xác nhận; dòng cuối của trang cuối thì lùi 1 trang; nếu đã nằm trong chi tiết hoá đơn (`chitiethd_dv` RESTRICT) ⇒ 409, giữ nguyên bản ghi.
 8. **Xoá danh mục**: hộp xác nhận ghi rõ "n dịch vụ bên trong sẽ chuyển sang *Chưa phân loại* (không bị xoá)" — FK `dichvuks.dmdvks_ma` là `ON DELETE SET NULL`; sau khi xoá, nhóm *Chưa phân loại* xuất hiện ở cột trái và nhận đúng số dịch vụ.
 9. **Ảnh**: khi Thêm — chọn nhiều ảnh trong drawer, tải lên sau khi lưu; khi Sửa — ô chọn tệp nhận **nhiều ảnh một lần**, hiện lưới xem trước (khung 4:3, `object-contain`, đúng tỉ lệ) kèm nút bỏ từng tệp, bấm **Thêm N ảnh** thì tải lần lượt từng tệp (API nhận 1 tệp/request) và đếm tiến độ `2/5`; dịch vụ chưa có ảnh thì ảnh đầu tiên thành ảnh chính, đặt ảnh chính (các ảnh khác bỏ cờ), xoá ảnh kèm xoá file trong `public/uploads`; trần 100 ảnh/dịch vụ.
@@ -112,6 +144,11 @@ Bốn cột `dvks_danhgia`, `dvks_luotxem`, `dvks_luotthich`, `dvks_luotmua` **k
 | A4 | Xoá hết khu của dịch vụ | Bị chặn 422: phải chọn ít nhất 1 khu |
 | A5 | Danh mục bị xoá còn dịch vụ | Dịch vụ giữ nguyên, `dmdvks_ma = NULL`, gom vào nhóm "Chưa phân loại"; nhóm này không cho thêm dịch vụ mới |
 | A6 | Xem nhóm "Chưa phân loại" | Chỉ tìm kiếm được, không lọc khu; sửa dịch vụ để gán lại danh mục |
+| A7 | Sửa dịch vụ cũ có `dvks_soluotphucphutoidatrongngay = 0` | Form hiện `0`; Lưu mà không sửa ⇒ `422` (bắt buộc `>= 1`). Bảng tồn đọc theo hướng phòng thủ: `con_lai = null` ⇒ “Không giới hạn” |
+| A8 | Mở drawer Sửa, chưa tải xong tồn | Khối tồn hiện “Đang tải tồn…”, không chặn form |
+| A9 | Gọi tồn thất bại | Khối tồn hiện lỗi + nút **Thử lại**; form vẫn sửa/lưu được |
+| A10 | Dịch vụ chưa có dòng `dichvutonngay` | Khối tồn hiện đủ 7 ngày `còn <trần>` (không phải “Chưa có dữ liệu tồn”) |
+| A11 | Số suất/ngày đổi từ 200 xuống 50 khi đã có dòng tồn | Lưu bình thường (không đổi cấu trúc); lần đọc sau kẹp `con_lai = min(dvtn_conlai, 50)`, **không hồi tố** |
 
 ## §8. Luồng lỗi
 
@@ -127,20 +164,24 @@ Bốn cột `dvks_danhgia`, `dvks_luotxem`, `dvks_luotthich`, `dvks_luotmua` **k
 | E8 | 401/403 | `UNAUTHORIZED` / `FORBIDDEN` | Thiếu/sai token, role khác `hotel` | theo `errorHandler` |
 | E9 | 422 | `VALIDATION_ERROR` | Tạo dịch vụ thiếu giờ bắt đầu/kết thúc | `Bắt buộc nhập giờ bắt đầu phục vụ` / `Bắt buộc nhập giờ kết thúc phục vụ` |
 | E10 | 422 | `VALIDATION_ERROR` | Tạo dịch vụ thiếu giá hoặc giá âm | `Bắt buộc nhập giá dịch vụ` / `Phải nằm trong khoảng 0 - …` |
+| E11 | 422 | `VALIDATION_ERROR` | Số suất/ngày thiếu, `0`, âm hoặc không nguyên | `Bắt buộc nhập số lượt phục vụ tối đa mỗi ngày (ít nhất 1)` / `Phải là số nguyên từ 1 trở lên` |
+| E12 | 422 | `VALIDATION_ERROR` | `soNgay` của `GET /:id/ton` ngoài 1..30 hoặc không nguyên | `Số ngày phải là số nguyên trong khoảng 1 - 30` |
+| E13 | 404 | `NOT_FOUND` | `:id` của `GET /:id/ton` không thuộc khách sạn đang đăng nhập | `Không tìm thấy dịch vụ` |
 
 ## §9. Ánh xạ code
 
 | Lớp | File / hàm |
 |---|---|
-| Migration | `backend/db/migrations/001_create_dichvuks_khu.sql` |
-| Model | `backend/src/models/khachsan/dichVuKSModel.js`, `danhMucDichVuKSModel.js` (`so_dich_vu`), `dichVuKSHinhAnhModel.js`, `dichVuKSGiaModel.js` |
-| Service | `backend/src/services/khachsan/dichVuKSService.js`, `danhMucDichVuKSService.js`, `dichVuKSHinhAnhService.js`, `dichVuKSGiaService.js` |
-| Validator | `backend/src/validators/khachsan/dichVuKSValidator.js` (`chuaPhanLoai`, `validateDichVuKSCreateBody` — bắt buộc giờ + giá khi tạo), `danhMucDichVuKSValidator.js`, `dichVuKSHinhAnhValidator.js`, `dichVuKSGiaValidator.js` |
-| Controller | `backend/src/controllers/khachsan/dichVuKSController.js`, `danhMucDichVuKSController.js`, `dichVuKSHinhAnhController.js`, `dichVuKSGiaController.js` |
-| Route | `backend/src/routes/khachsan/dichVuKSRoutes.js`, `danhMucDichVuKSRoutes.js` + mount trong `server.js` |
-| FE Service | `frontend/src/services/khachsan/dichVuKSService.js`, `danhMucDichVuKSService.js` |
-| FE Hook | `usePagedList.js` (2 danh sách, `paramKey` riêng), `useDichVuKSOptions.js`, `useDichVuKSDrawer.js`, `useDanhMucDichVuKSDrawer.js` (drawer danh mục), `useDichVuKSChuaPhanLoai.js` (số dịch vụ mồ côi), `useDichVuKSAnhTam.js`, `useDichVuKSHinhAnh.js`, `useDichVuKSGia.js` |
-| FE Component | `frontend/src/components/hotel/dichvuks/`: `DanhMucDichVuKSList.jsx`, `DanhMucDichVuKSDrawer.jsx`, `DichVuKSCard.jsx`, `DichVuKSForm.jsx`, `DichVuKSThongTinFields.jsx`, `DichVuKSKhuPicker.jsx`, `DichVuKSFilters.jsx`, `DichVuKSAnhTamPicker.jsx`, `DichVuKSHinhAnhPanel.jsx`, `DichVuKSGiaPanel.jsx`, `dichVuKSFormShared.jsx` |
+| Migration | `backend/db/migrations/001_create_dichvuks_khu.sql`; `011_dichvutonngay.sql` (+ `.down.sql`, dữ liệu mẫu `011_dichvutonngay_mau.sql`) |
+| Model | `backend/src/models/khachsan/dichVuKSModel.js`, `danhMucDichVuKSModel.js` (`so_dich_vu`), `dichVuKSHinhAnhModel.js`, `dichVuKSGiaModel.js`; `backend/src/models/shared/tonDichVuModel.js` (`getTheoKhoang`) |
+| Service | `backend/src/services/khachsan/dichVuKSService.js` (`getTon`), `danhMucDichVuKSService.js`, `dichVuKSHinhAnhService.js`, `dichVuKSGiaService.js` |
+| Util thuần | `backend/src/shared/utils/tonDichVu.js` (`buildTonTheoNgay`, `gomTonTheoDichVu`) |
+| Validator | `backend/src/validators/khachsan/dichVuKSValidator.js` (`chuaPhanLoai`, `validateDichVuKSCreateBody` — bắt buộc giờ + giá khi tạo; số suất/ngày `>= 1`; `validateDichVuKSTonQuery`), `danhMucDichVuKSValidator.js`, `dichVuKSHinhAnhValidator.js`, `dichVuKSGiaValidator.js` |
+| Controller | `backend/src/controllers/khachsan/dichVuKSController.js` (`getTon`), `danhMucDichVuKSController.js`, `dichVuKSHinhAnhController.js`, `dichVuKSGiaController.js` |
+| Route | `backend/src/routes/khachsan/dichVuKSRoutes.js` (`GET /:id/ton`), `danhMucDichVuKSRoutes.js` + mount trong `server.js` |
+| FE Service | `frontend/src/services/khachsan/dichVuKSService.js` (`getTon`), `danhMucDichVuKSService.js` |
+| FE Hook | `usePagedList.js` (2 danh sách, `paramKey` riêng), `useDichVuKSOptions.js`, `useDichVuKSDrawer.js`, `useDanhMucDichVuKSDrawer.js` (drawer danh mục), `useDichVuKSChuaPhanLoai.js` (số dịch vụ mồ côi), `useDichVuKSAnhTam.js`, `useDichVuKSHinhAnh.js`, `useDichVuKSGia.js`, `useTonDichVuKS.js` (**mới**) |
+| FE Component | `frontend/src/components/hotel/dichvuks/`: `DanhMucDichVuKSList.jsx`, `DanhMucDichVuKSDrawer.jsx`, `DichVuKSCard.jsx`, `DichVuKSForm.jsx`, `TonDichVuKSBlock.jsx` (**mới**), `DichVuKSThongTinFields.jsx`, `DichVuKSKhuPicker.jsx`, `DichVuKSFilters.jsx`, `DichVuKSAnhTamPicker.jsx`, `DichVuKSHinhAnhPanel.jsx`, `DichVuKSGiaPanel.jsx`, `dichVuKSFormShared.jsx` |
 | FE Page | `frontend/src/pages/hotel/DichVuKSCRUD.jsx` (trang gộp) |
 | FE Route/Menu | `frontend/src/routes/HotelRoutes.jsx` (`dich-vu`; `danh-muc-dich-vu-ks` → `<Navigate replace>`), `pages/hotel/Dashboard.jsx` (1 mục "Quản lý dịch vụ"), `pages/hotel/HotelOverview.jsx` |
 
@@ -169,6 +210,17 @@ Bốn cột `dvks_danhgia`, `dvks_luotxem`, `dvks_luotthich`, `dvks_luotmua` **k
 - [ ] Given tạo dịch vụ thiếu giá, Then `422`; Given đủ thông tin + giá `150000`, Then `dichvuks` có 1 dòng và `gia_dich_vu` có đúng 1 mốc giá của dịch vụ đó.
 - [ ] Given sửa dịch vụ đã có (không gửi `gdv_gia`), Then lưu được và bảng giá giữ nguyên.
 - [x] Bấm thẻ dịch vụ mở drawer Sửa đầy đủ (form + ảnh + giá).
+- [ ] Given sửa `DVS0000002` (trần 200), When mở drawer, Then khối **Tồn 7 ngày tới** hiện đủ 7 chip
+  (`dd/MM` + `còn 200` khi chưa có dòng `dichvutonngay`), có dòng `trần 200 suất/ngày`, **không** phát
+  sinh request ghi nào (`Network` chỉ có `GET /api/dich-vu-ks/:id/ton?soNgay=7`).
+- [ ] Given có dòng `(DVS0000002, ngày mai, 0)`, Then chip ngày mai đỏ + **“Hết chỗ”**; các ngày khác vẫn
+  `còn 200`.
+- [ ] Given ô số suất/ngày để trống hoặc `0`, When Lưu, Then `422` với message ở E11 và dịch vụ **không**
+  đổi trong DB.
+- [ ] Given ô số suất/ngày `50`, When Lưu, Then `200`; mở lại drawer thấy `trần 50 suất/ngày` và các
+  ngày có dòng tồn bị kẹp không vượt `50`.
+- [ ] Given mở drawer **Thêm dịch vụ**, Then ô số suất/ngày mặc định `1`, **không** có khối tồn (A13).
+- [ ] Given `GET /api/dich-vu-ks/<mã của khách sạn khác>/ton`, Then `404` (không lộ dữ liệu).
 - [x] Given danh mục còn 1 dịch vụ, When xoá danh mục, Then hộp xác nhận nêu rõ số dịch vụ; dịch vụ không bị xoá, chuyển sang nhóm "Chưa phân loại" (đã kiểm qua UI + DB, dọn dữ liệu thử).
 - [x] Danh sách phân trang server (`?page&pageSize`), thanh phân trang vẫn hiện khi rỗng (`0–0 / 0`); cột trái dùng biến thể `compact` để không vỡ dòng ở panel 320px.
 - [x] Không tràn ngang ở 320 / 768 / 1440 / 2560px (`documentElement.scrollWidth = clientWidth` trên từng bề rộng); mobile xếp dọc, desktop master–detail.
@@ -189,6 +241,12 @@ Bốn cột `dvks_danhgia`, `dvks_luotxem`, `dvks_luotthich`, `dvks_luotmua` **k
   vẫn còn trong `public/uploads/icons`. Gán lại (người dùng tự chạy):
   `UPDATE danhmucdichvuks SET dmdvks_icon = '/uploads/icons/icon-21bbef21-9d2f-4d6b-be1f-e84f9d8d24cf.jpg' WHERE dmdvks_ma = 'DVKS000001';`
 - Trang `DanhMucDichVuKSCRUD.jsx` và `dichVuKSColumns.jsx` đã xoá sau khi gộp; API danh mục vẫn giữ nguyên hợp đồng (chỉ thêm field `so_dich_vu`).
+- Từ 15/12/2026: `dvks_soluotphucphutoidatrongngay` là **trần suất mỗi ngày** và **bắt buộc `>= 1`**
+  khi lưu (trước đây không bắt buộc, `0` = không giới hạn). Dữ liệu cũ `0` vẫn đọc được và hiểu là
+  “không giới hạn” (`UC-KH-DATPHONG-02` §5). **Không** đặt `DEFAULT 1` ở CSDL (không sửa cấu trúc bảng);
+  form Thêm mặc định `1`, validator chặn giá trị thiếu.
+- Bảng `dichvutonngay` chỉ **đọc** ở đợt này; chưa có màn/endpoint cho khách sạn sửa tay số còn lại hay
+  nạp tồn ban đầu — phải dùng SQL (migration `011_dichvutonngay_mau.sql`).
 
 ## §12. Câu hỏi mở
 
@@ -198,3 +256,6 @@ Bốn cột `dvks_danhgia`, `dvks_luotxem`, `dvks_luotthich`, `dvks_luotmua` **k
 - Chốt 15/12/2026 (yêu cầu “hiển thị dịch vụ theo khu cho khách xem”): **chặn tạo** dịch vụ thiếu thông tin —
   bắt buộc giờ bắt đầu/kết thúc + giá (mốc giá đầu tiên ghi cùng transaction); khi sửa, giá vẫn quản lý ở
   panel Bảng giá. Chưa chặn xoá mốc giá cuối; nếu cần thì làm ở lần sau.
+- Chốt 15/12/2026: thêm `GET /api/dich-vu-ks/:id/ton?soNgay=7` (**chỉ đọc**) + khối “Tồn 7 ngày tới” trong
+  drawer Sửa; số suất/ngày bắt buộc `>= 1`; **không** cho khách sạn sửa tay số còn lại (chờ luồng đặt
+  phòng ở lần sau).
