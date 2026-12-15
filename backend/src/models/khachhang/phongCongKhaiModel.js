@@ -46,9 +46,12 @@ const SELECT_CONG_KHAI = `
              AND g.gp_giathue > 0
              AND (g.gp_ngaybatdau IS NULL OR g.gp_ngaybatdau <= CURRENT_DATE)
              AND (g.gp_ngayketthuc IS NULL OR g.gp_ngayketthuc >= CURRENT_DATE)) AS gia_tu,
-         (SELECT COUNT(*)::int
-            FROM phong_khung_gio kg
-           WHERE kg.ks_ma = k.ks_ma) AS so_khung_gio,
+         (SELECT COUNT(DISTINCT g.kg_ma)::int
+            FROM gia_phong g
+            JOIN phong_khung_gio kg ON kg.kg_ma = g.kg_ma AND kg.ks_ma = k.ks_ma
+           WHERE g.phong_ma = p.phong_ma
+             AND g.gp_ten_dot = 'MẶC ĐỊNH'
+             AND g.gp_giathue > 0) AS so_khung_gio,
          (SELECT COUNT(*)::int
             FROM danhgiaphong dg
            WHERE dg.phong_ma = p.phong_ma) AS so_danh_gia
@@ -120,6 +123,69 @@ const PhongCongKhaiModel = {
   },
 
   /**
+   * Ảnh của **nhiều phòng trong một trang** danh sách (UC-KH-PHONG-01 §5, chốt 15/12/2026) — một
+   * truy vấn cho cả trang thay vì gọi `getAnhPhong` từng phòng (`PERF-07`).
+   *
+   * `ROW_NUMBER()` giới hạn 50 ảnh/phòng; thứ tự trong mỗi phòng giống `getAnhPhong` (ảnh chính
+   * trước, rồi `sothutu`, rồi mã) để ảnh đầu của thẻ phòng trùng ảnh đầu trang chi tiết.
+   */
+  getAnhPhongTheoDanhSach: async (phongMaList = []) => {
+    if (!Array.isArray(phongMaList) || phongMaList.length === 0) return [];
+
+    const { rows } = await db.query(
+      `SELECT phong_ma, haphong_link, haphong_mota, haphong_anhchinh
+         FROM (
+           SELECT phong_ma, haphong_link, haphong_mota, haphong_anhchinh,
+                  ROW_NUMBER() OVER (
+                    PARTITION BY phong_ma
+                    ORDER BY haphong_anhchinh DESC, haphong_sothutu ASC NULLS LAST, haphong_ma ASC
+                  ) AS thu_tu
+             FROM hinhanhphong
+            WHERE phong_ma::text = ANY($1::text[])
+              AND haphong_link IS NOT NULL
+              AND haphong_link <> ''
+         ) x
+        WHERE thu_tu <= 50
+        ORDER BY phong_ma ASC, thu_tu ASC`,
+      [phongMaList]
+    );
+    return rows;
+  },
+
+  /**
+   * Ảnh tiện nghi của **nhiều phòng trong một trang** danh sách — cùng mục đích với
+   * `getAnhPhongTheoDanhSach`. Trả rows thô, mỗi ảnh một dòng, đã sắp đúng thứ tự hiển thị:
+   * tiện nghi theo `tn_sothutu` rồi tên, trong mỗi tiện nghi ảnh chính trước.
+   * Service gộp bằng `groupTienNghi` rồi dựng thư viện bằng `gomThuVienTheoPhong`.
+   */
+  getAnhTienNghiTheoDanhSach: async (phongMaList = []) => {
+    if (!Array.isArray(phongMaList) || phongMaList.length === 0) return [];
+
+    const { rows } = await db.query(
+      `SELECT phong_ma, tn_ma, tn_ten, tn_mota,
+              pha_ma, pha_link, pha_mota, pha_anhchinh, pha_sothutu
+         FROM (
+           SELECT tp.phong_ma, tp.tn_ma, tn.tn_ten, tn.tn_mota,
+                  tp.pha_ma, tp.pha_link, tp.pha_mota, tp.pha_anhchinh, tp.pha_sothutu,
+                  ROW_NUMBER() OVER (
+                    PARTITION BY tp.phong_ma, tp.tn_ma
+                    ORDER BY tp.pha_anhchinh DESC, tp.pha_sothutu ASC NULLS LAST, tp.pha_ma ASC
+                  ) AS thu_tu_anh,
+                  MIN(tp.tn_sothutu) OVER (PARTITION BY tp.phong_ma, tp.tn_ma) AS tn_thutu
+             FROM tiennghi_phong tp
+             JOIN tien_nghi tn ON tn.tn_ma = tp.tn_ma
+            WHERE tp.phong_ma::text = ANY($1::text[])
+              AND tp.pha_link IS NOT NULL
+              AND tp.pha_link <> ''
+         ) x
+        WHERE thu_tu_anh <= 50
+        ORDER BY phong_ma ASC, tn_thutu ASC NULLS LAST, tn_ten ASC, thu_tu_anh ASC`,
+      [phongMaList]
+    );
+    return rows;
+  },
+
+  /**
    * Tiện nghi của phòng, **mỗi ảnh một dòng** (ảnh chính đứng đầu trong từng tiện nghi).
    *
    * `tiennghi_phong` có PK `(tn_ma, phong_ma, pha_ma)`: một tiện nghi có nhiều ảnh là nhiều dòng,
@@ -143,15 +209,35 @@ const PhongCongKhaiModel = {
     return rows;
   },
 
-  /** Khung giờ của khách sạn (khung giờ thuộc `ks_ma`, không thuộc phòng). */
-  getKhungGio: async (ksMa) => {
+  /**
+   * Khung giờ của khách sạn **đã có giá cho phòng này** (chốt 15/12/2026).
+   *
+   * `phong_khung_gio` thuộc khách sạn nên mọi phòng dùng chung danh sách khung; nhưng khách sạn
+   * có thể chưa đặt giá cho một khung ở phòng nào đó. Khung **chưa từng có dòng giá** `MẶC ĐỊNH`
+   * (`gp_giathue > 0`, bất kỳ ngày) không trả về ⇒ trang khách không vẽ cột toàn “Chưa có giá”.
+   * Điều kiện xét **cả bảng**, không giới hạn 14 ngày: khung có giá nhưng ngoài cửa sổ đang xem
+   * vẫn trả về (ô trong cửa sổ hiện “Chưa có giá”, đúng UC-KH-PHONG-01 §5).
+   *
+   * Đợt giá đặc biệt (`gp_ten_dot <> 'MẶC ĐỊNH'`) **không tính** vì `getGiaMacDinh` — nguồn duy
+   * nhất của bảng giá khách — cũng chỉ đọc đợt mặc định.
+   */
+  getKhungGioCoGia: async (ksMa, phongMa) => {
     const { rows } = await db.query(
-      `SELECT kg_ma, kg_ten, kg_checkin::text AS kg_checkin, kg_checkout::text AS kg_checkout
-         FROM phong_khung_gio
-        WHERE ks_ma = $1
-        ORDER BY kg_checkin ASC, kg_ma ASC
+      `SELECT kg.kg_ma, kg.kg_ten,
+              kg.kg_checkin::text AS kg_checkin, kg.kg_checkout::text AS kg_checkout
+         FROM phong_khung_gio kg
+        WHERE kg.ks_ma = $1
+          AND EXISTS (
+            SELECT 1
+              FROM gia_phong g
+             WHERE g.phong_ma = $2
+               AND g.kg_ma = kg.kg_ma
+               AND g.gp_ten_dot = 'MẶC ĐỊNH'
+               AND g.gp_giathue > 0
+          )
+        ORDER BY kg.kg_checkin ASC, kg.kg_ma ASC
         LIMIT 50`,
-      [ksMa]
+      [ksMa, phongMa]
     );
     return rows;
   },

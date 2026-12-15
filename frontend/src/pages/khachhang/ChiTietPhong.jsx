@@ -484,7 +484,7 @@ const ChiTietPhongNoiDung = ({ phongMa, soNgay, onDoiSoNgay }) => {
                 })}
               </ul>
             ) : (
-              <HopRong icon="schedule">Khách sạn chưa thiết lập khung giờ.</HopRong>
+              <HopRong icon="schedule">Khách sạn chưa đặt giá cho khung giờ nào của phòng này.</HopRong>
             )}
           </section>
         </div>

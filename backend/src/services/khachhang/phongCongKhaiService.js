@@ -9,6 +9,7 @@ const { buildLichGia, giaThapNhat } = require('../../shared/utils/lichGiaCongKha
 const { giaKhachTra } = require('../../shared/utils/giaKhachTra');
 const { normalizeMapUrl } = require('../../shared/utils/mapLink');
 const { groupTienNghi } = require('../../shared/utils/tienNghiCongKhai');
+const { gomThuVienTheoPhong } = require('../../shared/utils/thuVienAnhPhong');
 const { buildTonTheoNgay, gomTonTheoDichVu } = require('../../shared/utils/tonDichVu');
 
 const SO_NGAY_MAC_DINH = 14;
@@ -26,10 +27,15 @@ function toNumber(value) {
  * `gia_tu` trả về **giá khách trả** (đã gồm phí sàn của ngành dịch vụ của phòng) — quy tắc
  * "giá khách thấy = giá khách trả" (UC-KH-GIA-01); FE không tự cộng phí.
  *
+ * `anh_list` là **thư viện ảnh gộp** của phòng (ảnh phòng rồi ảnh tiện nghi, ảnh trùng bỏ) để thẻ
+ * phòng có đủ ảnh như thư viện ở trang chi tiết — thẻ chỉ chuyển ảnh khi rê chuột vào
+ * (UC-KH-PHONG-01 §5, chốt 15/12/2026).
+ *
  * @param {object} row
  * @param {number} phanTramPhu % phí sàn của ngành dịch vụ của phòng (0 nếu chưa cấu hình)
+ * @param {Array<object>} anhList thư viện ảnh của phòng (`gomThuVienTheoPhong`)
  */
-function toItem(row, phanTramPhu = 0) {
+function toItem(row, phanTramPhu = 0, anhList = []) {
   return {
     phong_ma: row.phong_ma,
     phong_ten: row.phong_ten,
@@ -49,6 +55,7 @@ function toItem(row, phanTramPhu = 0) {
     dmp_ten: row.dmp_ten,
     lp_ten: row.lp_ten,
     anh_chinh: row.anh_chinh,
+    anh_list: anhList,
     gia_tu: giaKhachTra(toNumber(row.gia_tu), phanTramPhu),
     so_khung_gio: toNumber(row.so_khung_gio) ?? 0,
     so_danh_gia: toNumber(row.so_danh_gia) ?? 0,
@@ -68,11 +75,26 @@ const PhongCongKhaiService = {
       tinh: query.tinh,
     });
 
-    // % phí sàn của các ngành xuất hiện trong trang — một truy vấn cho cả trang (PERF-07).
-    const phiTheoNganh = await PhiSanModel.getTheoNganh(items.map((row) => row.ndv_ma));
+    const maPhong = items.map((row) => row.phong_ma);
+
+    // Một lượt song song cho cả trang (PERF-07): % phí sàn theo ngành + thư viện ảnh (ảnh phòng
+    // và ảnh tiện nghi) — không gọi từng phòng, không N+1.
+    const [phiTheoNganh, anhPhongRows, tienNghiRows] = await Promise.all([
+      PhiSanModel.getTheoNganh(items.map((row) => row.ndv_ma)),
+      maPhong.length ? PhongCongKhaiModel.getAnhPhongTheoDanhSach(maPhong) : [],
+      maPhong.length ? PhongCongKhaiModel.getAnhTienNghiTheoDanhSach(maPhong) : [],
+    ]);
+
+    const thuVienTheoPhong = gomThuVienTheoPhong({ anhPhongRows, tienNghiRows });
 
     return {
-      data: items.map((row) => toItem(row, phiTheoNganh.get(row.ndv_ma) ?? 0)),
+      data: items.map((row) =>
+        toItem(
+          row,
+          phiTheoNganh.get(row.ndv_ma) ?? 0,
+          thuVienTheoPhong.get(row.phong_ma) ?? []
+        )
+      ),
       meta: buildMeta({ page: query.page, pageSize: query.pageSize }, total),
     };
   },
@@ -101,7 +123,7 @@ const PhongCongKhaiService = {
     const [anhPhong, tienNghi, khungGio, giaRows, dichVuRows] = await Promise.all([
       PhongCongKhaiModel.getAnhPhong(phongMa),
       PhongCongKhaiModel.getTienNghi(phongMa),
-      PhongCongKhaiModel.getKhungGio(phong.ks_ma),
+      PhongCongKhaiModel.getKhungGioCoGia(phong.ks_ma, phongMa),
       PhongCongKhaiModel.getGiaMacDinh(phongMa, tuNgay, denNgay),
       PhongCongKhaiModel.getDichVuTheoKhu(phong.khu_ma),
     ]);

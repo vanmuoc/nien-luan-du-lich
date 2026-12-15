@@ -20,7 +20,8 @@ const SO_COT_NHAN = 2;
 /**
  * Bảng lịch giá + chọn khung giờ (UC-KH-PHONG-01 §5).
  *
- * - Mỗi dòng là một ngày, mỗi cột là một khung giờ của khách sạn.
+ * - Mỗi dòng là một ngày, mỗi cột là một khung giờ **đã có giá** của khách sạn — khung chưa
+ *   từng được đặt giá (BE đã lọc, xem `getKhungGioCoGia`) không hiện thành cột.
  * - Bảng cuộn **trong khung riêng** (`max-h-[65dvh]`, `overflow-auto`): hàng tiêu đề (tên +
  *   giờ từng khung) **ghim ở đầu** khi cuộn dọc, cột “Ngày” ghim trái khi cuộn ngang.
  * - **Ngày và thứ là hai cột riêng** (`15/12` | `Thứ ba`) để khách đọc nhanh; hết tuần có
@@ -83,7 +84,7 @@ const PhongLichGiaCongKhai = ({
   if (!khungGio.length) {
     return (
       <div className="rounded-xl border border-dashed border-outline-variant bg-surface-container-low px-4 py-6 text-center text-sm text-on-surface-variant">
-        Khách sạn chưa thiết lập khung giờ cho phòng này.
+        Khách sạn chưa đặt giá cho khung giờ nào của phòng này.
       </div>
     );
   }
@@ -104,7 +105,7 @@ const PhongLichGiaCongKhai = ({
       role="region"
       aria-label="Bảng giá theo khung giờ — cuộn để xem thêm ngày, khung giờ luôn ở đầu bảng"
     >
-      <table className="w-full min-w-[720px] border-collapse bg-surface-container-lowest text-center text-sm">
+      <table className="w-full min-w-full border-collapse bg-surface-container-lowest text-center text-sm">
         <caption className="sr-only">
           Bảng giá theo khung giờ — mỗi dòng một ngày, bấm vào ô để chọn khung giờ muốn đặt
         </caption>
