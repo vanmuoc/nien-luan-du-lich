@@ -10,6 +10,10 @@ const { errorHandler, notFound } = require('./src/middlewares/errorHandler');
 // ===== AUTH (public: login/register) =====
 const sanAuthRoutes = require('./src/routes/san/authRoutes');
 const khachSanAuthRoutes = require('./src/routes/khachsan/authRoutes');
+const khachHangAuthRoutes = require('./src/routes/khachhang/authRoutes');
+
+// ===== CÔNG KHAI (khách xem phòng — không cần token) =====
+const congKhaiRoutes = require('./src/routes/khachhang/congKhaiRoutes');
 
 // ===== NHÓM SÀN (actor: admin) =====
 const tinhRoutes = require('./src/routes/san/tinhRoutes');
@@ -71,6 +75,10 @@ app.get('/api/health', healthHandler);
 // ===== ROUTES: AUTH =====
 app.use('/api/auth', sanAuthRoutes);
 app.use('/api/auth', khachSanAuthRoutes);
+app.use('/api/auth', khachHangAuthRoutes);
+
+// ===== ROUTES: CÔNG KHAI (khách xem phòng, không cần đăng nhập) =====
+app.use('/api/cong-khai', congKhaiRoutes);
 
 // ===== ROUTES: SÀN =====
 app.use('/api/tinh', tinhRoutes);

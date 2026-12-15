@@ -1,0 +1,165 @@
+// src/services/khachhang/phongCongKhaiService.js
+const PhongCongKhaiModel = require('../../models/khachhang/phongCongKhaiModel');
+const { AppError } = require('../../shared/errors/AppError');
+const { buildMeta } = require('../../shared/utils/paging');
+const { formatDateOnly, nextDateOnly } = require('../../shared/utils/dateOnly');
+const { buildLichGia, giaThapNhat } = require('../../shared/utils/lichGiaCongKhai');
+const { normalizeMapUrl } = require('../../shared/utils/mapLink');
+
+const SO_NGAY_MAC_DINH = 14;
+
+/** `numeric` của PostgreSQL trả về chuỗi ⇒ đổi sang số cho FE (null giữ nguyên). */
+function toNumber(value) {
+  if (value === null || value === undefined) return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+}
+
+/** Một dòng danh sách phòng công khai. */
+function toItem(row) {
+  return {
+    phong_ma: row.phong_ma,
+    phong_ten: row.phong_ten,
+    phong_succhua: toNumber(row.phong_succhua),
+    phong_danhgia: toNumber(row.phong_danhgia) ?? 0,
+    phong_luotxem: toNumber(row.phong_luotxem) ?? 0,
+    phong_luotthich: toNumber(row.phong_luotthich) ?? 0,
+    phong_luotmua: toNumber(row.phong_luotmua) ?? 0,
+    ks_ma: row.ks_ma,
+    ks_ten: row.ks_ten,
+    ks_sdt: row.ks_sdt,
+    ks_danhgia: toNumber(row.ks_danhgia) ?? 0,
+    dia_chi: row.dia_chi,
+    xa_ten: row.xa_ten,
+    th_ten: row.th_ten,
+    dmp_ten: row.dmp_ten,
+    lp_ten: row.lp_ten,
+    anh_chinh: row.anh_chinh,
+    gia_tu: toNumber(row.gia_tu),
+    so_khung_gio: toNumber(row.so_khung_gio) ?? 0,
+    so_danh_gia: toNumber(row.so_danh_gia) ?? 0,
+  };
+}
+
+const PhongCongKhaiService = {
+  /**
+   * Danh sách phòng công khai (phân trang phía server).
+   * @param {{page?:number, pageSize?:number, limit:number, offset:number, q?:string|null, tinh?:string|null}} query
+   */
+  getDanhSachPhong: async (query) => {
+    const { items, total } = await PhongCongKhaiModel.listCongKhai({
+      limit: query.limit,
+      offset: query.offset,
+      q: query.q,
+      tinh: query.tinh,
+    });
+
+    return {
+      data: items.map(toItem),
+      meta: buildMeta({ page: query.page, pageSize: query.pageSize }, total),
+    };
+  },
+
+  /**
+   * Chi tiết phòng công khai + ma trận giá `soNgay` ngày kể từ hôm nay
+   * + khu của phòng và dịch vụ khu đó cung cấp (UC-KH-PHONG-02).
+   * Không trả trạng thái "còn trống/đã đặt": `chitiethd_phong` chưa có cột ngày sử dụng
+   * nên chưa xác định được ô giờ đã bán (UC-KH-PHONG-01 §11).
+   *
+   * @param {string} phongMa
+   * @param {number} soNgay 1..30
+   */
+  getChiTietPhong: async (phongMa, soNgay = SO_NGAY_MAC_DINH) => {
+    const phong = await PhongCongKhaiModel.findCongKhai(phongMa);
+    if (!phong) {
+      throw AppError.notFound('Không tìm thấy phòng');
+    }
+
+    const tuNgay = formatDateOnly(new Date());
+    let denNgay = tuNgay;
+    for (let i = 1; i < soNgay; i += 1) {
+      denNgay = nextDateOnly(denNgay);
+    }
+
+    const [anhPhong, tienNghi, khungGio, giaRows, dichVuRows] = await Promise.all([
+      PhongCongKhaiModel.getAnhPhong(phongMa),
+      PhongCongKhaiModel.getTienNghi(phongMa),
+      PhongCongKhaiModel.getKhungGio(phong.ks_ma),
+      PhongCongKhaiModel.getGiaMacDinh(phongMa, tuNgay, denNgay),
+      PhongCongKhaiModel.getDichVuTheoKhu(phong.khu_ma),
+    ]);
+
+    const lichGia = buildLichGia({ tuNgay, soNgay, khungGio, giaRows });
+    const item = toItem(phong);
+
+    return {
+      phong: {
+        phong_ma: item.phong_ma,
+        phong_ten: item.phong_ten,
+        phong_succhua: item.phong_succhua,
+        phong_danhgia: item.phong_danhgia,
+        phong_luotxem: item.phong_luotxem,
+        phong_luotthich: item.phong_luotthich,
+        phong_luotmua: item.phong_luotmua,
+        dmp_ten: item.dmp_ten,
+        lp_ten: item.lp_ten,
+        so_danh_gia: item.so_danh_gia,
+      },
+      khachSan: {
+        ks_ma: item.ks_ma,
+        ks_ten: item.ks_ten,
+        ks_sdt: item.ks_sdt,
+        ks_danhgia: item.ks_danhgia,
+        dia_chi: item.dia_chi,
+        xa_ten: item.xa_ten,
+        th_ten: item.th_ten,
+        // Link bản đồ khách sạn tự nhập (`dia_chi.dc_gps`); chỉ nhận http(s), sai ⇒ null.
+        map_url: normalizeMapUrl(phong.dc_gps),
+      },
+      // Khu của phòng + dịch vụ khu đó cung cấp (UC-KH-PHONG-02) — chỉ để xem.
+      khu: {
+        khu_ma: phong.khu_ma,
+        khu_ten: phong.khu_ten,
+      },
+      dichVu: dichVuRows.map((row) => ({
+        dvks_ma: row.dvks_ma,
+        dvks_ten: row.dvks_ten,
+        dvks_mota: row.dvks_mota,
+        dmdvks_ten: row.dmdvks_ten,
+        dmdvks_icon: row.dmdvks_icon,
+        anh_chinh: row.anh_chinh,
+        gio_bat_dau: row.gio_bat_dau,
+        gio_ket_thuc: row.gio_ket_thuc,
+        soluot_toi_da: toNumber(row.dvks_soluotphucphutoidatrongngay) ?? 0,
+        gia: toNumber(row.gia),
+      })),
+      anhPhong: anhPhong.map((row) => ({
+        haphong_ma: row.haphong_ma,
+        link: row.haphong_link,
+        mota: row.haphong_mota,
+        anhchinh: Boolean(row.haphong_anhchinh),
+        sothutu: toNumber(row.haphong_sothutu),
+      })),
+      tienNghi: tienNghi.map((row) => ({
+        tn_ma: row.tn_ma,
+        tn_ten: row.tn_ten,
+        tn_mota: row.tn_mota,
+        anh: row.pha_link || null,
+      })),
+      khungGio: khungGio.map((row) => ({
+        kg_ma: row.kg_ma,
+        kg_ten: row.kg_ten,
+        kg_checkin: row.kg_checkin,
+        kg_checkout: row.kg_checkout,
+      })),
+      lichGia,
+      soNgay,
+      tuNgay,
+      denNgay,
+      // "Giá từ" của hôm nay, tính từ chính ma trận giá (không thêm truy vấn)
+      gia_tu: giaThapNhat(lichGia[0]),
+    };
+  },
+};
+
+module.exports = PhongCongKhaiService;

@@ -19,7 +19,7 @@ const DichVuKSForm = ({ form, onChange, options, editingId }) => {
         onChange={onChange}
       />
 
-      <Field id="field-dvks_khunggiobatdauphucvu" label="Giờ bắt đầu phục vụ">
+      <Field id="field-dvks_khunggiobatdauphucvu" label="Giờ bắt đầu phục vụ" required>
         <input
           id="field-dvks_khunggiobatdauphucvu"
           name="dvks_khunggiobatdauphucvu"
@@ -33,7 +33,8 @@ const DichVuKSForm = ({ form, onChange, options, editingId }) => {
       <Field
         id="field-dvks_khunggiothoiphucvu"
         label="Giờ kết thúc phục vụ"
-        help="Bỏ trống được; nếu nhập cả hai thì giờ kết thúc phải sau giờ bắt đầu."
+        required
+        help="Phải sau giờ bắt đầu (không hỗ trợ qua đêm)."
       >
         <input
           id="field-dvks_khunggiothoiphucvu"
@@ -44,6 +45,27 @@ const DichVuKSForm = ({ form, onChange, options, editingId }) => {
           onChange={set("dvks_khunggiothoiphucvu")}
         />
       </Field>
+
+      {!editingId && (
+        <Field
+          id="field-gdv_gia"
+          label="Giá dịch vụ (đồng)"
+          required
+          help="Mốc giá đầu tiên; sau khi lưu có thể thêm mốc giá mới ở panel Bảng giá."
+        >
+          <input
+            id="field-gdv_gia"
+            name="gdv_gia"
+            type="number"
+            min="0"
+            step="1000"
+            className={inputClass}
+            placeholder="VD: 150000"
+            value={form.gdv_gia}
+            onChange={set("gdv_gia")}
+          />
+        </Field>
+      )}
 
       <Field
         id="field-dvks_soluotphucphutoidatrongngay"

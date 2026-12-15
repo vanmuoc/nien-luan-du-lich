@@ -1,7 +1,6 @@
 import { Navigate, Outlet } from "react-router-dom";
 
 const ProtectedRoute = ({ allowedRole, allowedRoles }) => {
-  const token = localStorage.getItem("token");
   const userStr = localStorage.getItem("user");
 
   // Chuẩn hóa quyền được phép truy cập thành 1 mảng
@@ -18,8 +17,11 @@ const ProtectedRoute = ({ allowedRole, allowedRoles }) => {
 
   // --- BƯỚC 1: KIỂM TRA CHƯA ĐĂNG NHẬP ---
   if (!user) {
-    // Tự động đá về trang login tương ứng
-    const loginPath = roles.includes("hotel") ? "/hotel/login" : "/admin/login";
+    // Tự động đá về trang login tương ứng (khách hàng → /login, UC-KH-TAIKHOAN-02)
+    const normalized = roles.map((role) => role.toLowerCase());
+    let loginPath = "/admin/login";
+    if (normalized.includes("customer")) loginPath = "/login";
+    else if (normalized.includes("hotel")) loginPath = "/hotel/login";
     return <Navigate to={loginPath} replace />;
   }
 

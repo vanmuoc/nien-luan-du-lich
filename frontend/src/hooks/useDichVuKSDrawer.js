@@ -13,6 +13,8 @@ export const EMPTY_DICHVUKS_FORM = {
   dmdvks_ma: '',
   ldvdl_ma: '',
   khuMa: [],
+  // Chỉ dùng khi tạo: mốc giá đầu tiên bắt buộc (UC-KS-DICHVUKS-01 §4).
+  gdv_gia: '',
 };
 
 const CLOSED = { open: false, item: null, form: EMPTY_DICHVUKS_FORM, error: '', submitting: false };
@@ -27,6 +29,8 @@ const toForm = (item) => ({
   dmdvks_ma: item.dmdvks_ma || '',
   ldvdl_ma: item.ldvdl_ma || '',
   khuMa: Array.isArray(item.khu_ma_list) ? item.khu_ma_list : [],
+  // Giá của dịch vụ đã lưu quản lý ở panel Bảng giá, không sửa qua form này.
+  gdv_gia: '',
 });
 
 /** 4 cột thống kê không gửi lên: backend tự cập nhật (UC-KS-DICHVUKS-01). */
@@ -40,19 +44,30 @@ const toPayload = (form) => ({
   dmdvks_ma: form.dmdvks_ma,
   ldvdl_ma: form.ldvdl_ma,
   khuMa: form.khuMa,
+  gdv_gia: form.gdv_gia,
 });
 
-const validate = (form) => {
+const validate = (form, isEdit) => {
   if (!form.dvks_ten.trim()) return 'Vui lòng nhập tên dịch vụ.';
   if (!form.dmdvks_ma) return 'Vui lòng chọn danh mục dịch vụ.';
   if (!form.ndv_ma) return 'Vui lòng chọn ngành dịch vụ.';
   if (form.khuMa.length === 0) return 'Vui lòng chọn ít nhất một khu phục vụ.';
+  if (!form.dvks_khunggiobatdauphucvu) return 'Vui lòng nhập giờ bắt đầu phục vụ.';
+  if (!form.dvks_khunggiothoiphucvu) return 'Vui lòng nhập giờ kết thúc phục vụ.';
   if (
-    form.dvks_khunggiobatdauphucvu &&
     form.dvks_khunggiothoiphucvu &&
+    form.dvks_khunggiobatdauphucvu &&
     form.dvks_khunggiothoiphucvu <= form.dvks_khunggiobatdauphucvu
   ) {
     return 'Giờ kết thúc phải sau giờ bắt đầu.';
+  }
+  if (!isEdit) {
+    if (form.gdv_gia === '' || form.gdv_gia === null || form.gdv_gia === undefined) {
+      return 'Vui lòng nhập giá dịch vụ.';
+    }
+    if (Number(form.gdv_gia) < 0 || !Number.isFinite(Number(form.gdv_gia))) {
+      return 'Giá dịch vụ phải là số không âm.';
+    }
   }
   return '';
 };
@@ -92,7 +107,7 @@ export function useDichVuKSDrawer({ onSaved }) {
   const submit = async (event) => {
     event?.preventDefault?.();
     const { item, form } = state;
-    const invalid = validate(form);
+    const invalid = validate(form, Boolean(item));
     if (invalid) {
       setState((prev) => ({ ...prev, error: invalid }));
       return null;

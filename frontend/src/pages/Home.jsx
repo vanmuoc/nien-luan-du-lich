@@ -45,7 +45,7 @@ const Home = () => {
       id: "customer",
       title: "Khách hàng",
       description: "Tìm kiếm và đặt dịch vụ du lịch",
-      path: "/customer/login",
+      path: "/login",
       icon: "person",
       color: "text-green-600",
       bgColor: "bg-green-600/10",

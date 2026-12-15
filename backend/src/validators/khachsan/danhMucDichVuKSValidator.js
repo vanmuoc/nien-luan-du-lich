@@ -28,17 +28,20 @@ function validateDanhMucDichVuKSListQuery(query = {}) {
   return { ...parsePaging(query), q };
 }
 
-/** Body thêm/sửa danh mục dịch vụ (icon do middleware upload ghi vào body). */
+/**
+ * Body thêm/sửa danh mục dịch vụ (icon do middleware upload ghi vào body).
+ * Chỉ trả về trường client thực sự gửi: khi sửa, trường vắng mặt phải giữ nguyên
+ * giá trị đã lưu (không gửi `dmdvks_icon` thì icon cũ không bị xoá).
+ */
 function validateDanhMucDichVuKSBody(body = {}) {
   const errors = [];
   checkRequiredText(errors, 'dmdvks_ten', body.dmdvks_ten, 50);
   if (errors.length) fail(errors);
 
-  return {
-    dmdvks_ten: str(body.dmdvks_ten),
-    dmdvks_mota: optionalStr(body.dmdvks_mota),
-    dmdvks_icon: optionalStr(body.dmdvks_icon),
-  };
+  const data = { dmdvks_ten: str(body.dmdvks_ten) };
+  if (body.dmdvks_mota !== undefined) data.dmdvks_mota = optionalStr(body.dmdvks_mota);
+  if (body.dmdvks_icon !== undefined) data.dmdvks_icon = optionalStr(body.dmdvks_icon);
+  return data;
 }
 
 module.exports = {

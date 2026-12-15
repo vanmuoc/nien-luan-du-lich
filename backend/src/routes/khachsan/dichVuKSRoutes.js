@@ -10,6 +10,7 @@ const {
   validateDichVuKSId,
   validateDichVuKSListQuery,
   validateDichVuKSBody,
+  validateDichVuKSCreateBody,
 } = require('../../validators/khachsan/dichVuKSValidator');
 const {
   validateDichVuKSHinhAnhId,
@@ -38,7 +39,12 @@ router.get(
   DichVuKSController.getPage
 );
 router.get('/:id', ...hotelOnly, dvksParam, DichVuKSController.getById);
-router.post('/', ...hotelOnly, validate(validateDichVuKSBody), DichVuKSController.create);
+router.post(
+  '/',
+  ...hotelOnly,
+  validate(validateDichVuKSCreateBody),
+  DichVuKSController.create
+);
 router.put(
   '/:id',
   ...hotelOnly,

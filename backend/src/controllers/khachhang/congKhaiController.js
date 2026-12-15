@@ -1,0 +1,30 @@
+// src/controllers/khachhang/congKhaiController.js
+const PhongCongKhaiService = require('../../services/khachhang/phongCongKhaiService');
+const { ok, paginated } = require('../../shared/http/respond');
+
+const CongKhaiController = {
+  /** GET /api/cong-khai/phong */
+  getDanhSachPhong: async (req, res, next) => {
+    try {
+      const { data, meta } = await PhongCongKhaiService.getDanhSachPhong(
+        req.validatedQuery || {}
+      );
+      return paginated(res, data, meta);
+    } catch (error) {
+      return next(error);
+    }
+  },
+
+  /** GET /api/cong-khai/phong/:phongMa */
+  getChiTietPhong: async (req, res, next) => {
+    try {
+      const { soNgay } = req.validatedQuery || {};
+      const data = await PhongCongKhaiService.getChiTietPhong(req.params.phongMa, soNgay);
+      return ok(res, data);
+    } catch (error) {
+      return next(error);
+    }
+  },
+};
+
+module.exports = CongKhaiController;

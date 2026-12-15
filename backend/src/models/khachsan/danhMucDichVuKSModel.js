@@ -5,6 +5,9 @@ const { likePattern } = require('../../shared/utils/search');
 const TABLE = 'danhmucdichvuks';
 const COLUMNS = 'dmdvks_ma, dmdvks_ten, dmdvks_mota, dmdvks_icon, dmdvks_danhgia, ks_ma';
 
+// Cột được phép sửa qua PUT (whitelist): sửa từng phần, cột vắng mặt giữ nguyên.
+const UPDATE_COLUMNS = ['dmdvks_ten', 'dmdvks_mota', 'dmdvks_icon'];
+
 // Danh sách kèm số dịch vụ đang thuộc danh mục trong phạm vi khách sạn (badge cột trái).
 const PAGE_COLUMNS = `t.dmdvks_ma, t.dmdvks_ten, t.dmdvks_mota, t.dmdvks_icon,
   t.dmdvks_danhgia, t.ks_ma,
@@ -80,11 +83,20 @@ const DanhMucDichVuKSModel = {
     return rows[0];
   },
 
+  /**
+   * Sửa từng phần: chỉ ghi các cột client thực sự gửi lên, cột vắng mặt giữ nguyên
+   * giá trị đã lưu (trước đây sửa tên làm mất `dmdvks_icon` vì luôn ghi `NULL`).
+   * Danh sách cột là whitelist nên tên cột nối vào SQL luôn an toàn (BE-SQL-02).
+   */
   update: async (id, data) => {
+    const fields = UPDATE_COLUMNS.filter((column) => data[column] !== undefined);
+    if (fields.length === 0) return DanhMucDichVuKSModel.getById(id);
+
+    const sets = fields.map((column, index) => `${column} = $${index + 1}`);
     const { rows } = await db.query(
-      `UPDATE ${TABLE} SET dmdvks_ten = $1, dmdvks_mota = $2, dmdvks_icon = $3
-        WHERE dmdvks_ma = $4 RETURNING ${COLUMNS}`,
-      [data.dmdvks_ten, data.dmdvks_mota ?? null, data.dmdvks_icon ?? null, id]
+      `UPDATE ${TABLE} SET ${sets.join(', ')}
+        WHERE dmdvks_ma = $${fields.length + 1} RETURNING ${COLUMNS}`,
+      [...fields.map((column) => data[column]), id]
     );
     return rows[0] || null;
   },

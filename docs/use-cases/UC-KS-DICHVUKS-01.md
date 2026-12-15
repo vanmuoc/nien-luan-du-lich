@@ -24,8 +24,11 @@ Chủ khách sạn quản lý dịch vụ trong **một trang duy nhất**: cộ
 
 ## §3. Hậu điều kiện
 
-- `dichvuks` có bản ghi mới với mã `DVS…` do hệ thống sinh; các liên kết khu nằm trong `dichvuks_khu`; ảnh trong `dichvuks_hinhanh`; giá trong `gia_dich_vu`.
+- `dichvuks` có bản ghi mới với mã `DVS…` do hệ thống sinh; các liên kết khu nằm trong `dichvuks_khu`;
+  mốc giá đầu tiên nằm trong `gia_dich_vu` (`gdv_thoidiem = NOW()`); ảnh trong `dichvuks_hinhanh`.
+- Tạo dịch vụ thiếu giờ phục vụ hoặc thiếu giá bị chặn `422` — không phát sinh bản ghi.
 - `danhmucdichvuks` có bản ghi mới mã `DVKS…` (icon tuỳ chọn); xoá danh mục thì dịch vụ bên trong giữ nguyên với `dmdvks_ma = NULL`.
+- Sửa danh mục là **sửa từng phần**: trường không gửi lên giữ nguyên giá trị cũ (sửa tên không làm mất icon/mô tả).
 - Danh sách tải lại đúng trang hiện tại; dòng cuối của trang cuối bị xóa thì lùi 1 trang; badge đếm danh mục và số "Chưa phân loại" được cập nhật.
 
 ## §4. Dữ liệu vào
@@ -34,11 +37,11 @@ Chủ khách sạn quản lý dịch vụ trong **một trang duy nhất**: cộ
 |---|---|---|---|
 | `dmdvks_ten` (danh mục) | chuỗi | Có | ≤ 50 ký tự |
 | `dmdvks_mota` (danh mục) | chuỗi | Không | text |
-| `iconFile` (danh mục) | file | Không | jpeg/png/webp, ≤ 2MB (`multer`); lưu `/uploads/icons/...` |
+| `iconFile` (danh mục) | file | Không | jpeg/png/webp, ≤ 2MB (`multer`); lưu `/uploads/icons/...`. Khi **sửa** mà không chọn tệp mới thì icon đã lưu **giữ nguyên** (trường `dmdvks_icon` vắng mặt trong body) |
 | `dvks_ten` | chuỗi | Có | ≤ 50 ký tự |
 | `dvks_mota` | chuỗi | Không | text |
-| `dvks_khunggiobatdauphucvu` | `HH:MM` | Không | Nếu có cả hai thì **bắt đầu < kết thúc** (không hỗ trợ qua đêm) |
-| `dvks_khunggiothoiphucvu` | `HH:MM` | Không | như trên |
+| `dvks_khunggiobatdauphucvu` | `HH:MM` | Có (khi tạo) | Bắt buộc khi tạo; nếu có cả hai thì **bắt đầu < kết thúc** (không hỗ trợ qua đêm) |
+| `dvks_khunggiothoiphucvu` | `HH:MM` | Có (khi tạo) | như trên |
 | `dvks_soluotphucphutoidatrongngay` | số nguyên | Không | ≥ 0, mặc định 0 |
 | `ndv_ma` | chuỗi | Có | ≤ 10; phải là **ngành lá** tồn tại (không có `ndv_cha` con) |
 | `dmdvks_ma` | chuỗi | Có | ≤ 10; thuộc đúng khách sạn đang đăng nhập |
@@ -48,7 +51,7 @@ Chủ khách sạn quản lý dịch vụ trong **một trang duy nhất**: cộ
 | `dvksha_link` | chuỗi | Có (khi thêm ảnh) | Đường dẫn `/uploads/...` hoặc URL do client gửi |
 | `dvksha_mota`, `dvksha_sothutu`, `dvksha_anhchinh` | chuỗi/số/bool | Không | `sothutu` ≥ 0; ảnh chính duy nhất mỗi dịch vụ |
 | `gdv_thoidiem` | `datetime-local` | Không | Mặc định thời điểm hiện tại |
-| `gdv_gia` | số | Có | ≥ 0, tối đa `numeric(15,2)` |
+| `gdv_gia` | số | Có (khi tạo dịch vụ) | ≥ 0, tối đa `numeric(15,2)`; **bắt buộc khi tạo** (mốc giá đầu tiên, ghi cùng transaction); khi **sửa** thì không gửi, giá quản lý ở panel Bảng giá |
 
 Bốn cột `dvks_danhgia`, `dvks_luotxem`, `dvks_luotthich`, `dvks_luotmua` **không nhận từ client** (khóa theo quyết định 12/12/2026); bản ghi mới nhận mặc định của DB (`0`/`NULL`).
 
@@ -87,7 +90,11 @@ Bốn cột `dvks_danhgia`, `dvks_luotxem`, `dvks_luotthich`, `dvks_luotmua` **k
 2. Cột trái: mỗi dòng có icon, tên, "n dịch vụ", nút sửa/xoá (hiện khi hover hoặc đang chọn); dòng cuối là nhóm **Chưa phân loại** (chỉ hiện khi có dịch vụ mồ côi). Nút `+` mở drawer thêm danh mục (tên, mô tả, icon 1 ảnh).
 3. Cột phải: header tên danh mục + badge "n dịch vụ" + mô tả + nút **Thêm dịch vụ**; ô tìm kiếm (debounce 300ms) và lọc theo khu. Đổi danh mục / từ khoá / khu ⇒ danh sách dịch vụ về trang 1 (FE-PAG-05).
 4. Lưới thẻ dịch vụ (tự động 1→n cột theo bề rộng panel): ảnh chính (dự phòng icon danh mục), tên, ngành, khu, "Xem chi tiết"; nút sửa/xoá hiện khi hover. Bấm thẻ ⇒ mở drawer **Sửa** đầy đủ (form + thư viện ảnh + mốc giá).
-5. **Thêm dịch vụ**: drawer điền sẵn danh mục đang chọn; nhập tên, giờ, số lượt tối đa, ngành lá, loại, tick ≥ 1 khu, chọn nhiều ảnh ngay trong drawer. Lưu ⇒ backend kiểm tra quyền sở hữu danh mục + khu, sinh mã `DVS` + 7 số trong transaction, ghi `dichvuks` + `dichvuks_khu`; ảnh chờ được tải lên ngay sau khi tạo (lần lượt, ảnh đầu là ảnh chính), ảnh lỗi báo số lượng.
+5. **Thêm dịch vụ**: drawer điền sẵn danh mục đang chọn; nhập tên, giờ bắt đầu/kết thúc (bắt buộc),
+   số lượt tối đa, ngành lá, loại, **giá dịch vụ (bắt buộc)**, tick ≥ 1 khu, chọn nhiều ảnh ngay trong
+   drawer. Lưu ⇒ backend kiểm tra quyền sở hữu danh mục + khu, sinh mã `DVS` + 7 số, ghi `dichvuks` +
+   `dichvuks_khu` + mốc giá đầu tiên (`GDV` + 7 số, `gdv_thoidiem = NOW()`) trong **một** transaction;
+   ảnh chờ được tải lên ngay sau khi tạo (lần lượt, ảnh đầu là ảnh chính), ảnh lỗi báo số lượng.
 6. **Sửa**: drawer nạp dòng đang chọn (gồm `khu_ma` tách từ `khu_ma_list`); lưu thay toàn bộ liên kết khu trong cùng transaction; đổi danh mục thì badge đếm của cả hai danh mục được tải lại.
 7. **Xoá dịch vụ**: hỏi xác nhận; dòng cuối của trang cuối thì lùi 1 trang; nếu đã nằm trong chi tiết hoá đơn (`chitiethd_dv` RESTRICT) ⇒ 409, giữ nguyên bản ghi.
 8. **Xoá danh mục**: hộp xác nhận ghi rõ "n dịch vụ bên trong sẽ chuyển sang *Chưa phân loại* (không bị xoá)" — FK `dichvuks.dmdvks_ma` là `ON DELETE SET NULL`; sau khi xoá, nhóm *Chưa phân loại* xuất hiện ở cột trái và nhận đúng số dịch vụ.
@@ -101,7 +108,7 @@ Bốn cột `dvks_danhgia`, `dvks_luotxem`, `dvks_luotthich`, `dvks_luotmua` **k
 |---|---|---|
 | A1 | Chưa có danh mục dịch vụ nào | Cột trái rỗng + panel phải hiện nút "Thêm danh mục"; drawer dịch vụ nhắc "Chưa có danh mục. Tạo danh mục ở cột bên trái trước khi thêm dịch vụ." |
 | A2 | Chưa có khu nào | Form dịch vụ gợi ý tạo khu ở `/hotel/khu-tang`; bấm Lưu bị chặn 422 |
-| A3 | Bỏ trống một trong hai giờ | Hợp lệ, cột giờ còn lại lưu `NULL` cho ô trống |
+| A3 | Sửa dịch vụ cũ đang thiếu giờ (tạo trước 15/12/2026) | Vẫn lưu được nếu giờ còn trống (chỉ **tạo** mới bắt buộc giờ); nên bổ sung giờ để khách thấy khung phục vụ |
 | A4 | Xoá hết khu của dịch vụ | Bị chặn 422: phải chọn ít nhất 1 khu |
 | A5 | Danh mục bị xoá còn dịch vụ | Dịch vụ giữ nguyên, `dmdvks_ma = NULL`, gom vào nhóm "Chưa phân loại"; nhóm này không cho thêm dịch vụ mới |
 | A6 | Xem nhóm "Chưa phân loại" | Chỉ tìm kiếm được, không lọc khu; sửa dịch vụ để gán lại danh mục |
@@ -118,6 +125,8 @@ Bốn cột `dvks_danhgia`, `dvks_luotxem`, `dvks_luotthich`, `dvks_luotmua` **k
 | E6 | 404 | `NOT_FOUND` | Mã không tồn tại hoặc thuộc khách sạn khác | `Không tìm thấy dịch vụ` |
 | E7 | 409 | `FK_CONSTRAINT` | Xóa dịch vụ đã dùng trong hóa đơn | `Không thể xóa dịch vụ vì đã được sử dụng` |
 | E8 | 401/403 | `UNAUTHORIZED` / `FORBIDDEN` | Thiếu/sai token, role khác `hotel` | theo `errorHandler` |
+| E9 | 422 | `VALIDATION_ERROR` | Tạo dịch vụ thiếu giờ bắt đầu/kết thúc | `Bắt buộc nhập giờ bắt đầu phục vụ` / `Bắt buộc nhập giờ kết thúc phục vụ` |
+| E10 | 422 | `VALIDATION_ERROR` | Tạo dịch vụ thiếu giá hoặc giá âm | `Bắt buộc nhập giá dịch vụ` / `Phải nằm trong khoảng 0 - …` |
 
 ## §9. Ánh xạ code
 
@@ -126,7 +135,7 @@ Bốn cột `dvks_danhgia`, `dvks_luotxem`, `dvks_luotthich`, `dvks_luotmua` **k
 | Migration | `backend/db/migrations/001_create_dichvuks_khu.sql` |
 | Model | `backend/src/models/khachsan/dichVuKSModel.js`, `danhMucDichVuKSModel.js` (`so_dich_vu`), `dichVuKSHinhAnhModel.js`, `dichVuKSGiaModel.js` |
 | Service | `backend/src/services/khachsan/dichVuKSService.js`, `danhMucDichVuKSService.js`, `dichVuKSHinhAnhService.js`, `dichVuKSGiaService.js` |
-| Validator | `backend/src/validators/khachsan/dichVuKSValidator.js` (`chuaPhanLoai`), `danhMucDichVuKSValidator.js`, `dichVuKSHinhAnhValidator.js`, `dichVuKSGiaValidator.js` |
+| Validator | `backend/src/validators/khachsan/dichVuKSValidator.js` (`chuaPhanLoai`, `validateDichVuKSCreateBody` — bắt buộc giờ + giá khi tạo), `danhMucDichVuKSValidator.js`, `dichVuKSHinhAnhValidator.js`, `dichVuKSGiaValidator.js` |
 | Controller | `backend/src/controllers/khachsan/dichVuKSController.js`, `danhMucDichVuKSController.js`, `dichVuKSHinhAnhController.js`, `dichVuKSGiaController.js` |
 | Route | `backend/src/routes/khachsan/dichVuKSRoutes.js`, `danhMucDichVuKSRoutes.js` + mount trong `server.js` |
 | FE Service | `frontend/src/services/khachsan/dichVuKSService.js`, `danhMucDichVuKSService.js` |
@@ -141,6 +150,8 @@ Bốn cột `dvks_danhgia`, `dvks_luotxem`, `dvks_luotthich`, `dvks_luotmua` **k
 - [x] Sidebar còn **một** mục "Quản lý dịch vụ"; `/hotel/danh-muc-dich-vu-ks` tự chuyển về `/hotel/dich-vu`.
 - [x] Cột trái + cột phải là 2 danh sách phân trang server độc lập (`dmdvksPage` / `dvksPage`); đổi danh mục/từ khoá/khu ⇒ dịch vụ về trang 1.
 - [x] Danh mục hiển thị icon, tên, "n dịch vụ"; thêm/sửa/xoá danh mục ngay trong cột trái.
+- [x] Given danh mục đã có icon, When sửa tên (không chọn tệp mới), Then icon trong DB và trên danh sách **không đổi** (kiểm 15/12/2026 qua UI + API).
+- [x] Given danh mục đã có icon, When chọn tệp icon khác rồi Lưu, Then `dmdvks_icon` đổi sang tệp mới và tệp cũ bị xoá khỏi `public/uploads/icons` (kiểm 15/12/2026).
 - [x] Given form hợp lệ, When Lưu, Then bản ghi mới có mã `DVS…`, đủ liên kết khu, hiện ngay trong danh sách.
 - [x] Given chọn 2 khu, When Lưu, Then `dichvuks_khu` có đúng 2 dòng và bảng hiển thị cả 2 tên khu.
 - [x] Given giờ bắt đầu 22:00, kết thúc 06:00, When Lưu, Then 422 (không hỗ trợ qua đêm).
@@ -148,6 +159,9 @@ Bốn cột `dvks_danhgia`, `dvks_luotxem`, `dvks_luotthich`, `dvks_luotmua` **k
 - [x] Given tải ảnh đầu tiên, Then ảnh đó có `dvksha_anhchinh = true`; đặt ảnh khác làm chính thì ảnh cũ thành `false`.
 - [x] Given chọn 2 ảnh ngay trong drawer Thêm rồi Lưu, Then dịch vụ được tạo và 2 dòng `dichvuks_hinhanh` xuất hiện (`sothutu` 0/1, ảnh 0 là ảnh chính); bỏ hết ảnh trước khi Lưu thì chỉ tạo dịch vụ.
 - [x] Given thêm 2 mốc giá, Then danh sách giá sắp xếp mốc mới nhất trước.
+- [ ] Given tạo dịch vụ thiếu giờ bắt đầu/kết thúc, Then `422` và không có bản ghi `dichvuks` mới.
+- [ ] Given tạo dịch vụ thiếu giá, Then `422`; Given đủ thông tin + giá `150000`, Then `dichvuks` có 1 dòng và `gia_dich_vu` có đúng 1 mốc giá của dịch vụ đó.
+- [ ] Given sửa dịch vụ đã có (không gửi `gdv_gia`), Then lưu được và bảng giá giữ nguyên.
 - [x] Bấm thẻ dịch vụ mở drawer Sửa đầy đủ (form + ảnh + giá).
 - [x] Given danh mục còn 1 dịch vụ, When xoá danh mục, Then hộp xác nhận nêu rõ số dịch vụ; dịch vụ không bị xoá, chuyển sang nhóm "Chưa phân loại" (đã kiểm qua UI + DB, dọn dữ liệu thử).
 - [x] Danh sách phân trang server (`?page&pageSize`), thanh phân trang vẫn hiện khi rỗng (`0–0 / 0`); cột trái dùng biến thể `compact` để không vỡ dòng ở panel 320px.
@@ -159,7 +173,15 @@ Bốn cột `dvks_danhgia`, `dvks_luotxem`, `dvks_luotthich`, `dvks_luotmua` **k
 - Đã hết chênh lệch kiến trúc: model/service/validator/controller/route + page + route lazy + menu đã có; `server.js` đã mount `/api/dich-vu-ks` và `/api/danh-muc-dich-vu-ks`.
 - DB đã có bảng nối `dichvuks_khu` nhờ migration 001 (chạy 12/12/2026), khớp quan hệ n-n `KHU–DICHVUKS` trong CDM.
 - Dữ liệu dev hiện có (dữ liệu người dùng, không xoá): `danhmucdichvuks` 1 dòng `DVKS000001` "sế" (có icon), `dichvuks` 1 dòng `DVS0000001` "sé"; `dichvuks_hinhanh` 0; khu `KHU0000001` "Khu A".
+- `DVS0000001` tạo trước quy định 15/12/2026 nên **chưa có mốc giá** trong `gia_dich_vu`; dịch vụ mới tạo từ nay luôn có mốc giá đầu tiên. Trang khách hiện “Chưa có giá” cho dịch vụ cũ (`UC-KH-PHONG-02` A2).
+- Xoá mốc giá cuối cùng trong panel Bảng giá **chưa bị chặn** (chỉ chặn ở bước tạo); nếu khách sạn xoá hết, dịch vụ quay lại trạng thái “Chưa có giá”.
 - Danh mục dịch vụ dùng prefix `DVKS` + 6 số; module này dùng `DVS` + 7 số để không trùng định dạng mã.
+- Sửa danh mục dịch vụ là **sửa từng phần** (15/12/2026): `danhMucDichVuKSValidator.validateDanhMucDichVuKSBody` chỉ trả trường client gửi,
+  `danhMucDichVuKSModel.update` chỉ `SET` các cột đó. Trước bản vá, `PUT` thiếu `dmdvks_icon` ghi `NULL` nên sửa tên làm mất icon đã lưu
+  (tệp vẫn còn trong `public/uploads/icons` nhưng DB mất đường dẫn).
+- Dữ liệu dev bị ảnh hưởng: `DVKS000001` ("Dịch Vụ Ăn Uống") đã mất `dmdvks_icon` trước bản vá; tệp `icon-21bbef21-9d2f-4d6b-be1f-e84f9d8d24cf.jpg`
+  vẫn còn trong `public/uploads/icons`. Gán lại (người dùng tự chạy):
+  `UPDATE danhmucdichvuks SET dmdvks_icon = '/uploads/icons/icon-21bbef21-9d2f-4d6b-be1f-e84f9d8d24cf.jpg' WHERE dmdvks_ma = 'DVKS000001';`
 - Trang `DanhMucDichVuKSCRUD.jsx` và `dichVuKSColumns.jsx` đã xoá sau khi gộp; API danh mục vẫn giữ nguyên hợp đồng (chỉ thêm field `so_dich_vu`).
 
 ## §12. Câu hỏi mở
@@ -167,3 +189,6 @@ Bốn cột `dvks_danhgia`, `dvks_luotxem`, `dvks_luotthich`, `dvks_luotmua` **k
 - Không còn câu hỏi chặn. Đã chốt 12/12/2026: gộp 2 mục menu thành một trang master–detail; giữ `/hotel/dich-vu` và redirect route danh mục; thẻ dịch vụ hiện ảnh chính + tên + ngành + khu; bấm thẻ mở drawer Sửa; panel phải tìm chung + lọc khu; thêm field `anh_chinh`, `dmdvks_icon`, `so_dich_vu` vào API danh sách; xoá danh mục vẫn cho phép và chuyển dịch vụ sang "Chưa phân loại".
 - Ghi nhận rủi ro dữ liệu (không chặn trong UC này): xoá `khu` làm mất liên kết `dichvuks_khu` (CASCADE); dịch vụ không còn khu nào sẽ không hiện trong danh sách của khách sạn.
 - Còn 1 tiêu chí §10 chưa đo được trong môi trường dev: kiểm cross-tenant (chỉ có 1 khách sạn). Cần đo lại khi có thêm khách sạn thứ 2.
+- Chốt 15/12/2026 (yêu cầu “hiển thị dịch vụ theo khu cho khách xem”): **chặn tạo** dịch vụ thiếu thông tin —
+  bắt buộc giờ bắt đầu/kết thúc + giá (mốc giá đầu tiên ghi cùng transaction); khi sửa, giá vẫn quản lý ở
+  panel Bảng giá. Chưa chặn xoá mốc giá cuối; nếu cần thì làm ở lần sau.

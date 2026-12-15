@@ -45,9 +45,12 @@ const DanhMucDichVuKSService = {
     if (!current) throw AppError.notFound('Không tìm thấy danh mục dịch vụ');
 
     const row = await DanhMucDichVuKSModel.update(id, payload);
-    if (payload.dmdvks_icon && current.dmdvks_icon && payload.dmdvks_icon !== current.dmdvks_icon) {
-      removeUploadedFile(current.dmdvks_icon);
-    }
+    // Chỉ xoá tệp cũ khi client thực sự gửi icon khác; không gửi thì giữ nguyên cả DB lẫn tệp.
+    const iconChanged =
+      Object.prototype.hasOwnProperty.call(payload, 'dmdvks_icon') &&
+      current.dmdvks_icon &&
+      payload.dmdvks_icon !== current.dmdvks_icon;
+    if (iconChanged) removeUploadedFile(current.dmdvks_icon);
     return row;
   },
 

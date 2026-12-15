@@ -31,13 +31,19 @@ axiosClient.interceptors.response.use(
             (url.includes('/login') || url.includes('/register'));
 
         if (status === 401 && !isAuthEndpoint) {
-            let loginPath = '/admin/login';
+            // Endpoint khách hàng luôn về /login, kể cả khi `user` đã bị xoá bởi
+            // một request 401 song song (StrictMode gọi 2 lần) — tránh rơi về /admin/login.
+            let loginPath = url.includes('/auth/customer/') ? '/login' : '/admin/login';
             try {
                 const userStr = localStorage.getItem('user');
                 if (userStr) {
                     const user = JSON.parse(userStr);
-                    if (user?.role?.toLowerCase() === 'hotel') {
+                    const role = user?.role?.toLowerCase();
+                    if (role === 'hotel') {
                         loginPath = '/hotel/login';
+                    } else if (role === 'customer') {
+                        // Khách xem phòng công khai nên hiếm khi gặp 401; nếu có thì về /login
+                        loginPath = '/login';
                     }
                 }
             } catch { /* bỏ qua */ }

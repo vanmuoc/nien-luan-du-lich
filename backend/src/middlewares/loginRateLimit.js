@@ -19,7 +19,10 @@ function createLoginRateLimit({ maxAttempts = MAX_ATTEMPTS, blockMs = BLOCK_MS }
   }
 
   return (req, res, next) => {
-    const email = String(req.body?.STMDTL_Email || req.body?.KS_Email || '').toLowerCase();
+    // Ba actor đăng nhập bằng email: sàn (STMDTL_Email), khách sạn (KS_Email), khách (KH_Email)
+    const email = String(
+      req.body?.STMDTL_Email || req.body?.KS_Email || req.body?.KH_Email || ''
+    ).toLowerCase();
     const key = `${req.ip}|${email}`;
     const now = Date.now();
     const entry = attempts.get(key);

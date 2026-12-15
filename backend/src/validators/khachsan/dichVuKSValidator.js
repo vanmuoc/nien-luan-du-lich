@@ -1,11 +1,13 @@
 // src/validators/khachsan/dichVuKSValidator.js
 const { AppError } = require('../../shared/errors/AppError');
-const { str, optionalStr, checkRequiredText, readInt } = require('../common');
+const { str, optionalStr, checkRequiredText, readInt, readNumber } = require('../common');
 const { parsePaging } = require('../../shared/utils/paging');
 
 const MAX_SEARCH = 50;
 const MAX_CODE = 10;
 const MAX_KHU = 50;
+// numeric(15,2) ⇒ tối đa 13 chữ số phần nguyên (giống dichVuKSGiaValidator).
+const MAX_MONEY = 9999999999999.99;
 const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?$/;
 
 function fail(errors) {
@@ -75,8 +77,13 @@ function readKhuList(errors, raw) {
   return codes;
 }
 
-/** Body thêm/sửa dịch vụ. 4 cột thống kê KHÔNG đọc từ client. */
-function validateDichVuKSBody(body = {}) {
+/**
+ * Body thêm/sửa dịch vụ. 4 cột thống kê KHÔNG đọc từ client.
+ *
+ * `requireGioPhucVu` / `requireGia` chỉ bật khi **tạo** (UC-KS-DICHVUKS-01 §4):
+ * dịch vụ công khai cho khách phải đủ giờ phục vụ và mốc giá đầu tiên.
+ */
+function validateDichVuKSBody(body = {}, { requireGioPhucVu = false, requireGia = false } = {}) {
   const errors = [];
   checkRequiredText(errors, 'dvks_ten', body.dvks_ten, 50);
   checkRequiredText(errors, 'dmdvks_ma', body.dmdvks_ma, MAX_CODE);
@@ -85,6 +92,19 @@ function validateDichVuKSBody(body = {}) {
   const ldvdlMa = optionalStr(body.ldvdl_ma);
   if (ldvdlMa && ldvdlMa.length > MAX_CODE) {
     errors.push({ field: 'ldvdl_ma', message: 'Mã loại dịch vụ tối đa 10 ký tự' });
+  }
+
+  if (requireGioPhucVu && !str(body.dvks_khunggiobatdauphucvu)) {
+    errors.push({
+      field: 'dvks_khunggiobatdauphucvu',
+      message: 'Bắt buộc nhập giờ bắt đầu phục vụ',
+    });
+  }
+  if (requireGioPhucVu && !str(body.dvks_khunggiothoiphucvu)) {
+    errors.push({
+      field: 'dvks_khunggiothoiphucvu',
+      message: 'Bắt buộc nhập giờ kết thúc phục vụ',
+    });
   }
 
   const batDau = readTime(errors, 'dvks_khunggiobatdauphucvu', body.dvks_khunggiobatdauphucvu);
@@ -103,6 +123,10 @@ function validateDichVuKSBody(body = {}) {
     { min: 0 }
   );
   const khuMa = readKhuList(errors, body.khuMa);
+  const gdvGia = readNumber(errors, 'gdv_gia', body.gdv_gia, { min: 0, max: MAX_MONEY });
+  if (requireGia && gdvGia === undefined && !errors.some((item) => item.field === 'gdv_gia')) {
+    errors.push({ field: 'gdv_gia', message: 'Bắt buộc nhập giá dịch vụ' });
+  }
 
   if (errors.length) fail(errors);
 
@@ -116,11 +140,18 @@ function validateDichVuKSBody(body = {}) {
     dmdvks_ma: str(body.dmdvks_ma),
     ldvdl_ma: ldvdlMa,
     khuMa,
+    gdv_gia: gdvGia,
   };
+}
+
+/** Body tạo dịch vụ: bắt buộc đủ giờ phục vụ + giá (mốc giá đầu tiên). */
+function validateDichVuKSCreateBody(body = {}) {
+  return validateDichVuKSBody(body, { requireGioPhucVu: true, requireGia: true });
 }
 
 module.exports = {
   validateDichVuKSId,
   validateDichVuKSListQuery,
   validateDichVuKSBody,
+  validateDichVuKSCreateBody,
 };

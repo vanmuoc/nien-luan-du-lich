@@ -1,0 +1,227 @@
+// src/models/khachhang/phongCongKhaiModel.js
+const db = require('../../config/db');
+const { likePattern } = require('../../shared/utils/search');
+const { WHERE_PHONG_CONG_KHAI } = require('../../shared/utils/phongCongKhai');
+
+const TABLE = 'phong';
+
+/**
+ * Phòng công khai (UC-KH-PHONG-01 §2): phòng đại diện **hoặc** phòng độc lập, có trạng thái
+ * duyệt mới nhất là `TTDP03` (Đã duyệt). Phòng vật lý của một nhóm còn phòng đại diện và phòng
+ * chưa duyệt đều bị coi như không tồn tại với khách — quy tắc nằm ở
+ * `shared/utils/phongCongKhai.js` để dùng chung với danh sách phòng của khách sạn và của sàn.
+ */
+const WHERE_CONG_KHAI = WHERE_PHONG_CONG_KHAI;
+
+const FROM_CONG_KHAI = `
+  FROM ${TABLE} p
+  JOIN tang t ON t.tang_stt = p.tang_stt
+  JOIN khu k ON k.khu_ma = t.khu_ma
+  JOIN khachsan ks ON ks.ks_ma = k.ks_ma
+  LEFT JOIN dia_chi dc ON dc.dc_ma = ks.dc_ma
+  LEFT JOIN xa ON xa.xa_ma = dc.xa_ma
+  LEFT JOIN tinh ON tinh.th_ma = xa.th_ma
+  LEFT JOIN danhmucphong dmp ON dmp.dmp_ma = p.dmp_ma
+  LEFT JOIN loaiphong lp ON lp.lp_ma = p.lp_ma`;
+
+const SELECT_CONG_KHAI = `
+  SELECT p.phong_ma, p.phong_ten, p.phong_succhua, p.phong_danhgia,
+         p.phong_luotxem, p.phong_luotthich, p.phong_luotmua,
+         k.khu_ma, k.khu_ten,
+         k.ks_ma, ks.ks_ten, ks.ks_sdt, ks.ks_danhgia,
+         dc.dc_mota AS dia_chi, dc.dc_gps, xa.xa_ten, tinh.th_ten,
+         dmp.dmp_ten, lp.lp_ten,
+         (SELECT h.haphong_link
+            FROM hinhanhphong h
+           WHERE h.phong_ma = p.phong_ma
+             AND h.haphong_link IS NOT NULL
+             AND h.haphong_link <> ''
+           ORDER BY h.haphong_anhchinh DESC, h.haphong_sothutu ASC NULLS LAST, h.haphong_ma ASC
+           LIMIT 1) AS anh_chinh,
+         (SELECT MIN(g.gp_giathue)
+            FROM gia_phong g
+           WHERE g.phong_ma = p.phong_ma
+             AND g.gp_ten_dot = 'MẶC ĐỊNH'
+             AND g.gp_giathue > 0
+             AND (g.gp_ngaybatdau IS NULL OR g.gp_ngaybatdau <= CURRENT_DATE)
+             AND (g.gp_ngayketthuc IS NULL OR g.gp_ngayketthuc >= CURRENT_DATE)) AS gia_tu,
+         (SELECT COUNT(*)::int
+            FROM phong_khung_gio kg
+           WHERE kg.ks_ma = k.ks_ma) AS so_khung_gio,
+         (SELECT COUNT(*)::int
+            FROM danhgiaphong dg
+           WHERE dg.phong_ma = p.phong_ma) AS so_danh_gia
+    ${FROM_CONG_KHAI}`;
+
+/**
+ * Dữ liệu phòng cho khách xem (chỉ đọc). Chỉ SQL + map row (BE-MD-01).
+ */
+const PhongCongKhaiModel = {
+  /**
+   * Danh sách phòng công khai, phân trang phía server (PERF-07).
+   * @param {{limit:number, offset:number, q?:string|null, tinh?:string|null}} paging
+   */
+  listCongKhai: async ({ limit, offset, q, tinh }) => {
+    const params = [];
+    const clauses = [WHERE_CONG_KHAI];
+
+    const keyword = likePattern(q);
+    if (keyword) {
+      params.push(keyword);
+      clauses.push(
+        `(p.phong_ten ILIKE $${params.length} OR ks.ks_ten ILIKE $${params.length})`
+      );
+    }
+    if (tinh) {
+      params.push(tinh);
+      clauses.push(`tinh.th_ma = $${params.length}`);
+    }
+
+    const where = `WHERE ${clauses.join(' AND ')}`;
+
+    const [items, count] = await Promise.all([
+      db.query(
+        `${SELECT_CONG_KHAI}
+         ${where}
+         ORDER BY ks.ks_ten ASC, p.phong_ten ASC, p.phong_ma ASC
+         LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+        [...params, limit, offset]
+      ),
+      db.query(`SELECT COUNT(*)::int AS total ${FROM_CONG_KHAI} ${where}`, params),
+    ]);
+
+    return { items: items.rows, total: count.rows[0].total };
+  },
+
+  /** Một phòng công khai; `null` khi không tồn tại hoặc chưa duyệt. */
+  findCongKhai: async (phongMa) => {
+    const { rows } = await db.query(
+      `${SELECT_CONG_KHAI}
+        WHERE ${WHERE_CONG_KHAI} AND p.phong_ma = $1`,
+      [phongMa]
+    );
+    return rows[0] || null;
+  },
+
+  /** Ảnh phòng: ảnh chính đứng đầu, sau đó theo thứ tự. */
+  getAnhPhong: async (phongMa) => {
+    const { rows } = await db.query(
+      `SELECT haphong_ma, haphong_link, haphong_mota, haphong_anhchinh, haphong_sothutu
+         FROM hinhanhphong
+        WHERE phong_ma = $1
+          AND haphong_link IS NOT NULL
+          AND haphong_link <> ''
+        ORDER BY haphong_anhchinh DESC, haphong_sothutu ASC NULLS LAST, haphong_ma ASC
+        LIMIT 50`,
+      [phongMa]
+    );
+    return rows;
+  },
+
+  /**
+   * Tiện nghi của phòng (kèm ảnh tiện nghi nếu có).
+   *
+   * Một tiện nghi có thể có **nhiều ảnh** (mỗi ảnh là một dòng `tiennghi_phong` với `pha_ma`
+   * khác nhau, PK là `(tn_ma, phong_ma, pha_ma)`), nên phải gộp về một dòng mỗi `tn_ma`:
+   * ảnh lấy ảnh chính (`pha_anhchinh` trước, rồi `pha_sothutu`, rồi `pha_ma`).
+   * Không gộp thì giao diện vẽ lặp cùng một tiện nghi và React báo trùng `key`.
+   */
+  getTienNghi: async (phongMa) => {
+    const { rows } = await db.query(
+      `SELECT tp.tn_ma, tn.tn_ten, tn.tn_mota,
+              (SELECT p2.pha_link
+                 FROM tiennghi_phong p2
+                WHERE p2.phong_ma = tp.phong_ma
+                  AND p2.tn_ma = tp.tn_ma
+                  AND p2.pha_link IS NOT NULL
+                  AND p2.pha_link <> ''
+                ORDER BY p2.pha_anhchinh DESC, p2.pha_sothutu ASC NULLS LAST, p2.pha_ma ASC
+                LIMIT 1) AS pha_link,
+              MIN(tp.tn_sothutu) AS tn_sothutu
+         FROM tiennghi_phong tp
+         JOIN tien_nghi tn ON tn.tn_ma = tp.tn_ma
+        WHERE tp.phong_ma = $1
+        GROUP BY tp.phong_ma, tp.tn_ma, tn.tn_ten, tn.tn_mota
+        ORDER BY MIN(tp.tn_sothutu) ASC NULLS LAST, tn.tn_ten ASC
+        LIMIT 200`,
+      [phongMa]
+    );
+    return rows;
+  },
+
+  /** Khung giờ của khách sạn (khung giờ thuộc `ks_ma`, không thuộc phòng). */
+  getKhungGio: async (ksMa) => {
+    const { rows } = await db.query(
+      `SELECT kg_ma, kg_ten, kg_checkin::text AS kg_checkin, kg_checkout::text AS kg_checkout
+         FROM phong_khung_gio
+        WHERE ks_ma = $1
+        ORDER BY kg_checkin ASC, kg_ma ASC
+        LIMIT 50`,
+      [ksMa]
+    );
+    return rows;
+  },
+
+  /**
+   * Dịch vụ mà một khu cung cấp (UC-KH-PHONG-02): đi qua bảng nối `dichvuks_khu`
+   * nên một dịch vụ phục vụ nhiều khu sẽ hiện ở mọi khu đó.
+   * `gia` = mốc mới nhất đã tới thời điểm hiện tại; chưa có mốc nào ⇒ `NULL`.
+   */
+  getDichVuTheoKhu: async (khuMa) => {
+    const { rows } = await db.query(
+      `SELECT v.dvks_ma, v.dvks_ten, v.dvks_mota,
+              d.dmdvks_ten, d.dmdvks_icon,
+              v.dvks_khunggiobatdauphucvu::text AS gio_bat_dau,
+              v.dvks_khunggiothoiphucvu::text AS gio_ket_thuc,
+              v.dvks_soluotphucphutoidatrongngay,
+              (SELECT h.dvksha_link
+                 FROM dichvuks_hinhanh h
+                WHERE h.dvks_ma = v.dvks_ma
+                  AND h.dvksha_link IS NOT NULL
+                  AND h.dvksha_link <> ''
+                ORDER BY h.dvksha_anhchinh DESC, h.dvksha_sothutu ASC NULLS LAST, h.dvksha_ma ASC
+                LIMIT 1) AS anh_chinh,
+              g.gdv_gia AS gia
+         FROM dichvuks v
+         JOIN dichvuks_khu dk ON dk.dvks_ma = v.dvks_ma
+         LEFT JOIN danhmucdichvuks d ON d.dmdvks_ma = v.dmdvks_ma
+         LEFT JOIN LATERAL (
+           SELECT g2.gdv_gia
+             FROM gia_dich_vu g2
+            WHERE g2.dvks_ma = v.dvks_ma
+              AND (g2.gdv_thoidiem IS NULL OR g2.gdv_thoidiem <= NOW())
+            ORDER BY g2.gdv_thoidiem DESC NULLS LAST, g2.gdv_ma DESC
+            LIMIT 1
+         ) g ON TRUE
+        WHERE dk.khu_ma = $1
+        ORDER BY d.dmdvks_ten ASC NULLS LAST, v.dvks_ten ASC, v.dvks_ma ASC
+        LIMIT 100`,
+      [khuMa]
+    );
+    return rows;
+  },
+
+  /**
+   * Các dòng giá mặc định phủ khoảng [tuNgay, denNgay].
+   * Ngày trả về dạng chuỗi `YYYY-MM-DD` (TO_CHAR) để không lệch múi giờ.
+   */
+  getGiaMacDinh: async (phongMa, tuNgay, denNgay) => {
+    const { rows } = await db.query(
+      `SELECT gp_id, kg_ma, gp_giathue,
+              TO_CHAR(gp_ngaybatdau, 'YYYY-MM-DD') AS ngay_bat_dau,
+              TO_CHAR(gp_ngayketthuc, 'YYYY-MM-DD') AS ngay_ket_thuc
+         FROM gia_phong
+        WHERE phong_ma = $1
+          AND gp_ten_dot = 'MẶC ĐỊNH'
+          AND gp_giathue > 0
+          AND (gp_ngaybatdau IS NULL OR gp_ngaybatdau <= $3)
+          AND (gp_ngayketthuc IS NULL OR gp_ngayketthuc >= $2)
+        ORDER BY kg_ma ASC, gp_ngaybatdau ASC NULLS FIRST, gp_id ASC
+        LIMIT 500`,
+      [phongMa, tuNgay, denNgay]
+    );
+    return rows;
+  },
+};
+
+module.exports = PhongCongKhaiModel;

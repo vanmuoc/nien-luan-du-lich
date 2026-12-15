@@ -8,7 +8,7 @@ Thư mục này chứa hợp đồng cho từng chức năng. Luật chung nằm
 
 | Phần | Giá trị |
 |---|---|
-| `ACTOR` | `ADM` (quản trị sàn), `KS` (khách sạn) |
+| `ACTOR` | `ADM` (quản trị sàn), `KS` (khách sạn), `KH` (khách hàng cuối) |
 | `ENTITY` | Tên entity viết liền, không dấu (vd. `DUYETPHONG`, `KHACHSAN`) |
 | `NN` | Số thứ tự 2 chữ số trong cùng actor + entity |
 
@@ -35,6 +35,7 @@ Mỗi UC có đủ 13 mục §0–§12, theo `_TEMPLATE.md`. Mục không áp d�
 | `LOAIPHONG` | `loaiphong`, `phong` — `/admin/loai-phong` |
 | `THONGBAO` | `thongbao_admin`, `thongbao_admin_ks`, `thongbao_admin_hinhanh`, `thongbao_admin_tepdinhkem` — `/admin/thong-bao`, `/hotel/thong-bao` |
 | `KIENNGHI` | `kiennghi`, `trang_thai_kien_nghi`, `kiennghi_traodoi`, `kiennghi_hinhanh`, `kiennghi_tepdinhkem` — `/admin/kien-nghi`, `/hotel/kien-nghi` |
+| `TAIKHOAN` | `khachhang`, `dia_chi`, `xa`, `tinh` — `/login`, `/register`, `/tai-khoan` |
 
 ## 5. Bảng truy vết
 
@@ -55,3 +56,7 @@ Mỗi UC có đủ 13 mục §0–§12, theo `_TEMPLATE.md`. Mục không áp d�
 | `UC-KS-TAIKHOAN-01` | Hiện/ẩn mật khẩu ở mọi ô nhập mật khẩu | Không có API mới | `/admin/login`, `/admin/register`, `/hotel/login`, `/hotel/register`, `/hotel/thong-tin-khach-san` | `implemented` |
 | `UC-KS-DASHBOARD-01` | Ẩn/hẳn sidebar menu dashboard, nhớ trạng thái bằng `localStorage` | Không có API mới | Mọi trang con của `/hotel/*` và `/admin/*` dùng `DashboardLayout` | `implemented` |
 | `UC-KS-DANHGIA-01` | Đánh giá sao khách sạn do hệ thống tự tính, khóa nhập ở UI + API | `GET/PUT /api/auth/profile/:id` (bỏ qua `ks_danhgia`) | `/hotel/thong-tin-khach-san`, `/admin/thong-tin-khach-san` | `implemented` |
+| `UC-KH-TAIKHOAN-01` | Đăng nhập / đăng ký khách hàng bằng email | `POST /api/auth/customer/register`, `POST /api/auth/customer/login` | `/login`, `/register` | `implemented` |
+| `UC-KH-TAIKHOAN-02` | Trang tài khoản khách hàng: sửa hồ sơ (SĐT…), địa chỉ, đổi mật khẩu | `GET/PUT /api/auth/customer/profile`, `PUT /api/auth/customer/password`, `PUT /api/auth/customer/address` | `/tai-khoan` | `implemented` |
+| `UC-KH-PHONG-01` | Danh sách + chi tiết phòng công khai (chỉ phòng `TTDP03`) | `GET /api/cong-khai/phong`, `GET /api/cong-khai/phong/:ma` | `/phong`, `/phong/:phongMa` | `implemented` |
+| `UC-KH-PHONG-02` | Dịch vụ của khu hiển thị khi khách xem chi tiết phòng (chỉ xem) | `GET /api/cong-khai/phong/:ma` (thêm `khu`, `dichVu`) | `/phong/:phongMa` | `implemented` |

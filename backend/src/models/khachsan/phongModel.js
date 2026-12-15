@@ -1,6 +1,7 @@
 // src/models/khachsan/phongModel.js
 const db = require('../../config/db');
 const { likePattern } = require('../../shared/utils/search');
+const { WHERE_PHONG_DAI_DIEN_HOAC_DOC_LAP } = require('../../shared/utils/phongCongKhai');
 
 const TABLE = 'phong';
 
@@ -69,14 +70,9 @@ const PhongModel = {
     }
     // Cột chọn phòng chỉ cần đại diện/độc lập; phòng vật lý xem ở panel phòng cha.
     // Nhóm không còn phòng đại diện được coi là phòng độc lập (dữ liệu cũ).
+    // Dùng chung với trang khách + màn duyệt của sàn (`shared/utils/phongCongKhai.js`).
     if (chiChon) {
-      clauses.push(`(p.is_dai_dien = TRUE
-        OR p.nhom_phong_ma IS NULL
-        OR NOT EXISTS (
-             SELECT 1 FROM phong dai
-              WHERE dai.nhom_phong_ma = p.nhom_phong_ma
-                AND dai.is_dai_dien = TRUE
-           ))`);
+      clauses.push(WHERE_PHONG_DAI_DIEN_HOAC_DOC_LAP);
     }
 
     const where = `WHERE ${clauses.join(' AND ')}`;

@@ -2,6 +2,7 @@
 const db = require('../../config/db');
 const DichVuKSModel = require('../../models/khachsan/dichVuKSModel');
 const DichVuKSHinhAnhModel = require('../../models/khachsan/dichVuKSHinhAnhModel');
+const DichVuKSGiaModel = require('../../models/khachsan/dichVuKSGiaModel');
 const DanhMucDichVuKSModel = require('../../models/khachsan/danhMucDichVuKSModel');
 const NganhDichVuModel = require('../../models/san/nganhDichVuModel');
 const LoaiDichVuKSModel = require('../../models/san/loaiDichVuKSModel');
@@ -16,6 +17,11 @@ const TABLE = 'dichvuks';
 const COLUMN = 'dvks_ma';
 const PREFIX = 'DVS';
 const PAD = 7;
+
+const GIA_TABLE = 'gia_dich_vu';
+const GIA_COLUMN = 'gdv_ma';
+const GIA_PREFIX = 'GDV';
+const GIA_PAD = 7;
 
 /**
  * Kiểm tra mọi khoá ngoại do client gửi có thật và thuộc quyền khách sạn
@@ -86,6 +92,15 @@ const DichVuKSService = {
       const code = await nextCodeWithLock(client, PREFIX, TABLE, COLUMN, PAD);
       await DichVuKSModel.insert({ ...payload, dvks_ma: code }, client);
       await DichVuKSModel.replaceKhu(code, payload.khuMa, client);
+
+      // Mốc giá đầu tiên bắt buộc khi tạo (UC-KS-DICHVUKS-01 §4):
+      // khách không thấy dịch vụ "chưa có giá" mới phát sinh.
+      const giaMa = await nextCodeWithLock(client, GIA_PREFIX, GIA_TABLE, GIA_COLUMN, GIA_PAD);
+      await DichVuKSGiaModel.insert(
+        { gdv_ma: giaMa, dvks_ma: code, gdv_gia: payload.gdv_gia, gdv_thoidiem: null },
+        client
+      );
+
       return code;
     });
 

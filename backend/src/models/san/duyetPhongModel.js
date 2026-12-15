@@ -1,6 +1,7 @@
 // src/models/san/duyetPhongModel.js
 const db = require('../../config/db');
 const { likePattern } = require('../../shared/utils/search');
+const { WHERE_PHONG_DAI_DIEN_HOAC_DOC_LAP } = require('../../shared/utils/phongCongKhai');
 
 const STATUS_APPROVED = 'TTDP03';
 const STATUS_REJECTED = 'TTDP04';
@@ -10,13 +11,7 @@ function buildFilter({ q, status, th_ma: thMa, xa_ma: xaMa, ks_ma: ksMa }) {
   const params = [];
   const clauses = [
     "tt.ttdp_ma <> 'TTDP01'",
-    `(p.is_dai_dien = TRUE
-      OR p.nhom_phong_ma IS NULL
-      OR NOT EXISTS (
-           SELECT 1 FROM phong dai
-            WHERE dai.nhom_phong_ma = p.nhom_phong_ma
-              AND dai.is_dai_dien = TRUE
-         ))`,
+    WHERE_PHONG_DAI_DIEN_HOAC_DOC_LAP,
   ];
 
   const keyword = likePattern(q);

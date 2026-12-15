@@ -5,6 +5,7 @@ const {
   validateDichVuKSId,
   validateDichVuKSListQuery,
   validateDichVuKSBody,
+  validateDichVuKSCreateBody,
 } = require('./dichVuKSValidator');
 
 const baseBody = {
@@ -17,6 +18,8 @@ const baseBody = {
   dmdvks_ma: 'DVKS000001',
   khuMa: ['KHU0000001', 'KHU0000001', 'KHU0000002'],
 };
+
+const createBody = { ...baseBody, gdv_gia: '150000' };
 
 test('dichVuKS body: chuẩn hoá giờ và bỏ trùng khu', () => {
   const result = validateDichVuKSBody(baseBody);
@@ -108,4 +111,49 @@ test('dichVuKS id: rỗng hoặc quá 10 ký tự ⇒ 422', () => {
   assert.throws(() => validateDichVuKSId(''), (error) => error.status === 422);
   assert.throws(() => validateDichVuKSId('DVS00000011'), (error) => error.status === 422);
   assert.equal(validateDichVuKSId(' DVS0000001 '), 'DVS0000001');
+});
+
+test('dichVuKS create: thiếu giờ bắt đầu/kết thúc phục vụ ⇒ 422', () => {
+  assert.throws(
+    () =>
+      validateDichVuKSCreateBody({
+        ...createBody,
+        dvks_khunggiobatdauphucvu: '',
+        dvks_khunggiothoiphucvu: '',
+      }),
+    (error) =>
+      error.status === 422 &&
+      error.errors.some((item) => item.field === 'dvks_khunggiobatdauphucvu') &&
+      error.errors.some((item) => item.field === 'dvks_khunggiothoiphucvu')
+  );
+});
+
+test('dichVuKS create: thiếu giá ⇒ 422', () => {
+  assert.throws(
+    () => validateDichVuKSCreateBody({ ...createBody, gdv_gia: '' }),
+    (error) => error.status === 422 && error.errors.some((item) => item.field === 'gdv_gia')
+  );
+});
+
+test('dichVuKS create: giá âm ⇒ 422', () => {
+  assert.throws(
+    () => validateDichVuKSCreateBody({ ...createBody, gdv_gia: '-1' }),
+    (error) => error.status === 422 && error.errors.some((item) => item.field === 'gdv_gia')
+  );
+});
+
+test('dichVuKS create: đủ giờ + giá ⇒ trả gdv_gia dạng số', () => {
+  const result = validateDichVuKSCreateBody(createBody);
+  assert.equal(result.gdv_gia, 150000);
+});
+
+test('dichVuKS update: không bắt buộc giờ và giá (dữ liệu cũ vẫn sửa được)', () => {
+  const result = validateDichVuKSBody({
+    ...baseBody,
+    dvks_khunggiobatdauphucvu: '',
+    dvks_khunggiothoiphucvu: '',
+  });
+  assert.equal(result.dvks_khunggiobatdauphucvu, null);
+  assert.equal(result.dvks_khunggiothoiphucvu, null);
+  assert.equal(result.gdv_gia, undefined);
 });
