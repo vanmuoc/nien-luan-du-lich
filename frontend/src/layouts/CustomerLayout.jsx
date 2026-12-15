@@ -1,15 +1,38 @@
 // src/layouts/CustomerLayout.jsx
-import { useContext } from "react";
+import { useContext, useEffect, useRef } from "react";
 import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
 import { AuthContext } from "../contexts/AuthContext";
 
 /**
  * Khung trang dành cho khách: header + nội dung + footer (UC-KH-PHONG-01).
  * Chỉ đọc `user` từ AuthContext; không gọi API, không chứa nghiệp vụ.
+ *
+ * Header được đo chiều cao thật rồi ghi vào biến CSS `--app-header-h` để các khối `sticky`
+ * của trang con (header phụ ở trang chi tiết phòng) ghim **đúng ngay dưới** thanh menu —
+ * menu cao thấp khác nhau theo bề rộng và theo việc đã đăng nhập hay chưa, nên không
+ * hard-code được.
  */
 const CustomerLayout = () => {
   const { user, logout } = useContext(AuthContext);
   const navigate = useNavigate();
+  const headerRef = useRef(null);
+
+  useEffect(() => {
+    const el = headerRef.current;
+    if (!el) return undefined;
+
+    const ghiChieuCao = () => {
+      const cao = Math.round(el.getBoundingClientRect().height);
+      if (cao > 0) {
+        document.documentElement.style.setProperty("--app-header-h", `${cao}px`);
+      }
+    };
+
+    ghiChieuCao();
+    const quanSat = new ResizeObserver(ghiChieuCao);
+    quanSat.observe(el);
+    return () => quanSat.disconnect();
+  }, []);
 
   const laKhach = user?.role?.toLowerCase() === "customer";
 
@@ -20,7 +43,10 @@ const CustomerLayout = () => {
 
   return (
     <div className="flex min-h-dvh flex-col bg-background text-on-surface">
-      <header className="sticky top-0 z-40 border-b border-outline-variant/70 bg-surface-container-lowest/95 backdrop-blur">
+      <header
+        ref={headerRef}
+        className="sticky top-0 z-40 border-b border-outline-variant/70 bg-surface-container-lowest/95 backdrop-blur"
+      >
         <div className="flex w-full flex-wrap items-center gap-2 px-4 py-3 sm:gap-4 sm:px-6 lg:px-8">
           <Link to="/phong" className="flex min-w-0 items-center gap-2">
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary text-on-primary">

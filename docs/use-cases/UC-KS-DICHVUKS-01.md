@@ -98,7 +98,7 @@ Bốn cột `dvks_danhgia`, `dvks_luotxem`, `dvks_luotthich`, `dvks_luotmua` **k
 6. **Sửa**: drawer nạp dòng đang chọn (gồm `khu_ma` tách từ `khu_ma_list`); lưu thay toàn bộ liên kết khu trong cùng transaction; đổi danh mục thì badge đếm của cả hai danh mục được tải lại.
 7. **Xoá dịch vụ**: hỏi xác nhận; dòng cuối của trang cuối thì lùi 1 trang; nếu đã nằm trong chi tiết hoá đơn (`chitiethd_dv` RESTRICT) ⇒ 409, giữ nguyên bản ghi.
 8. **Xoá danh mục**: hộp xác nhận ghi rõ "n dịch vụ bên trong sẽ chuyển sang *Chưa phân loại* (không bị xoá)" — FK `dichvuks.dmdvks_ma` là `ON DELETE SET NULL`; sau khi xoá, nhóm *Chưa phân loại* xuất hiện ở cột trái và nhận đúng số dịch vụ.
-9. **Ảnh**: khi Thêm — chọn nhiều ảnh trong drawer, tải lên sau khi lưu; khi Sửa — tải ảnh mới (ảnh đầu thành ảnh chính), đặt ảnh chính (các ảnh khác bỏ cờ), xoá ảnh kèm xoá file trong `public/uploads`; trần 100 ảnh/dịch vụ.
+9. **Ảnh**: khi Thêm — chọn nhiều ảnh trong drawer, tải lên sau khi lưu; khi Sửa — ô chọn tệp nhận **nhiều ảnh một lần**, hiện lưới xem trước (khung 4:3, `object-contain`, đúng tỉ lệ) kèm nút bỏ từng tệp, bấm **Thêm N ảnh** thì tải lần lượt từng tệp (API nhận 1 tệp/request) và đếm tiến độ `2/5`; dịch vụ chưa có ảnh thì ảnh đầu tiên thành ảnh chính, đặt ảnh chính (các ảnh khác bỏ cờ), xoá ảnh kèm xoá file trong `public/uploads`; trần 100 ảnh/dịch vụ.
 10. **Giá**: thêm mốc giá (mặc định bây giờ), xoá từng mốc; danh sách sắp xếp mốc mới nhất trước.
 11. Lưu thành công ⇒ đóng drawer, toast, tải lại danh sách dịch vụ + badge đếm danh mục + số "Chưa phân loại".
 
@@ -159,6 +159,12 @@ Bốn cột `dvks_danhgia`, `dvks_luotxem`, `dvks_luotthich`, `dvks_luotmua` **k
 - [x] Given tải ảnh đầu tiên, Then ảnh đó có `dvksha_anhchinh = true`; đặt ảnh khác làm chính thì ảnh cũ thành `false`.
 - [x] Given chọn 2 ảnh ngay trong drawer Thêm rồi Lưu, Then dịch vụ được tạo và 2 dòng `dichvuks_hinhanh` xuất hiện (`sothutu` 0/1, ảnh 0 là ảnh chính); bỏ hết ảnh trước khi Lưu thì chỉ tạo dịch vụ.
 - [x] Given thêm 2 mốc giá, Then danh sách giá sắp xếp mốc mới nhất trước.
+- [x] Given chọn **2 tệp một lần** trong panel ảnh của dịch vụ đã lưu, Then lưới xem trước hiện đủ 2 ảnh
+  (khung 4:3 199×149, `object-contain` — ảnh ngang và ảnh dọc cùng khung, không cắt mép), nút đổi thành
+  **Thêm 2 ảnh**; bấm nút ⇒ 2 request `POST /hinh-anh` trả `201`, panel `Hình ảnh (2)` → `(4)`, DB có
+  `sothutu` 2 và 3, cả hai `anhchinh = false` (ảnh chính cũ giữ nguyên). Kiểm 16/12/2026 rồi xoá 2 ảnh thử.
+- [x] Given xoá ảnh vừa thêm, Then hộp xác nhận hiện ra, sau khi xác nhận panel về `(2)` và file trong
+  `backend/public/uploads/dichvuks` bị xoá theo (kiểm bằng `existsSync`).
 - [ ] Given tạo dịch vụ thiếu giờ bắt đầu/kết thúc, Then `422` và không có bản ghi `dichvuks` mới.
 - [ ] Given tạo dịch vụ thiếu giá, Then `422`; Given đủ thông tin + giá `150000`, Then `dichvuks` có 1 dòng và `gia_dich_vu` có đúng 1 mốc giá của dịch vụ đó.
 - [ ] Given sửa dịch vụ đã có (không gửi `gdv_gia`), Then lưu được và bảng giá giữ nguyên.

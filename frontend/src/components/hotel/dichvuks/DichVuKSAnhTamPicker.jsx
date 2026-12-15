@@ -30,12 +30,12 @@ const DichVuKSAnhTamPicker = ({ items, error, onAddFiles, onRemove }) => (
             key={item.key}
             className="overflow-hidden rounded-lg border border-outline-variant/60"
           >
-            <div className="relative h-24 w-full bg-surface-container-low">
+            <div className="relative aspect-[4/3] w-full bg-surface-container-low">
               <img
                 src={item.url}
                 alt={item.file.name}
                 loading="lazy"
-                className="h-full w-full object-cover"
+                className="h-full w-full object-contain"
               />
               {index === 0 && <span className={mainBadgeClass}>Chính</span>}
             </div>

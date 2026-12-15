@@ -2,30 +2,33 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import PhongGallery from "../../components/khachhang/PhongGallery";
-import PhongLichGiaCongKhai from "../../components/khachhang/PhongLichGiaCongKhai";
-import DichVuTheoKhu from "../../components/khachhang/DichVuTheoKhu";
+import KhoiDatPhong from "../../components/khachhang/KhoiDatPhong";
+import ChonDichVu from "../../components/khachhang/ChonDichVu";
+import TienNghiPhongCongKhai from "../../components/khachhang/TienNghiPhongCongKhai";
+import { chuanHoaSoLuong } from "../../components/khachhang/datPhong";
 import useChiTietPhongCongKhai from "../../hooks/useChiTietPhongCongKhai";
-import { assetUrl } from "../../config/assets";
 import {
   describeSlot,
   fmtTimeShort,
   formatVnd,
-  iconForTienNghi,
 } from "../../components/hotel/phong/phongShared";
 
 const SO_NGAY_CHON = [7, 14, 30];
 
 const ChiTietSkeleton = () => (
-  <div className="animate-pulse space-y-4 lg:grid lg:grid-cols-12 lg:gap-6 lg:space-y-0" aria-hidden="true">
-    <div className="space-y-4 lg:col-span-7 2xl:col-span-8">
-      <div className="aspect-[16/10] w-full rounded-2xl bg-surface-container-low" />
-      <div className="h-8 w-2/3 rounded bg-surface-container-low" />
-      <div className="h-4 w-1/2 rounded bg-surface-container-low" />
-      <div className="h-24 rounded-xl bg-surface-container-low" />
-    </div>
-    <div className="space-y-4 lg:col-span-5 2xl:col-span-4">
-      <div className="h-48 rounded-2xl bg-surface-container-low" />
-      <div className="h-64 rounded-2xl bg-surface-container-low" />
+  <div className="animate-pulse space-y-4" aria-hidden="true">
+    <div className="h-24 rounded-2xl bg-surface-container-low" />
+    <div className="grid gap-6 lg:grid-cols-12">
+      <div className="space-y-4 lg:col-span-7 2xl:col-span-6">
+        <div className="h-8 w-2/3 rounded bg-surface-container-low" />
+        <div className="h-6 w-1/2 rounded bg-surface-container-low" />
+        <div className="aspect-[16/10] w-full rounded-2xl bg-surface-container-low" />
+      </div>
+      <div className="space-y-4 lg:col-span-5 2xl:col-span-6">
+        <div className="h-28 rounded-xl bg-surface-container-low" />
+        <div className="h-32 rounded-xl bg-surface-container-low" />
+        <div className="h-28 rounded-xl bg-surface-container-low" />
+      </div>
     </div>
   </div>
 );
@@ -38,10 +41,142 @@ const HopRong = ({ icon, children }) => (
   </div>
 );
 
-const ChiTietPhong = () => {
-  const { phongMa } = useParams();
-  const [soNgay, setSoNgay] = useState(14);
+/**
+ * Header phụ của trang chi tiết phòng (UC-KH-PHONG-01 §5).
+ *
+ * Ghim ngay dưới thanh menu: `top` lấy từ biến CSS `--app-header-h` (chiều cao **thật** của
+ * header, `CustomerLayout` đo bằng `ResizeObserver`), nên menu xuống hai hàng trên mobile thì
+ * khối này vẫn ghim sát, không bị menu che.
+ *
+ * Nội dung là **toàn bộ** ô “Giá thấp nhất hôm nay” trước đây nằm ở cột phải (chốt 17/12/2026:
+ * bỏ ô đó, đưa lên thành header phụ). Chỉ nhận props, không gọi API (FE-CP-01).
+ */
+const ThanhGiaLienHe = ({ giaTu, khachSan, diaChi }) => (
+  <section
+    aria-label="Giá và liên hệ khách sạn"
+    className="sticky z-30 overflow-hidden rounded-2xl border border-outline-variant/70 bg-surface-container-lowest/95 shadow-sm backdrop-blur"
+    style={{ top: "var(--app-header-h, 60px)" }}
+  >
+    <div className="flex flex-col gap-2 px-3 py-2.5 sm:px-4 lg:flex-row lg:items-start lg:gap-6">
+      {/* Giá thấp nhất — phần khách cần thấy nhất khi cuộn */}
+      <div className="shrink-0 lg:border-r lg:border-outline-variant/60 lg:pr-6">
+        <p className="text-[11px] uppercase tracking-wide text-outline">
+          Giá thấp nhất hôm nay
+        </p>
+        {giaTu ? (
+          <p className="text-xl font-bold leading-tight text-primary sm:text-2xl">
+            {formatVnd(giaTu)} đ
+          </p>
+        ) : (
+          <p className="text-base font-semibold text-outline">Chưa có giá</p>
+        )}
+        <p className="text-[11px] text-on-surface-variant">
+          Giá theo từng khung giờ, chưa gồm phụ thu và giảm giá.
+        </p>
+      </div>
+
+      {/* Liên hệ khách sạn — nhãn và giá trị cùng dòng để khối ghim không cao quá */}
+      <dl className="grid min-w-0 flex-1 gap-x-4 gap-y-0.5 text-xs sm:grid-cols-2 sm:text-sm lg:grid-cols-4 lg:gap-x-6">
+        <div className="flex min-w-0 items-baseline gap-1">
+          <dt className="shrink-0 text-on-surface-variant">Khách sạn:</dt>
+          <dd className="min-w-0 break-words font-medium text-on-surface">
+            {khachSan.ks_ten}
+            {/* Đánh giá khách sạn (chốt 16/12/2026: chuyển từ khối dưới tên phòng lên đây) */}
+            <span className="ml-2 inline-flex items-baseline gap-0.5 align-baseline text-xs sm:text-sm">
+              <span
+                className="material-symbols-outlined text-[16px] text-amber-500"
+                aria-hidden="true"
+              >
+                star
+              </span>
+              <span className="sr-only">Đánh giá </span>
+              {Number(khachSan.ks_danhgia) > 0 ? (
+                <span className="font-semibold text-on-surface">
+                  {Number(khachSan.ks_danhgia).toFixed(1)}/5
+                </span>
+              ) : (
+                <span className="text-on-surface-variant">Chưa có đánh giá</span>
+              )}
+            </span>
+          </dd>
+        </div>
+        <div className="flex min-w-0 items-baseline gap-1">
+          <dt className="shrink-0 text-on-surface-variant">Điện thoại:</dt>
+          <dd className="min-w-0 break-words font-medium text-on-surface">
+            {khachSan.ks_sdt ? (
+              <a href={`tel:${khachSan.ks_sdt}`} className="hover:text-primary">
+                {khachSan.ks_sdt}
+              </a>
+            ) : (
+              "Chưa cập nhật"
+            )}
+          </dd>
+        </div>
+        <div className="flex min-w-0 items-baseline gap-1 sm:col-span-2 lg:col-span-1">
+          <dt className="shrink-0 text-on-surface-variant">Địa chỉ:</dt>
+          <dd className="min-w-0 break-words font-medium text-on-surface">
+            {diaChi || "Chưa cập nhật"}
+          </dd>
+        </div>
+        {khachSan.map_url ? (
+          <div className="flex min-w-0 items-baseline gap-1 sm:col-span-2 lg:col-span-1">
+            <dt className="shrink-0 text-on-surface-variant">Bản đồ:</dt>
+            <dd className="min-w-0 break-words font-medium">
+              <a
+                href={khachSan.map_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-primary hover:underline"
+              >
+                <span className="material-symbols-outlined text-[18px]">location_on</span>
+                Xem bản đồ
+              </a>
+            </dd>
+          </div>
+        ) : null}
+      </dl>
+    </div>
+
+    <p className="border-t border-outline-variant/60 bg-surface-container-low px-3 py-1.5 text-[11px] text-on-surface-variant sm:px-4">
+      Chức năng đặt phòng trực tuyến đang được hoàn thiện. Vui lòng liên hệ khách sạn để đặt
+      phòng.
+    </p>
+  </section>
+);
+
+const ChiTietPhongNoiDung = ({ phongMa, soNgay, onDoiSoNgay }) => {
+  /**
+   * Trang giữ lựa chọn (không phải `KhoiDatPhong`) vì khối `ChonDichVu` nằm riêng, ngay dưới
+   * tiện nghi, mà dòng tạm tính ở cuối vẫn phải cộng chung (UC-KH-DATPHONG-01). Đổi phòng hoặc
+   * đổi “Số ngày xem” thì khối này được dựng lại từ `key` ở `ChiTietPhong` (A6, A12).
+   */
+  const [daChon, setDaChon] = useState(() => new Set());
+  const [soLuongTheoMa, setSoLuongTheoMa] = useState(() => ({}));
   const { data, loading, error, reload } = useChiTietPhongCongKhai(phongMa, soNgay);
+
+  const doiChonO = (khoa) => {
+    setDaChon((truoc) => {
+      const sau = new Set(truoc);
+      if (sau.has(khoa)) sau.delete(khoa);
+      else sau.add(khoa);
+      return sau;
+    });
+  };
+
+  const doiSoLuong = (dvksMa, soLuong) => {
+    setSoLuongTheoMa((truoc) => {
+      const sau = { ...truoc };
+      const chuan = chuanHoaSoLuong(soLuong);
+      if (chuan) sau[dvksMa] = chuan;
+      else delete sau[dvksMa];
+      return sau;
+    });
+  };
+
+  const boChonTatCa = () => {
+    setDaChon(new Set());
+    setSoLuongTheoMa({});
+  };
 
   const quayLai = (
     <Link
@@ -121,13 +256,14 @@ const ChiTietPhong = () => {
         <span className="min-w-0 truncate font-medium text-on-surface">{phong.phong_ten}</span>
       </nav>
 
-      <div className="grid gap-6 lg:grid-cols-12">
-        {/* ===== Cột trái: ảnh + thông tin phòng ===== */}
+      {/* Header phụ: toàn bộ ô giá + liên hệ, ghim dưới thanh menu khi cuộn */}
+      <ThanhGiaLienHe giaTu={data.gia_tu} khachSan={khachSan} diaChi={diaChi} />
+
+      <div className="grid min-w-0 gap-6 lg:grid-cols-12">
+        {/* ===== Cột trái: ảnh + tên phòng (hẹp lại khi có cột phải để thấy đủ nội dung) ===== */}
         {/* `min-w-0`: cột grid mặc định `min-width: auto`, hàng ảnh thu nhỏ (shrink-0)
             sẽ đẩy cả trang rộng ra nếu thiếu (FE-RSP-02). */}
-        <div className="min-w-0 space-y-5 lg:col-span-7 2xl:col-span-8">
-          <PhongGallery anhPhong={anhPhong} ten={phong.phong_ten} />
-
+        <div className="min-w-0 space-y-5 lg:col-span-7 2xl:col-span-6">
           <header className="space-y-2">
             <div className="flex flex-wrap items-center gap-2">
               {phong.lp_ten && (
@@ -157,28 +293,14 @@ const ChiTietPhong = () => {
             <h1 className="text-2xl font-bold leading-snug text-on-surface sm:text-3xl">
               {phong.phong_ten}
             </h1>
-
-            <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-on-surface-variant">
-              <span className="inline-flex items-center gap-1">
-                <span className="material-symbols-outlined text-[18px]">apartment</span>
-                {khachSan.ks_ten}
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <span className="material-symbols-outlined text-[18px]">star</span>
-                {phong.so_danh_gia} đánh giá
-                {Number(khachSan.ks_danhgia) > 0
-                  ? ` · ${Number(khachSan.ks_danhgia).toFixed(1)}/5`
-                  : ""}
-              </span>
-            </p>
-
-            {diaChi && (
-              <p className="flex items-start gap-1 text-sm text-outline">
-                <span className="material-symbols-outlined text-[18px]">location_on</span>
-                <span className="min-w-0 break-words">{diaChi}</span>
-              </p>
-            )}
           </header>
+
+          {/* Ảnh nằm **dưới** tên phòng để mở trang là thấy ngay tên phòng (chốt 16/12/2026). */}
+          <PhongGallery anhPhong={anhPhong} ten={phong.phong_ten} />
+        </div>
+
+        {/* ===== Cột phải: tiện nghi, dịch vụ, khung giờ ===== */}
+        <div className="min-w-0 space-y-5 lg:col-span-5 2xl:col-span-6">
 
           <section aria-labelledby="tien-nghi-heading" className="space-y-3">
             <h2 id="tien-nghi-heading" className="text-lg font-semibold text-on-surface">
@@ -186,78 +308,19 @@ const ChiTietPhong = () => {
             </h2>
 
             {tienNghi.length ? (
-              <ul className="space-y-4">
-                {tienNghi.map((item) => {
-                  // Ảnh tiện nghi do khách sạn tải lên (`tiennghi_phong.pha_link`); API trả đủ bộ ảnh
-                  // trong `anh_list` (ảnh chính đứng đầu), nên khách xem được **tất cả** ảnh của
-                  // từng tiện nghi ở cỡ lớn. Không có ảnh thì chỉ hiện icon + tên như trước.
-                  const danhSachAnh = (Array.isArray(item.anh_list) ? item.anh_list : [])
-                    .map((anh, idx) => ({
-                      key: anh.pha_ma || `${item.tn_ma}-${idx}`,
-                      src: assetUrl(anh.link),
-                      mota: anh.mota || null,
-                      anhchinh: Boolean(anh.anhchinh),
-                    }))
-                    .filter((anh) => anh.src);
-
-                  return (
-                    <li
-                      key={item.tn_ma}
-                      className="rounded-2xl border border-outline-variant/60 bg-surface-container-lowest p-3 text-sm text-on-surface sm:p-4"
-                    >
-                      <div className="flex items-start gap-2">
-                        <span className="material-symbols-outlined text-[20px] text-primary">
-                          {iconForTienNghi(item.tn_ten)}
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <h3 className="break-words font-semibold">{item.tn_ten}</h3>
-                          {item.tn_mota && (
-                            <p className="break-words text-xs text-outline">{item.tn_mota}</p>
-                          )}
-                        </div>
-                        {danhSachAnh.length > 1 && (
-                          <span className="shrink-0 rounded-full bg-surface-container-low px-2 py-0.5 text-xs text-on-surface-variant">
-                            {danhSachAnh.length} ảnh
-                          </span>
-                        )}
-                      </div>
-
-                      {danhSachAnh.length > 0 && (
-                        <ul className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 2xl:grid-cols-3">
-                          {danhSachAnh.map((anh, idx) => (
-                            <li key={anh.key} className="min-w-0">
-                              <a
-                                href={anh.src}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                title={`Xem ảnh lớn: ${item.tn_ten}`}
-                                className="block overflow-hidden rounded-xl border border-outline-variant/50"
-                              >
-                                <img
-                                  src={anh.src}
-                                  alt={`${item.tn_ten} - ảnh ${idx + 1}`}
-                                  loading="lazy"
-                                  className="aspect-[16/10] w-full bg-surface-container-low object-contain"
-                                />
-                              </a>
-                              {anh.mota && (
-                                <p className="mt-1 break-words text-xs text-outline">{anh.mota}</p>
-                              )}
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
+              <TienNghiPhongCongKhai tienNghi={tienNghi} />
             ) : (
               <HopRong icon="checklist">Phòng chưa cập nhật tiện nghi.</HopRong>
             )}
           </section>
 
-          {/* Dịch vụ của khu chứa phòng — chỉ để xem (UC-KH-PHONG-02) */}
-          <DichVuTheoKhu khu={khu} dichVu={dichVu} />
+          {/* Dịch vụ chọn thêm nằm ngay dưới tiện nghi; dòng tạm tính vẫn ở cuối trang. */}
+          <ChonDichVu
+            khu={khu}
+            dichVu={dichVu}
+            soLuongTheoMa={soLuongTheoMa}
+            onDoiSoLuong={doiSoLuong}
+          />
 
           <section aria-labelledby="khung-gio-heading" className="space-y-3">
             <h2 id="khung-gio-heading" className="text-lg font-semibold text-on-surface">
@@ -265,7 +328,7 @@ const ChiTietPhong = () => {
             </h2>
 
             {khungGio.length ? (
-              <ul className="grid gap-2 sm:grid-cols-2 2xl:grid-cols-3">
+              <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-1 2xl:grid-cols-2">
                 {khungGio.map((kg) => {
                   const moTa = describeSlot(kg.kg_checkin, kg.kg_checkout);
                   return (
@@ -287,72 +350,9 @@ const ChiTietPhong = () => {
             )}
           </section>
         </div>
-
-        {/* ===== Cột phải: giá + liên hệ (dính khi cuộn trên màn rộng) ===== */}
-        <aside className="min-w-0 space-y-4 lg:col-span-5 2xl:col-span-4">
-          <div className="rounded-2xl border border-outline-variant/70 bg-surface-container-lowest p-4 shadow-sm lg:sticky lg:top-20">
-            <p className="text-xs text-outline">Giá thấp nhất hôm nay</p>
-            {data.gia_tu ? (
-              <p className="text-2xl font-bold text-primary">{formatVnd(data.gia_tu)} đ</p>
-            ) : (
-              <p className="text-lg font-semibold text-outline">Chưa có giá</p>
-            )}
-            <p className="mt-1 text-xs text-on-surface-variant">
-              Giá theo từng khung giờ, chưa gồm phụ thu và giảm giá.
-            </p>
-
-            <dl className="mt-3 space-y-1.5 border-t border-outline-variant/60 pt-3 text-sm">
-              <div className="flex items-start gap-2">
-                <dt className="w-24 shrink-0 text-on-surface-variant">Khách sạn</dt>
-                <dd className="min-w-0 break-words font-medium text-on-surface">{khachSan.ks_ten}</dd>
-              </div>
-              <div className="flex items-start gap-2">
-                <dt className="w-24 shrink-0 text-on-surface-variant">Điện thoại</dt>
-                <dd className="min-w-0 break-words font-medium text-on-surface">
-                  {khachSan.ks_sdt ? (
-                    <a href={`tel:${khachSan.ks_sdt}`} className="hover:text-primary">
-                      {khachSan.ks_sdt}
-                    </a>
-                  ) : (
-                    "Chưa cập nhật"
-                  )}
-                </dd>
-              </div>
-              <div className="flex items-start gap-2">
-                <dt className="w-24 shrink-0 text-on-surface-variant">Địa chỉ</dt>
-                <dd className="min-w-0 break-words font-medium text-on-surface">
-                  {diaChi || "Chưa cập nhật"}
-                </dd>
-              </div>
-              {khachSan.map_url ? (
-                <div className="flex items-start gap-2">
-                  <dt className="w-24 shrink-0 text-on-surface-variant">Bản đồ</dt>
-                  <dd className="min-w-0 break-words font-medium">
-                    <a
-                      href={khachSan.map_url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 text-primary hover:underline"
-                    >
-                      <span className="material-symbols-outlined text-[18px]">
-                        location_on
-                      </span>
-                      Xem bản đồ
-                    </a>
-                  </dd>
-                </div>
-              ) : null}
-            </dl>
-
-            <p className="mt-3 rounded-lg bg-surface-container-low px-3 py-2 text-xs text-on-surface-variant">
-              Chức năng đặt phòng trực tuyến đang được hoàn thiện. Vui lòng liên hệ khách sạn
-              để đặt phòng.
-            </p>
-          </div>
-        </aside>
       </div>
 
-      {/* ===== Lịch giá: bảng rộng nên nằm dưới, được phép cuộn ngang trong khung ===== */}
+      {/* ===== Lịch giá + tạm tính: bảng rộng nên nằm dưới, được phép cuộn ngang trong khung ===== */}
       <section aria-labelledby="lich-gia-heading" className="space-y-3">
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div>
@@ -368,7 +368,7 @@ const ChiTietPhong = () => {
             <span>Số ngày xem</span>
             <select
               value={soNgay}
-              onChange={(event) => setSoNgay(Number(event.target.value))}
+              onChange={(event) => onDoiSoNgay(Number(event.target.value))}
               className="min-w-[5rem] rounded-lg border border-outline-variant bg-surface-container-lowest px-2 py-1.5 pl-2 pr-8 text-sm text-on-surface"
             >
               {SO_NGAY_CHON.map((item) => (
@@ -380,9 +380,33 @@ const ChiTietPhong = () => {
           </label>
         </div>
 
-        <PhongLichGiaCongKhai lichGia={lichGia} khungGio={khungGio} />
+        <KhoiDatPhong
+          lichGia={lichGia}
+          khungGio={khungGio}
+          dichVu={dichVu}
+          daChon={daChon}
+          onDoiChon={doiChonO}
+          soLuongTheoMa={soLuongTheoMa}
+          onBoChonTatCa={boChonTatCa}
+        />
       </section>
     </div>
+  );
+};
+
+const ChiTietPhong = () => {
+  const { phongMa } = useParams();
+  const [soNgay, setSoNgay] = useState(14);
+
+  // `key`: đổi phòng hoặc đổi “Số ngày xem” ⇒ dựng lại khối chọn ⇒ lựa chọn ô/dịch vụ và popup
+  // đang mở đều reset (UC-KH-DATPHONG-01 A6, A12).
+  return (
+    <ChiTietPhongNoiDung
+      key={`${phongMa}|${soNgay}`}
+      phongMa={phongMa}
+      soNgay={soNgay}
+      onDoiSoNgay={setSoNgay}
+    />
   );
 };
 

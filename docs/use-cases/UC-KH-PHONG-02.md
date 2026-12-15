@@ -14,8 +14,9 @@
 ## §1. Mục tiêu
 
 Khách đang xem một phòng biết phòng đó thuộc **khu** nào và khu đó cung cấp **những dịch vụ gì**
-(tên, danh mục, mô tả, giờ phục vụ, số lượt tối đa/ngày, giá) để quyết định liên hệ khách sạn.
-Chỉ **xem**, chưa chọn và chưa đặt dịch vụ.
+(tên, danh mục, mô tả, giờ phục vụ, số lượt tối đa/ngày, giá).
+UC này chỉ định nghĩa **dữ liệu** trả về; giao diện chọn dịch vụ (checkbox + số lượng) và dòng tạm
+tính thuộc `UC-KH-DATPHONG-01`.
 
 ## §2. Tiền điều kiện
 
@@ -59,6 +60,18 @@ Không thêm tham số mới. Dùng đúng tham số của `UC-KH-PHONG-01`:
         "dmdvks_ten": "Dịch vụ ăn uống",
         "dmdvks_icon": "/uploads/icons/dvks-xxx.png",
         "anh_chinh": "/uploads/dichvuks/dvks-xxx.jpg",
+        "anh_list": [
+          {
+            "link": "/uploads/dichvuks/dvks-xxx.jpg",
+            "mota": "Ảnh chính buffet sáng",
+            "anhchinh": true
+          },
+          {
+            "link": "/uploads/dichvuks/dvks-yyy.jpg",
+            "mota": "Quầy buffet",
+            "anhchinh": false
+          }
+        ],
         "gio_bat_dau": "06:00:00",
         "gio_ket_thuc": "09:30:00",
         "soluot_toi_da": 50,
@@ -86,6 +99,9 @@ Quy tắc:
 - `gio_bat_dau`/`gio_ket_thuc`: chuỗi giờ của DB (`HH:MM:SS`), `null` khi khách sạn chưa nhập; giao diện
   chỉ hiện dòng giờ khi **có đủ cả hai**.
 - `anh_chinh`: ảnh chính (`dvksha_anhchinh DESC`) hoặc ảnh `sothutu` nhỏ nhất; `null` khi chưa có ảnh.
+- `anh_list`: **toàn bộ** ảnh của dịch vụ (`dichvuks_hinhanh`), ảnh chính đứng đầu rồi `sothutu ASC`,
+  tối đa 500 ảnh cho cả danh sách; mỗi phần tử `{ link, mota, anhchinh }`. Gom **một** truy vấn
+  `getAnhDichVuTheoKhu(dvksMaList)` cho cả khu để không N+1; mảng rỗng khi dịch vụ chưa có ảnh.
 - Không trả `dvks_danhgia`, `dvks_luotxem`, `dvks_luotthich`, `dvks_luotmua`, `ks_email`, `ks_hashpass`.
 - Danh sách `GET /api/cong-khai/phong` **không đổi** (không thêm `khu`/`dichVu`).
 
@@ -95,11 +111,16 @@ Quy tắc:
 2. Service kiểm phòng công khai, lấy `khu_ma` từ dòng phòng đã join sẵn `tang → khu`.
 3. Service gọi model `getDichVuTheoKhu(khu_ma)`: join `dichvuks_khu`, kèm danh mục (`dmdvks_ten`,
    `dmdvks_icon`), ảnh chính (`dichvuks_hinhanh`) và mốc giá mới nhất đã tới hạn (`gia_dich_vu`).
+   Sau đó gọi `getAnhDichVuTheoKhu(dvksMaList)` **một lần** để lấy `anh_list` cho mọi dịch vụ.
 4. Trả response có thêm `khu` + `dichVu` (cùng 1 request, không gọi thêm API).
-5. Giao diện hiện chip tên khu cạnh loại phòng và khối **“Dịch vụ của khu”** ngay dưới *Tiện nghi*:
-   thẻ gồm ảnh (hoặc icon danh mục), tên, nhãn danh mục, mô tả, giờ phục vụ, số lượt tối đa/ngày, giá.
-6. Khối này chỉ để xem: không checkbox, không ô số lượng, không “Tạm tính”; ghi chú liên hệ khách sạn
-   nằm ở cột giá sẵn có của trang.
+5. Giao diện hiện chip tên khu cạnh loại phòng; danh sách dịch vụ hiện trong khối **“Dịch vụ chọn
+   thêm”** ngay dưới bảng giá (gộp xuống dưới, không còn khối riêng ở cột trái): thẻ gồm ảnh (hoặc icon
+   danh mục), tên, nhãn danh mục, mô tả, giờ phục vụ, số lượt tối đa/ngày, đơn giá và checkbox chọn.
+6. Chọn dịch vụ thì hiện ô **số lượng** và tiền dịch vụ được cộng vào dòng tạm tính chung với tiền
+   phòng — chi tiết cách tính ở `UC-KH-DATPHONG-01`.
+7. Bấm **tên dịch vụ** mở popup `ChiTietDichVuModal` hiện toàn bộ trường của dòng `dichVu`, gồm **tất cả
+   ảnh** trong `anh_list` (khung lớn 16:10 + dải ảnh nhỏ, đều `object-contain`), mô tả đầy đủ, giờ phục
+   vụ, số lượt/ngày, khu, đơn giá — không cần API mới.
 
 ## §7. Luồng thay thế
 
@@ -130,9 +151,9 @@ trạng thái lỗi của trang chi tiết (không màn hình trắng).
 | Route | `backend/src/routes/khachhang/congKhaiRoutes.js` — `GET /phong/:phongMa` (không đổi) |
 | Controller | `backend/src/controllers/khachhang/congKhaiController.js` — `getChiTietPhong` (không đổi) |
 | Service | `backend/src/services/khachhang/phongCongKhaiService.js` — `getChiTietPhong` (thêm `khu`, `dichVu`) |
-| Model | `backend/src/models/khachhang/phongCongKhaiModel.js` — `SELECT_CONG_KHAI` (thêm `k.khu_ma`, `k.khu_ten`), `getDichVuTheoKhu(khuMa)` |
+| Model | `backend/src/models/khachhang/phongCongKhaiModel.js` - `SELECT_CONG_KHAI` (thêm `k.khu_ma`, `k.khu_ten`), `getDichVuTheoKhu(khuMa)`, `getAnhDichVuTheoKhu(dvksMaList)` |
 | Validator | `backend/src/validators/khachhang/congKhaiValidator.js` (không đổi) |
-| Frontend | `frontend/src/components/khachhang/DichVuTheoKhu.jsx`, `frontend/src/pages/khachhang/ChiTietPhong.jsx`, `frontend/src/hooks/useChiTietPhongCongKhai.js` (không đổi) |
+| Frontend | `frontend/src/components/khachhang/ChonDichVu.jsx` (thay `DichVuTheoKhu.jsx` đã gộp), `ChiTietDichVuModal.jsx` (popup chi tiết), `KhoiDatPhong.jsx`, `frontend/src/pages/khachhang/ChiTietPhong.jsx`, `frontend/src/hooks/useChiTietPhongCongKhai.js` (không đổi) |
 | Liên quan | `UC-KS-DICHVUKS-01` §4 (bắt buộc giờ + giá khi tạo dịch vụ) |
 
 ## §10. Tiêu chí nghiệm thu
@@ -142,24 +163,33 @@ trạng thái lỗi của trang chi tiết (không màn hình trắng).
 - [ ] Given dịch vụ chưa có mốc giá, Then `gia = null` và thẻ hiện “Chưa có giá” (không hiện `0 đ`).
 - [ ] Given dịch vụ có 2 mốc giá (một quá khứ, một tương lai), Then `gia` là mốc quá khứ gần nhất, không lấy mốc tương lai.
 - [ ] Given dịch vụ gắn 2 khu, Then phòng thuộc mỗi khu đều thấy dịch vụ đó.
-- [ ] Given màn hình 320 / 768 / 1440 / 2560px, Then lưới thẻ 1 → 2 → 3 cột, ảnh `loading="lazy"`, không cuộn ngang.
+- [ ] Given màn hình 320 / 768 / 1440 / 2560px, Then lưới thẻ 1 → 2 → 3 cột, ảnh `loading="lazy"` + `object-contain`, không cuộn ngang.
 - [ ] Given đang tải, Then trang hiện skeleton chi tiết cũ; lỗi mạng hiện trạng thái lỗi + nút thử lại.
-- [ ] Không có checkbox/số lượng/tạm tính trên khối dịch vụ; `npm test`, eslint, `npm run build` qua.
+- [ ] Thẻ dịch vụ có checkbox + ô số lượng (thuộc `UC-KH-DATPHONG-01`); checkbox `disabled` khi `gia = null`.
+- [x] Bấm tên dịch vụ mở popup hiện đủ trường của dòng `dichVu` (ảnh, mô tả, giờ, số lượt, khu, giá),
+  không gọi thêm API (`UC-KH-DATPHONG-01` §5).
+- [x] Given dịch vụ có **nhiều ảnh** (`anh_list` 4 phần tử, ảnh chính đứng đầu), Then popup hiện khung lớn
+  `object-contain` (518×324) + dải **4 ảnh nhỏ** (94×62, `object-contain`), bộ đếm `1 / 4`; bấm ảnh nhỏ
+  thứ 2 ⇒ bộ đếm `2 / 4` và ảnh lớn đổi đúng tệp; phím `←` về lại `1 / 4`; dịch vụ chỉ có 1 ảnh thì
+  `anh_list` có 1 phần tử, dải ảnh nhỏ và nút ◀ ▶ ẩn (kiểm 16/12/2026 trên `P0000140`).
+  `npm test`, eslint, `npm run build` qua.
 
 ## §11. Chênh lệch với code hiện tại
 
 - Trước UC này, `GET /api/cong-khai/phong/:phongMa` **không** trả khu và không trả dịch vụ; trang chi tiết không có khối dịch vụ.
-- Dữ liệu dev hiện tại: phòng công khai duy nhất `P0000140` thuộc `KHU0000002` — khu này **0 dịch vụ**;
-  dịch vụ duy nhất `DVS0000001` thuộc `KHU0000001` và **chưa có mốc giá**, 0 ảnh. Vì vậy kiểm thử trên
-  dữ liệu thật chỉ thấy trạng thái rỗng (A1); muốn thấy thẻ dịch vụ phải nhập dịch vụ + giá cho khu của
-  phòng công khai (khách sạn tự làm, UC này không tạo dữ liệu mồi).
+- Dữ liệu dev hiện tại (15/12/2026): `KHU0000001` có `DVS0000001` “Buffet sáng” 250.000 đ (ảnh chính có),
+  `KHU0000002` có `DVS0000002` “Buffet sáng” 250.000 đ — nên mỗi phòng công khai thấy đúng **1 thẻ dịch vụ
+  có giá**; trạng thái rỗng (A1) chỉ gặp khi khu chưa gắn dịch vụ.
 - Bảng giá dịch vụ chưa có cột **đơn vị tính** (lượt/người/giờ) nên giao diện chỉ hiện số tiền, không gắn hậu tố.
-- Chưa có luồng đặt dịch vụ/đặt phòng ⇒ UC này không lưu lựa chọn của khách.
+- Chưa có API đặt phòng: khối chọn dịch vụ (`UC-KH-DATPHONG-01`) chỉ tính tiền tại trình duyệt, không lưu
+  lựa chọn của khách và không trừ lượt phục vụ.
 
 ## §12. Câu hỏi mở
 
-- Không còn câu hỏi chặn. Đã chốt 15/12/2026: **chỉ cho xem** (không tick chọn, không số lượng, không tạm
-  tính); chỉ hiện ở **trang chi tiết phòng**; dịch vụ thiếu giá hiện “Chưa có giá”; chặn tạo dịch vụ thiếu
-  giờ/giá ở `UC-KS-DICHVUKS-01`; không cần tạo dữ liệu kiểm thử.
+- Không còn câu hỏi chặn. Đã chốt 15/12/2026: dữ liệu dịch vụ chỉ trả ở **trang chi tiết phòng**; dịch vụ
+  thiếu giá hiện “Chưa có giá”; chặn tạo dịch vụ thiếu giờ/giá ở `UC-KS-DICHVUKS-01`; không cần tạo dữ
+  liệu kiểm thử.
+- Cập nhật 15/12/2026: giao diện **không còn là khối chỉ-xem** — dịch vụ chọn được (checkbox + số lượng)
+  và cộng vào tạm tính theo `UC-KH-DATPHONG-01`.
 - Cần chốt sau (không chặn): đơn vị tính của giá dịch vụ; có thêm nhãn “Có dịch vụ” ở danh sách phòng
-  không; luồng chọn + đặt dịch vụ thuộc UC đặt phòng.
+  không; giới hạn số lượng theo `soluot_toi_da` không.

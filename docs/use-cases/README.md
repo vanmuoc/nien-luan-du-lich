@@ -36,6 +36,7 @@ Mỗi UC có đủ 13 mục §0–§12, theo `_TEMPLATE.md`. Mục không áp d�
 | `THONGBAO` | `thongbao_admin`, `thongbao_admin_ks`, `thongbao_admin_hinhanh`, `thongbao_admin_tepdinhkem` — `/admin/thong-bao`, `/hotel/thong-bao` |
 | `KIENNGHI` | `kiennghi`, `trang_thai_kien_nghi`, `kiennghi_traodoi`, `kiennghi_hinhanh`, `kiennghi_tepdinhkem` - `/admin/kien-nghi`, `/hotel/kien-nghi` |
 | `KHUNGGIO` | `phong_khung_gio`, `gia_phong` - `/hotel/khung-gio` |
+| `DATPHONG` | `gia_phong`, `dichvuks`, `gia_dich_vu` (chỉ đọc) - `/phong/:phongMa` |
 | `TAIKHOAN` | `khachhang`, `dia_chi`, `xa`, `tinh` — `/login`, `/register`, `/tai-khoan` |
 
 ## 5. Bảng truy vết
@@ -61,4 +62,5 @@ Mỗi UC có đủ 13 mục §0–§12, theo `_TEMPLATE.md`. Mục không áp d�
 | `UC-KH-TAIKHOAN-01` | Đăng nhập / đăng ký khách hàng bằng email | `POST /api/auth/customer/register`, `POST /api/auth/customer/login` | `/login`, `/register` | `implemented` |
 | `UC-KH-TAIKHOAN-02` | Trang tài khoản khách hàng: sửa hồ sơ (SĐT…), địa chỉ, đổi mật khẩu | `GET/PUT /api/auth/customer/profile`, `PUT /api/auth/customer/password`, `PUT /api/auth/customer/address` | `/tai-khoan` | `implemented` |
 | `UC-KH-PHONG-01` | Danh sách + chi tiết phòng công khai (chỉ phòng `TTDP03`) | `GET /api/cong-khai/phong`, `GET /api/cong-khai/phong/:ma` | `/phong`, `/phong/:phongMa` | `implemented` |
-| `UC-KH-PHONG-02` | Dịch vụ của khu hiển thị khi khách xem chi tiết phòng (chỉ xem) | `GET /api/cong-khai/phong/:ma` (thêm `khu`, `dichVu`) | `/phong/:phongMa` | `implemented` |
+| `UC-KH-PHONG-02` | Dịch vụ của khu hiển thị khi khách xem chi tiết phòng | `GET /api/cong-khai/phong/:ma` (thêm `khu`, `dichVu`) | `/phong/:phongMa` | `implemented` |
+| `UC-KH-DATPHONG-01` | Chọn khung giờ + chọn dịch vụ kèm số lượng, tạm tính = tiền phòng + tiền dịch vụ | Không có API mới (dùng `GET /api/cong-khai/phong/:ma`) | `/phong/:phongMa` | `implemented` |

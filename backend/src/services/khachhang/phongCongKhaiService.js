@@ -93,6 +93,21 @@ const PhongCongKhaiService = {
     const lichGia = buildLichGia({ tuNgay, soNgay, khungGio, giaRows });
     const item = toItem(phong);
 
+    // Ảnh của từng dịch vụ cho popup chi tiết bên trang khách — một truy vấn cho cả khu.
+    const anhDichVu = await PhongCongKhaiModel.getAnhDichVuTheoKhu(
+      dichVuRows.map((row) => row.dvks_ma)
+    );
+    const anhTheoDvks = new Map();
+    for (const row of anhDichVu) {
+      const list = anhTheoDvks.get(row.dvks_ma) || [];
+      list.push({
+        link: row.link,
+        mota: row.mota,
+        anhchinh: Boolean(row.anhchinh),
+      });
+      anhTheoDvks.set(row.dvks_ma, list);
+    }
+
     return {
       phong: {
         phong_ma: item.phong_ma,
@@ -129,6 +144,9 @@ const PhongCongKhaiService = {
         dmdvks_ten: row.dmdvks_ten,
         dmdvks_icon: row.dmdvks_icon,
         anh_chinh: row.anh_chinh,
+        // Toàn bộ ảnh của dịch vụ (ảnh chính đứng đầu, rồi `sothutu`) để popup bên trang
+        // khách xem được hết, không chỉ ảnh chính (UC-KH-DATPHONG-01 §5).
+        anh_list: anhTheoDvks.get(row.dvks_ma) || [],
         gio_bat_dau: row.gio_bat_dau,
         gio_ket_thuc: row.gio_ket_thuc,
         soluot_toi_da: toNumber(row.dvks_soluotphucphutoidatrongngay) ?? 0,

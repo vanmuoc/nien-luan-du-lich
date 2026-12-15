@@ -195,6 +195,33 @@ const PhongCongKhaiModel = {
   },
 
   /**
+   * Toàn bộ ảnh của **các dịch vụ** thuộc một khu (UC-KH-PHONG-02).
+   *
+   * Popup chi tiết dịch vụ của khách cần **tất cả** ảnh, không chỉ ảnh chính; gom một
+   * truy vấn cho cả danh sách dịch vụ để không N+1. Ảnh chính đứng đầu, rồi `sothutu`.
+   *
+   * @param {string[]} dvksMaList mã các dịch vụ đang trả cho khách
+   * @returns {Promise<Array>} `dvks_ma`, `link`, `mota`, `anhchinh`
+   */
+  getAnhDichVuTheoKhu: async (dvksMaList = []) => {
+    if (!dvksMaList.length) return [];
+    const { rows } = await db.query(
+      `SELECT dvks_ma, dvksha_link AS link, dvksha_mota AS mota,
+              dvksha_anhchinh AS anhchinh
+         FROM dichvuks_hinhanh
+        WHERE dvks_ma = ANY($1)
+          AND dvksha_link IS NOT NULL
+          AND dvksha_link <> ''
+        ORDER BY dvksha_anhchinh DESC NULLS LAST,
+                 dvksha_sothutu ASC NULLS LAST,
+                 dvksha_ma ASC
+        LIMIT 500`,
+      [dvksMaList]
+    );
+    return rows;
+  },
+
+  /**
    * Các dòng giá mặc định phủ khoảng [tuNgay, denNgay].
    * Ngày trả về dạng chuỗi `YYYY-MM-DD` (TO_CHAR) để không lệch múi giờ.
    */
