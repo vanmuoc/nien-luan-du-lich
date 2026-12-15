@@ -36,7 +36,7 @@ const DichVuTheoKhu = ({ khu = null, dichVu = [] }) => (
                   src={anh}
                   alt=""
                   loading="lazy"
-                  className="h-32 w-full object-cover"
+                  className="aspect-video w-full bg-surface-container-low object-contain"
                 />
               )}
 

@@ -5,6 +5,7 @@ import PhongGallery from "../../components/khachhang/PhongGallery";
 import PhongLichGiaCongKhai from "../../components/khachhang/PhongLichGiaCongKhai";
 import DichVuTheoKhu from "../../components/khachhang/DichVuTheoKhu";
 import useChiTietPhongCongKhai from "../../hooks/useChiTietPhongCongKhai";
+import { assetUrl } from "../../config/assets";
 import {
   describeSlot,
   fmtTimeShort,
@@ -185,23 +186,70 @@ const ChiTietPhong = () => {
             </h2>
 
             {tienNghi.length ? (
-              <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 2xl:grid-cols-4">
-                {tienNghi.map((item) => (
-                  <li
-                    key={item.tn_ma}
-                    className="flex items-start gap-2 rounded-xl border border-outline-variant/60 bg-surface-container-lowest px-3 py-2 text-sm text-on-surface"
-                  >
-                    <span className="material-symbols-outlined text-[20px] text-primary">
-                      {iconForTienNghi(item.tn_ten)}
-                    </span>
-                    <span className="min-w-0">
-                      <span className="block break-words font-medium">{item.tn_ten}</span>
-                      {item.tn_mota && (
-                        <span className="block text-xs text-outline">{item.tn_mota}</span>
+              <ul className="space-y-4">
+                {tienNghi.map((item) => {
+                  // Ảnh tiện nghi do khách sạn tải lên (`tiennghi_phong.pha_link`); API trả đủ bộ ảnh
+                  // trong `anh_list` (ảnh chính đứng đầu), nên khách xem được **tất cả** ảnh của
+                  // từng tiện nghi ở cỡ lớn. Không có ảnh thì chỉ hiện icon + tên như trước.
+                  const danhSachAnh = (Array.isArray(item.anh_list) ? item.anh_list : [])
+                    .map((anh, idx) => ({
+                      key: anh.pha_ma || `${item.tn_ma}-${idx}`,
+                      src: assetUrl(anh.link),
+                      mota: anh.mota || null,
+                      anhchinh: Boolean(anh.anhchinh),
+                    }))
+                    .filter((anh) => anh.src);
+
+                  return (
+                    <li
+                      key={item.tn_ma}
+                      className="rounded-2xl border border-outline-variant/60 bg-surface-container-lowest p-3 text-sm text-on-surface sm:p-4"
+                    >
+                      <div className="flex items-start gap-2">
+                        <span className="material-symbols-outlined text-[20px] text-primary">
+                          {iconForTienNghi(item.tn_ten)}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <h3 className="break-words font-semibold">{item.tn_ten}</h3>
+                          {item.tn_mota && (
+                            <p className="break-words text-xs text-outline">{item.tn_mota}</p>
+                          )}
+                        </div>
+                        {danhSachAnh.length > 1 && (
+                          <span className="shrink-0 rounded-full bg-surface-container-low px-2 py-0.5 text-xs text-on-surface-variant">
+                            {danhSachAnh.length} ảnh
+                          </span>
+                        )}
+                      </div>
+
+                      {danhSachAnh.length > 0 && (
+                        <ul className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 2xl:grid-cols-3">
+                          {danhSachAnh.map((anh, idx) => (
+                            <li key={anh.key} className="min-w-0">
+                              <a
+                                href={anh.src}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                title={`Xem ảnh lớn: ${item.tn_ten}`}
+                                className="block overflow-hidden rounded-xl border border-outline-variant/50"
+                              >
+                                <img
+                                  src={anh.src}
+                                  alt={`${item.tn_ten} - ảnh ${idx + 1}`}
+                                  loading="lazy"
+                                  className="aspect-[16/10] w-full bg-surface-container-low object-contain"
+                                />
+                              </a>
+                              {anh.mota && (
+                                <p className="mt-1 break-words text-xs text-outline">{anh.mota}</p>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
                       )}
-                    </span>
-                  </li>
-                ))}
+                    </li>
+                  );
+                })}
               </ul>
             ) : (
               <HopRong icon="checklist">Phòng chưa cập nhật tiện nghi.</HopRong>

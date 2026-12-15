@@ -15,7 +15,7 @@ const PhongCard = ({ phong }) => {
     <article className="group flex flex-col overflow-hidden rounded-2xl border border-outline-variant/70 bg-surface-container-lowest shadow-sm transition hover:border-primary/40 hover:shadow-md">
       <Link
         to={`/phong/${encodeURIComponent(phong.phong_ma)}`}
-        className="block overflow-hidden bg-surface-container-high"
+        className="block overflow-hidden bg-surface-container-low"
         tabIndex={-1}
         aria-hidden="true"
       >
@@ -24,7 +24,7 @@ const PhongCard = ({ phong }) => {
             src={anh}
             alt={phong.phong_ten}
             loading="lazy"
-            className="aspect-[16/10] w-full object-cover transition duration-300 group-hover:scale-[1.03]"
+            className="aspect-[16/10] w-full object-contain"
           />
         ) : (
           <div className="flex aspect-[16/10] w-full items-center justify-center text-outline">

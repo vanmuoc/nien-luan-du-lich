@@ -119,31 +119,24 @@ const PhongCongKhaiModel = {
   },
 
   /**
-   * Tiện nghi của phòng (kèm ảnh tiện nghi nếu có).
+   * Tiện nghi của phòng, **mỗi ảnh một dòng** (ảnh chính đứng đầu trong từng tiện nghi).
    *
-   * Một tiện nghi có thể có **nhiều ảnh** (mỗi ảnh là một dòng `tiennghi_phong` với `pha_ma`
-   * khác nhau, PK là `(tn_ma, phong_ma, pha_ma)`), nên phải gộp về một dòng mỗi `tn_ma`:
-   * ảnh lấy ảnh chính (`pha_anhchinh` trước, rồi `pha_sothutu`, rồi `pha_ma`).
-   * Không gộp thì giao diện vẽ lặp cùng một tiện nghi và React báo trùng `key`.
+   * `tiennghi_phong` có PK `(tn_ma, phong_ma, pha_ma)`: một tiện nghi có nhiều ảnh là nhiều dòng,
+   * và một tiện nghi chưa có ảnh vẫn có dòng với `pha_link` rỗng. Model trả rows thô đã sắp thứ tự,
+   * service gộp lại bằng `shared/utils/tienNghiCongKhai.groupTienNghi` (một mục mỗi `tn_ma`,
+   * `anh_list` giữ đủ ảnh) — không gộp thì giao diện vẽ lặp cùng một tiện nghi và React báo trùng `key`.
    */
   getTienNghi: async (phongMa) => {
     const { rows } = await db.query(
       `SELECT tp.tn_ma, tn.tn_ten, tn.tn_mota,
-              (SELECT p2.pha_link
-                 FROM tiennghi_phong p2
-                WHERE p2.phong_ma = tp.phong_ma
-                  AND p2.tn_ma = tp.tn_ma
-                  AND p2.pha_link IS NOT NULL
-                  AND p2.pha_link <> ''
-                ORDER BY p2.pha_anhchinh DESC, p2.pha_sothutu ASC NULLS LAST, p2.pha_ma ASC
-                LIMIT 1) AS pha_link,
-              MIN(tp.tn_sothutu) AS tn_sothutu
+              tp.pha_ma, tp.pha_link, tp.pha_mota, tp.pha_anhchinh, tp.pha_sothutu,
+              tp.tn_sothutu
          FROM tiennghi_phong tp
          JOIN tien_nghi tn ON tn.tn_ma = tp.tn_ma
         WHERE tp.phong_ma = $1
-        GROUP BY tp.phong_ma, tp.tn_ma, tn.tn_ten, tn.tn_mota
-        ORDER BY MIN(tp.tn_sothutu) ASC NULLS LAST, tn.tn_ten ASC
-        LIMIT 200`,
+        ORDER BY MIN(tp.tn_sothutu) OVER (PARTITION BY tp.tn_ma) ASC NULLS LAST, tn.tn_ten ASC,
+                 tp.pha_anhchinh DESC, tp.pha_sothutu ASC NULLS LAST, tp.pha_ma ASC
+        LIMIT 500`,
       [phongMa]
     );
     return rows;

@@ -1,4 +1,5 @@
 // src/components/common/Crud/CrudDrawer.jsx
+import { useEffect, useRef } from "react";
 import CenterModal from "../CenterModal";
 
 const CrudDrawer = ({
@@ -13,6 +14,18 @@ const CrudDrawer = ({
   submitting = false,
   submitLabel,
 }) => {
+  const formRef = useRef(null);
+
+  /**
+   * Lưu thất bại ⇒ cuộn form về đầu để thấy trọn cảnh báo.
+   * Vì sao cần: form dài hơn 80dvh nên người dùng đã cuộn xuống, banner lỗi
+   * nằm ở đầu vùng cuộn sẽ bị che (UC-KS-KHUNGGIO-01 §10).
+   */
+  useEffect(() => {
+    if (!error || !formRef.current) return;
+    formRef.current.scrollTo({ top: 0, behavior: "smooth" });
+  }, [error]);
+
   return (
     // Popup giữa màn hình 80vw × 80dvh (mobile 92vw × 88dvh) — FE-RSP-22.
     // Giữ nguyên toàn bộ form, nút bấm và logic của nơi gọi.
@@ -36,9 +49,16 @@ const CrudDrawer = ({
         </button>
       </div>
 
-      <form className="flex-1 space-y-5 overflow-y-auto p-4 sm:p-6" onSubmit={onSubmit}>
+      <form
+        ref={formRef}
+        className="flex-1 space-y-5 overflow-y-auto p-4 sm:p-6"
+        onSubmit={onSubmit}
+      >
         {error && (
-          <div className="rounded-lg bg-error-container p-3 text-on-error-container text-sm">
+          <div
+            role="alert"
+            className="rounded-lg bg-error-container p-3 text-on-error-container text-sm"
+          >
             {error}
           </div>
         )}

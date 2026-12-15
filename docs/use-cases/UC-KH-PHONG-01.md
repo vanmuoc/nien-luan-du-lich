@@ -94,7 +94,19 @@ Chi tiết - `200`:
     "phong": { "phong_ma": "P0000140", "phong_ten": "Phòng Phổ Thông", "phong_succhua": 2, "lp_ten": "Single Room", "dmp_ten": "Phòng Giường Đơn", "so_danh_gia": 0, "phong_danhgia": 0 },
     "khachSan": { "ks_ma": "KS00000002", "ks_ten": "Khách Sạn Châu Á", "ks_sdt": "0798239093", "ks_danhgia": 0, "dia_chi": "Ấp trường Khánh 1", "xa_ten": "Thạnh Hòa", "th_ten": "Cần Thơ", "map_url": "https://www.google.com/maps/place/..." },
     "anhPhong": [{ "haphong_ma": "HP0000019", "link": "/uploads/hinhanh_phong/hap-xxx.jpg", "mota": null, "anhchinh": true, "sothutu": 1 }],
-    "tienNghi": [{ "tn_ma": "TN0000001", "tn_ten": "Wifi", "tn_mota": null, "anh": null }],
+    "tienNghi": [
+      {
+        "tn_ma": "TNP020",
+        "tn_ten": "Ban công / Cửa sổ Panorama",
+        "tn_mota": "Không gian ngắm cảnh quan bên ngoài phòng",
+        "anh": "/uploads/tiennghi_phong/tnp-1836b4df-f231-4da3-b7f1-141be39830e5.jpg",
+        "anh_list": [
+          { "pha_ma": "PHA907EC62", "link": "/uploads/tiennghi_phong/tnp-1836b4df-f231-4da3-b7f1-141be39830e5.jpg", "mota": null, "anhchinh": true, "sothutu": 1 },
+          { "pha_ma": "PHA9863490", "link": "/uploads/tiennghi_phong/tnp-e1de1002-764d-4e58-95f6-b1fde53efb7f.jpg", "mota": null, "anhchinh": false, "sothutu": 2 }
+        ]
+      },
+      { "tn_ma": "TNP001", "tn_ten": "Wifi", "tn_mota": null, "anh": null, "anh_list": [] }
+    ],
     "khungGio": [{ "kg_ma": "KG00000003", "kg_ten": "Qua đêm", "kg_checkin": "18:00:00", "kg_checkout": "06:00:00" }],
     "lichGia": [
       { "ngay": "2026-12-15", "mucGia": [{ "kg_ma": "KG00000003", "gia": 500000 }] }
@@ -115,10 +127,47 @@ Quy tắc chọn giá:
   `gp_ten_dot = 'MẶC ĐỊNH'` phủ ngày đó; nhiều dòng phủ (không nên xảy ra) thì chọn `gp_ngaybatdau` lớn nhất, rồi `gp_id` lớn nhất. Không có dòng ⇒ `gia = null` (giao diện hiện “—”).
 - Ngày trả về dạng `YYYY-MM-DD` (dùng `formatDateOnly`), không dùng `toISOString()`.
 - `anh_chinh` = ảnh có `anhchinh = true`, nếu không có thì ảnh `sothutu` nhỏ nhất.
-- `tienNghi`: mỗi tiện nghi **một dòng** dù tiện nghi đó có nhiều ảnh (`tiennghi_phong` có PK
-  `(tn_ma, phong_ma, pha_ma)` nên một tiện nghi nhiều ảnh là nhiều dòng); `anh` = ảnh tiện nghi chính
-  (`pha_anhchinh = true` trước, rồi `pha_sothutu`, rồi `pha_ma`), không có ảnh ⇒ `null`.
-  Thứ tự dòng theo `tn_sothutu` rồi tên tiện nghi.
+- **Bảng giá — chọn khung giờ (chuẩn bị đặt phòng, `PhongLichGiaCongKhai`)**: mỗi **dòng là một
+  ngày**, mỗi **cột là một khung giờ** (tên + `checkin–checkout` ở đầu cột), cột “Ngày” dính trái khi
+  cuộn ngang; cột “Ngày” co theo nội dung (`w-[1%] whitespace-nowrap`) để không chiếm nửa bảng.
+  Cột khung giờ **luôn xếp tăng dần theo giờ nhận phòng** (`kg_checkin`): API đã `ORDER BY kg_checkin
+  ASC, kg_ma ASC`, giao diện **sắp lại lần nữa** (`cotKhungGio`) để thêm khung giờ mới vẫn chen đúng
+  chỗ, không nằm cuối bảng; khung qua đêm (`18:00–06:00`) đứng cuối vì xét theo giờ nhận phòng, giờ
+  hỏng (`null`) xuống cuối. Mỗi ô là một **nút chọn** (`button` + `aria-pressed`):
+  - Ô **đã chọn**: nền `primary/10`, viền trong `primary`, icon `check_circle`; bấm lại để bỏ chọn.
+  - Chọn **nhiều ô, nhiều ngày**; dưới bảng hiện “Đã chọn N khung giờ”, “Tạm tính X đ” và nút “Bỏ chọn”.
+  - Ô **đã qua** (ngày < hôm nay, hoặc hôm nay mà giờ trả phòng đã qua; khung qua đêm `checkout <= checkin`
+    vẫn tính là chưa qua) ⇒ khoá, mờ, icon `block`, tooltip “Khung giờ đã qua”.
+  - Ô **chưa có giá** (`gia = null`) ⇒ khoá, hiện “Chưa có giá”, tooltip “Khách sạn chưa đặt giá”.
+  - Giá vẫn hiện trong ô (để khách thấy trước khi chọn); **chưa** hiện trạng thái còn trống/đã bán và
+    **chưa** gọi API đặt phòng.
+- `khungGio` = `phong_khung_gio` của khách sạn, **chỉ đọc**, sắp `kg_checkin ASC, kg_ma ASC` (giới hạn
+  50 khung giờ). Giao diện sắp lại cùng quy tắc trước khi vẽ cột để không phụ thuộc thứ tự response.
+- `anhPhong` sắp ảnh chính trước (xem §9 `getAnhPhong`). Thư viện ảnh ở đầu trang chi tiết
+  (`PhongGallery`): khung ngoài **16:10 cố định** bo `rounded-3xl`, viền `outline-variant/70`, nền
+  chuyển sắc rất nhẹ (`surface-container-low → surface-container`) làm mat và `shadow-sm`; ảnh bên
+  trong `object-contain` + `rounded-xl` nên **luôn đúng tỉ lệ gốc**, phần thừa nằm trong mat (không
+  phải mảng xám đậm). Khung cố định nên tự chuyển ảnh không làm trang nhảy. Fade 500ms, **tự chuyển
+  sau 4 giây** (dừng khi tab bị ẩn), có nút ◀ ▶, nút tạm dừng/tiếp tục, bộ đếm `x / n`, chấm vị trí
+  và dải ảnh nhỏ (bấm ảnh nhỏ hoặc nút thì đồng hồ 4 giây đếm lại từ đầu, dải ảnh tự cuộn để ảnh đang
+  xem nằm giữa). Ảnh nhỏ: `h-16 w-24`, viền `outline-variant/50`, ảnh đang xem viền `primary`.
+  Ảnh lớn bấm mở ảnh gốc ở tab mới; phòng chưa có ảnh ⇒ ô giữ chỗ “Phòng chưa có ảnh”.
+- **Tỉ lệ ảnh (mọi ảnh khách nhìn thấy)**: luôn hiện **đúng tỉ lệ gốc**, không cắt, không kéo giãn.
+  Ảnh trong khung cố định (thẻ phòng ở danh sách, ảnh tiện nghi, ảnh dịch vụ, ảnh nhỏ trong thư viện)
+  dùng `object-contain` trên nền `surface-container-low` (nền mat rất nhẹ, không dùng
+  `surface-container-high` vì thành mảng xám) để phần thừa hoà vào nền. Ảnh dịch vụ dùng khung
+  `aspect-video` thay cho chiều cao cứng `h-32` (khung `h-32` bóp ảnh 3:2). **Cấm** `object-cover` và
+  hiệu ứng phóng to cắt mép ảnh ở màn khách.
+- `tienNghi`: mỗi tiện nghi **một mục** dù tiện nghi đó có nhiều ảnh (`tiennghi_phong` có PK
+  `(tn_ma, phong_ma, pha_ma)` nên một tiện nghi nhiều ảnh là nhiều dòng); model trả rows thô, service
+  gộp bằng `groupTienNghi` (`shared/utils/tienNghiCongKhai.js`):
+  - `anh_list` = **toàn bộ** ảnh của tiện nghi, ảnh chính đứng đầu (`pha_anhchinh = true` trước, rồi
+    `pha_sothutu`, rồi `pha_ma`), mỗi phần tử `{ pha_ma, link, mota, anhchinh, sothutu }`, bỏ ảnh
+    trùng đường dẫn; tiện nghi chưa có ảnh ⇒ `[]`.
+  - `anh` = `anh_list[0].link` (ảnh chính) để nơi khác dùng nhanh, không có ảnh ⇒ `null`.
+  - Thứ tự mục theo `tn_sothutu` rồi tên tiện nghi. Giao diện hiện **tất cả ảnh** của từng tiện nghi
+    ở cỡ lớn (lưới 1 cột < 640px, `sm:2`, `2xl:3`), bấm ảnh mở ảnh gốc ở tab mới; `anh_list` rỗng
+    thì chỉ hiện icon + tên tiện nghi.
 - `khachSan.map_url` = `dia_chi.dc_gps` của khách sạn (link bản đồ khách sạn tự nhập ở hồ sơ), đã
   chuẩn hoá bằng `normalizeMapUrl`: chỉ nhận `http:`/`https:`, thiếu hoặc sai scheme ⇒ `null` và giao
   diện **ẩn** dòng “Bản đồ”. Không trả `dc_gps` thô ngoài trường này.
@@ -161,7 +210,7 @@ Quy tắc chọn giá:
 | Service | `backend/src/services/khachhang/phongCongKhaiService.js` — `getDanhSachPhong`, `getChiTietPhong` (dựng `lichGia`, chọn `gia_tu`) |
 | Model | `backend/src/models/khachhang/phongCongKhaiModel.js` — `listCongKhai`, `findCongKhai`, `getAnhPhong`, `getTienNghi`, `getKhungGio`, `getGiaMacDinh`, `getDichVuTheoKhu` |
 | Validator | `backend/src/validators/khachhang/congKhaiValidator.js` (+ `.test.js`) |
-| Shared | `backend/src/shared/utils/paging.js` (`parsePaging`, `buildMeta`), `search.js` (`likePattern`), `dateOnly.js`, `lichGiaCongKhai.js`, `phongCongKhai.js` (quy tắc phòng bán được, dùng chung với `phongModel.js` + `duyetPhongModel.js`), `mapLink.js` (`normalizeMapUrl` — chỉ nhận link `http(s)`) (+ `.test.js` mỗi file) |
+| Shared | `backend/src/shared/utils/paging.js` (`parsePaging`, `buildMeta`), `search.js` (`likePattern`), `dateOnly.js`, `lichGiaCongKhai.js`, `phongCongKhai.js` (quy tắc phòng bán được, dùng chung với `phongModel.js` + `duyetPhongModel.js`), `mapLink.js` (`normalizeMapUrl` — chỉ nhận link `http(s)`), `tienNghiCongKhai.js` (`groupTienNghi` — gộp tiện nghi theo `tn_ma`, giữ đủ `anh_list`) (+ `.test.js` mỗi file) |
 | Frontend | `frontend/src/pages/khachhang/DanhSachPhong.jsx`, `ChiTietPhong.jsx`, `frontend/src/hooks/useChiTietPhongCongKhai.js`, `frontend/src/hooks/usePagedList.js` (dùng lại cho danh sách), `frontend/src/services/khachhang/congKhaiService.js`, `frontend/src/components/khachhang/{PhongCard,PhongGallery,PhongLichGiaCongKhai,DichVuTheoKhu}.jsx`, `frontend/src/layouts/CustomerLayout.jsx`, `frontend/src/routes/AppRoutes.jsx` |
 
 > Tên service FE là `congKhaiService.js` (không phải `phongService.js`) để không trùng tên với
@@ -173,8 +222,31 @@ Quy tắc chọn giá:
   `TTDP03` (`P0000131`, `P0000132`, `P0000136`, `P0000137`, `P0000139`, `P0000140`), `total = 6`.
 - [x] Given phòng vật lý `P0000141`–`P0000145` (thuộc nhóm có đại diện `P0000140`), When gọi danh sách/chi tiết,
   Then không xuất hiện (`total` không tăng) và chi tiết trả `404`.
-- [x] Given phòng `P0000131` có 3 ảnh cho cùng tiện nghi `TNP020`, When gọi chi tiết, Then `tienNghi`
-  có đúng **1** dòng `TNP020` và `anh` là ảnh `pha_anhchinh = true`; giao diện không còn cảnh báo trùng `key`.
+- [x] Given ảnh phòng 1280×853 (tỉ lệ 1,5) hiện trong khung 16:10, When mở trang chi tiết, Then ảnh
+  **giữ đúng tỉ lệ gốc** (`object-fit: contain`, không cắt, không kéo giãn — thừa chỗ thì để trống);
+  ảnh tiện nghi, ảnh dịch vụ, ảnh nhỏ trong thư viện và thẻ phòng ở danh sách cũng dùng `contain`,
+  không còn `object-cover` ở màn khách.
+- [x] Given ảnh dọc 576×768 (tỉ lệ 0,75) trong `P0000136`, When xem thư viện ảnh, Then ảnh hiện đủ,
+  không méo; khung ngoài vẫn 16:10 với viền `outline-variant/70` + nền mat chuyển sắc, phần thừa
+  nằm trong mat chứ không thành mảng xám đậm.
+- [x] Given bảng giá 5 khung giờ × 14 ngày, When khách bấm 3 ô ở 2 ngày khác nhau, Then cả 3 ô hiện
+  trạng thái đã chọn (nền `primary/10` + viền + `check_circle`), dòng tổng hiện “Đã chọn 3 khung giờ”
+  và “Tạm tính” đúng bằng tổng 3 giá; bấm lại một ô thì bỏ chọn; bấm “Bỏ chọn” thì về 0.
+- [x] Given khách sạn có nhiều khung giờ trả về **lộn thứ tự** (08:00, 18:00, 12:00), When mở bảng giá,
+  Then cột hiện **tăng dần theo giờ nhận phòng** (08:00 → 12:00 → 18:00), khung qua đêm đứng cuối.
+- [x] Given ô của ngày trước hôm nay hoặc ô hôm nay có giờ trả phòng đã qua, When bấm, Then ô bị khoá
+  (`disabled`, không đổi lựa chọn, icon `block`, tooltip “Khung giờ đã qua”); khung qua đêm
+  (`21:00–07:00`) của hôm nay vẫn chọn được.
+- [x] Given ô có `gia = null`, Then ô hiện “Chưa có giá”, bị khoá và không cộng vào “Tạm tính”.
+- [x] Given phòng có ≥ 2 ảnh (`P0000140` có 7 ảnh), When mở trang chi tiết và không bấm gì, Then
+  thư viện ảnh tự chuyển sang ảnh kế sau **4 giây**, bộ đếm đổi `1 / 7 → 2 / 7`; bấm ◀ ▶ hoặc ảnh nhỏ
+  thì chuyển đúng ảnh và đồng hồ 4 giây đếm lại; bấm nút tạm dừng thì ảnh đứng yên.
+- [x] Given tiện nghi có nhiều ảnh (`P0000131` / `TNP020` có 3 ảnh), When mở trang chi tiết, Then `tienNghi`
+  có đúng **1** mục `TNP020` với `anh_list` **3 ảnh** (ảnh `pha_anhchinh = true` đứng đầu) và giao diện
+  vẽ **cả 3 ảnh** ở cỡ lớn (1 cột < 640px, `sm:2`, `2xl:3`), bấm ảnh mở ảnh gốc ở tab mới;
+  không còn cảnh báo trùng `key`.
+- [x] Given tiện nghi không có ảnh (`P0000140`), When mở trang chi tiết, Then `anh_list = []`,
+  `anh = null` và ô tiện nghi chỉ hiện icon + tên (không có ảnh vỡ).
 - [x] Given khách sạn có `dia_chi.dc_gps` là link Google Maps, When gọi chi tiết, Then `khachSan.map_url`
   đúng link đó và thẻ liên hệ hiện “Xem bản đồ” mở tab mới (`rel="noopener noreferrer"`);
   When `dc_gps` rỗng hoặc không phải `http(s)`, Then `map_url = null` và dòng “Bản đồ” bị ẩn.
@@ -190,7 +262,13 @@ Quy tắc chọn giá:
 
 - Chưa có endpoint công khai nào: mọi route phòng hiện đều `verifyToken + requireRole('hotel')`.
 - Chưa có layout/route cho khách; `Home.jsx` chỉ là trang chọn vai trò.
-- **Chưa có thông tin “còn trống / đã đặt”**: `chitiethd_phong` không có cột ngày sử dụng nên chưa xác định được ô giờ đã bán. UC này chỉ hiện giá, chưa hiện trạng thái ô và chưa cho đặt.
+- **Chưa có thông tin “còn trống / đã đặt”**: `chitiethd_phong` không có cột ngày sử dụng nên chưa xác định được ô giờ đã bán. UC này chỉ hiện giá; bảng giá cho **bấm chọn ô** (chọn nhiều ngày/khung giờ, có “Tạm tính”) nhưng **chưa gọi API đặt phòng, chưa giữ chỗ** — chức năng đặt phòng cần UC riêng.
+- **Dữ liệu thử khung giờ**: `KS00000002` chỉ có 1 khung giờ (`KG00000003` “Qua đêm” 18:00–06:00),
+  `KS0000001` có 2 (`KG00000001` 08:30–10:30, `KG00000002` 11:00–13:30, tên còn kèm chữ “2T”).
+  Để thử bảng nhiều cột, file `backend/db/migrations/008_them_khung_gio_test_ks0000002.sql` thêm 3
+  khung giờ (08:00–12:00, 12:00–16:00, 16:00–18:00) + giá mặc định cho `P0000136/137/139/140` —
+  **chờ người dùng chạy**, AI không ghi CSDL (`DB-RO-01..07`). Giá đặt ≥ giá thấp nhất hiện có để
+  “Giá từ” ở danh sách không đổi (`P0000136/137` 799.000, `P0000139/140` 500.000).
 - Chưa có slug cho phòng/khách sạn nên URL dùng mã (`/phong/P0000140`); muốn URL đẹp như localhome phải thêm cột slug (việc riêng).
 - Dữ liệu hiện rất mỏng: 6 phòng đủ điều kiện công khai (4 của `KS00000002`, 2 của `KS0000001`),
   0 ảnh khách sạn, 0 đánh giá, `KS00000002` chưa có địa chỉ; `P0000131`/`P0000132` chưa có ảnh phòng
@@ -210,4 +288,20 @@ Quy tắc chọn giá:
   (`shared/utils/phongCongKhai.js` + `.test.js`).
 - Chốt 15/12/2026: thẻ liên hệ ở trang chi tiết phòng hiện thêm dòng **Bản đồ** trỏ link khách sạn tự nhập
   (`dia_chi.dc_gps`), mở tab mới; chỉ nhận `http(s)` nên không có link thì ẩn dòng.
+- Chốt 15/12/2026: trang chi tiết phòng hiện **toàn bộ ảnh** của từng tiện nghi ở cỡ lớn (API trả
+  `anh_list`), không chỉ ảnh chính; gộp tiện nghi bằng `shared/utils/tienNghiCongKhai.js`.
+- Chốt 15/12/2026: thư viện ảnh phòng (`PhongGallery`) tự chuyển ảnh **mỗi 4 giây** (chỉ dừng khi tab
+  ẩn hoặc người dùng bấm tạm dừng), có nút ◀ ▶, chấm vị trí, dải ảnh nhỏ và bộ đếm `x / n`.
+- Chốt 15/12/2026: **mọi ảnh khách nhìn thấy đều đúng tỉ lệ gốc** — ảnh lớn của thư viện và ảnh trong
+  khung cố định đổi `object-cover` → `object-contain` (nhỏ hơn/để trống chỗ nhưng không cắt, không méo).
+- Chốt 15/12/2026: khung ảnh phải **thẩm mĩ** — khung ngoài `rounded-3xl` viền `outline-variant/70` +
+  nền mat chuyển sắc + `shadow-sm`; nền `surface-container-high` (xám đậm) đổi thành
+  `surface-container-low`; ảnh dịch vụ đổi `h-32` → `aspect-video` để không bóp ảnh 3:2.
+- Chốt 15/12/2026: bảng giá đổi thành **bảng chọn** cho chức năng đặt phòng — khung giờ là **cột**,
+  ngày là **hàng**, mỗi ô là nút chọn (giữ giá trong ô để khách thấy, không xoá), chọn **nhiều ô nhiều
+  ngày**, có “Tạm tính” và “Bỏ chọn”; ô đã qua và ô chưa có giá bị khoá. **Chưa gọi API đặt phòng** —
+  chức năng đặt phòng cần UC mới.
+- Chốt 15/12/2026: cột khung giờ **tự xếp tăng dần theo giờ nhận phòng** ở cả API
+  (`ORDER BY kg_checkin ASC, kg_ma ASC`) và giao diện; thêm khung giờ mới thì chen đúng vị trí, không
+  nằm cuối bảng. Cột “Ngày” co theo nội dung để không chiếm nửa bảng.
 - Cần chốt sau (không chặn): có hiện `luotxem`/`luotthich` không; có cần trang theo tỉnh (`/tinh/:ma`) không; có thêm slug cho URL không.

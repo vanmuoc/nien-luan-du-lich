@@ -5,6 +5,7 @@ const { buildMeta } = require('../../shared/utils/paging');
 const { formatDateOnly, nextDateOnly } = require('../../shared/utils/dateOnly');
 const { buildLichGia, giaThapNhat } = require('../../shared/utils/lichGiaCongKhai');
 const { normalizeMapUrl } = require('../../shared/utils/mapLink');
+const { groupTienNghi } = require('../../shared/utils/tienNghiCongKhai');
 
 const SO_NGAY_MAC_DINH = 14;
 
@@ -140,11 +141,12 @@ const PhongCongKhaiService = {
         anhchinh: Boolean(row.haphong_anhchinh),
         sothutu: toNumber(row.haphong_sothutu),
       })),
-      tienNghi: tienNghi.map((row) => ({
-        tn_ma: row.tn_ma,
-        tn_ten: row.tn_ten,
-        tn_mota: row.tn_mota,
-        anh: row.pha_link || null,
+      tienNghi: groupTienNghi(tienNghi).map((item) => ({
+        tn_ma: item.tn_ma,
+        tn_ten: item.tn_ten,
+        tn_mota: item.tn_mota,
+        anh: item.anh,
+        anh_list: item.anh_list,
       })),
       khungGio: khungGio.map((row) => ({
         kg_ma: row.kg_ma,

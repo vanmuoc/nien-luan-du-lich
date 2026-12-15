@@ -49,12 +49,14 @@ const fields = [
     label: "Giờ check-in",
     type: "time",
     required: true,
+    help: "Nhỏ hơn giờ trả phòng là khung qua đêm (VD 18:00 → 06:00).",
   },
   {
     name: "kg_checkout",
     label: "Giờ check-out",
     type: "time",
     required: true,
+    help: "Không được chồng lên khung giờ đang có, kể cả phần qua đêm — hệ thống sẽ báo khung giờ bị đè.",
   },
 ];
 
