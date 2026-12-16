@@ -191,8 +191,9 @@ Không có request ghi nào từ khối này nên chưa có lỗi `409` tranh su
 
 ## §11. Chênh lệch với code hiện tại
 
-- **Chưa có API ghi/giữ chỗ**: không có endpoint nào trừ `dichvutonngay`. Hai khách cùng thấy “còn 1”
-  vẫn cùng chọn được; chặn cứng phải chờ luồng đặt phòng (transaction + `409`).
+- **Chưa có API ghi/giữ chỗ** (UC này chỉ đọc): không có endpoint nào trừ `dichvutonngay`. Hai khách cùng
+  thấy “còn 1” vẫn cùng chọn được trên giao diện; chặn cứng nằm ở luồng đặt phòng
+  (`UC-KH-DATPHONG-03`, transaction + `409` + trừ `dichvutonngay`).
 - **Tồn theo dịch vụ + ngày**, không theo khu: một dịch vụ phục vụ nhiều khu dùng chung một pool.
 - **Đổi trần không hồi tố**: `dvks_soluotphucphutoidatrongngay` mới chỉ áp cho lần đọc (kẹp `LEAST`),
   không ghi lại các dòng `dichvutonngay` đã có.

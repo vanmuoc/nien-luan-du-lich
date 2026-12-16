@@ -24,10 +24,14 @@ const FROM_CONG_KHAI = `
   LEFT JOIN danhmucphong dmp ON dmp.dmp_ma = p.dmp_ma
   LEFT JOIN loaiphong lp ON lp.lp_ma = p.lp_ma`;
 
-const SELECT_CONG_KHAI = `
-  SELECT p.phong_ma, p.phong_ten, p.phong_so, p.phong_succhua, p.phong_danhgia,
+/**
+ * Danh sách cột của **một phòng công khai**, dùng chung cho danh sách `/phong` và trang khách sạn
+ * (`listPhongTheoKhachSan` thêm `ROW_NUMBER()` bên cạnh đúng các cột này) — một nguồn số liệu.
+ */
+const COT_CONG_KHAI = `
+         p.phong_ma, p.phong_ten, p.phong_so, p.phong_succhua, p.phong_danhgia,
          p.phong_luotxem, p.phong_luotthich, p.phong_luotmua,
-         p.ndv_ma,
+         p.ndv_ma, p.dmp_ma,
          k.khu_ma, k.khu_ten,
          k.ks_ma, ks.ks_ten, ks.ks_sdt, ks.ks_danhgia,
          dc.dc_mota AS dia_chi, dc.dc_gps, xa.xa_ten, tinh.th_ten,
@@ -54,8 +58,9 @@ const SELECT_CONG_KHAI = `
              AND g.gp_giathue > 0) AS so_khung_gio,
          (SELECT COUNT(*)::int
             FROM danhgiaphong dg
-           WHERE dg.phong_ma = p.phong_ma) AS so_danh_gia
-    ${FROM_CONG_KHAI}`;
+           WHERE dg.phong_ma = p.phong_ma) AS so_danh_gia`;
+
+const SELECT_CONG_KHAI = `SELECT ${COT_CONG_KHAI} ${FROM_CONG_KHAI}`;
 
 /**
  * Dữ liệu phòng cho khách xem (chỉ đọc). Chỉ SQL + map row (BE-MD-01).
@@ -63,9 +68,14 @@ const SELECT_CONG_KHAI = `
 const PhongCongKhaiModel = {
   /**
    * Danh sách phòng công khai, phân trang phía server (PERF-07).
-   * @param {{limit:number, offset:number, q?:string|null, tinh?:string|null}} paging
+   *
+   * `ks`/`dmp` là filter **tuỳ chọn** cho nút “Xem tất cả” của trang khách sạn
+   * (UC-KH-KHACHSAN-01 §4) — kết hợp AND với `q` và `tinh`.
+   *
+   * @param {{limit:number, offset:number, q?:string|null, tinh?:string|null,
+   *          ks?:string|null, dmp?:string|null}} paging
    */
-  listCongKhai: async ({ limit, offset, q, tinh }) => {
+  listCongKhai: async ({ limit, offset, q, tinh, ks, dmp }) => {
     const params = [];
     const clauses = [WHERE_CONG_KHAI];
 
@@ -79,6 +89,14 @@ const PhongCongKhaiModel = {
     if (tinh) {
       params.push(tinh);
       clauses.push(`tinh.th_ma = $${params.length}`);
+    }
+    if (ks) {
+      params.push(ks);
+      clauses.push(`ks.ks_ma = $${params.length}`);
+    }
+    if (dmp) {
+      params.push(dmp);
+      clauses.push(`p.dmp_ma = $${params.length}`);
     }
 
     const where = `WHERE ${clauses.join(' AND ')}`;
@@ -95,6 +113,99 @@ const PhongCongKhaiModel = {
     ]);
 
     return { items: items.rows, total: count.rows[0].total };
+  },
+
+  /**
+   * Khách sạn cho trang công khai (UC-KH-KHACHSAN-01 §5): liên hệ + địa chỉ + số phòng đang bán.
+   *
+   * `anh_bia` lấy **ảnh của phòng công khai đầu tiên** vì `hinhanhkhachsan` hiện chưa có dòng nào;
+   * `so_phong_khong_danh_muc` để service dựng khối “Phòng khác” đúng tổng (khối chỉ trả 12 phòng).
+   * `null` khi khách sạn không tồn tại.
+   */
+  findKhachSanCongKhai: async (ksMa) => {
+    const { rows } = await db.query(
+      `SELECT ks.ks_ma, ks.ks_ten, ks.ks_sdt, ks.ks_danhgia,
+              dc.dc_mota AS dia_chi, dc.dc_gps, xa.xa_ten, tinh.th_ten,
+              (SELECT COUNT(*)::int
+                 FROM phong p
+                 JOIN tang t ON t.tang_stt = p.tang_stt
+                 JOIN khu k ON k.khu_ma = t.khu_ma
+                WHERE k.ks_ma = ks.ks_ma
+                  AND ${WHERE_CONG_KHAI}) AS so_phong_dang_ban,
+              (SELECT COUNT(*)::int
+                 FROM phong p
+                 JOIN tang t ON t.tang_stt = p.tang_stt
+                 JOIN khu k ON k.khu_ma = t.khu_ma
+                WHERE k.ks_ma = ks.ks_ma
+                  AND p.dmp_ma IS NULL
+                  AND ${WHERE_CONG_KHAI}) AS so_phong_khong_danh_muc,
+              (SELECT h.haphong_link
+                 FROM hinhanhphong h
+                 JOIN phong p ON p.phong_ma = h.phong_ma
+                 JOIN tang t ON t.tang_stt = p.tang_stt
+                 JOIN khu k ON k.khu_ma = t.khu_ma
+                WHERE k.ks_ma = ks.ks_ma
+                  AND h.haphong_link IS NOT NULL
+                  AND h.haphong_link <> ''
+                  AND ${WHERE_CONG_KHAI}
+                ORDER BY p.phong_ten ASC, p.phong_ma ASC,
+                         h.haphong_anhchinh DESC, h.haphong_sothutu ASC NULLS LAST, h.haphong_ma ASC
+                LIMIT 1) AS anh_bia
+         FROM khachsan ks
+         LEFT JOIN dia_chi dc ON dc.dc_ma = ks.dc_ma
+         LEFT JOIN xa ON xa.xa_ma = dc.xa_ma
+         LEFT JOIN tinh ON tinh.th_ma = xa.th_ma
+        WHERE ks.ks_ma = $1`,
+      [ksMa]
+    );
+    return rows[0] || null;
+  },
+
+  /**
+   * Danh mục phòng **của khách sạn** kèm số phòng công khai của từng danh mục.
+   * Danh mục 0 phòng vẫn trả về (service tự ẩn) để quy tắc ẩn nằm một chỗ ở tầng service.
+   */
+  getDanhMucCongKhai: async (ksMa) => {
+    const { rows } = await db.query(
+      `SELECT dmp.dmp_ma, dmp.dmp_ten, dmp.dmp_mota, dmp.dmp_icon, dmp.dmp_danhgia,
+              (SELECT COUNT(*)::int
+                 FROM phong p
+                 JOIN tang t ON t.tang_stt = p.tang_stt
+                 JOIN khu k ON k.khu_ma = t.khu_ma
+                WHERE p.dmp_ma = dmp.dmp_ma
+                  AND k.ks_ma = dmp.ks_ma
+                  AND ${WHERE_CONG_KHAI}) AS so_phong
+         FROM danhmucphong dmp
+        WHERE dmp.ks_ma = $1
+        ORDER BY dmp.dmp_ten ASC, dmp.dmp_ma ASC
+        LIMIT 100`,
+      [ksMa]
+    );
+    return rows;
+  },
+
+  /**
+   * Phòng công khai của khách sạn, **tối đa `gioiHanMoiDanhMuc` phòng mỗi danh mục** (cắt trong SQL
+   * bằng `ROW_NUMBER()` — không tải hết rồi cắt ở service, `FE-PAG-01`). Phòng không có danh mục
+   * (`dmp_ma IS NULL`) rơi vào cùng một nhóm `NULL` nên cũng bị cắt đúng giới hạn.
+   */
+  listPhongTheoKhachSan: async (ksMa, gioiHanMoiDanhMuc) => {
+    const { rows } = await db.query(
+      `SELECT * FROM (
+         SELECT ${COT_CONG_KHAI},
+                ROW_NUMBER() OVER (
+                  PARTITION BY p.dmp_ma
+                  ORDER BY p.phong_ten ASC, p.phong_ma ASC
+                ) AS thu_tu
+         ${FROM_CONG_KHAI}
+         WHERE ${WHERE_CONG_KHAI} AND k.ks_ma = $1
+       ) x
+       WHERE x.thu_tu <= $2
+       ORDER BY x.dmp_ma ASC NULLS LAST, x.thu_tu ASC
+       LIMIT 1000`,
+      [ksMa, gioiHanMoiDanhMuc]
+    );
+    return rows;
   },
 
   /** Một phòng công khai; `null` khi không tồn tại hoặc chưa duyệt. */
@@ -311,10 +422,11 @@ const PhongCongKhaiModel = {
   /**
    * Các dòng giá mặc định phủ khoảng [tuNgay, denNgay].
    * Ngày trả về dạng chuỗi `YYYY-MM-DD` (TO_CHAR) để không lệch múi giờ.
+   * `so_luong` là **trần bán** của (phòng, khung giờ) trong thời gian dòng giá có hiệu lực.
    */
   getGiaMacDinh: async (phongMa, tuNgay, denNgay) => {
     const { rows } = await db.query(
-      `SELECT gp_id, kg_ma, gp_giathue,
+      `SELECT gp_id, kg_ma, gp_giathue, so_luong,
               TO_CHAR(gp_ngaybatdau, 'YYYY-MM-DD') AS ngay_bat_dau,
               TO_CHAR(gp_ngayketthuc, 'YYYY-MM-DD') AS ngay_ket_thuc
          FROM gia_phong
@@ -325,6 +437,25 @@ const PhongCongKhaiModel = {
           AND (gp_ngayketthuc IS NULL OR gp_ngayketthuc >= $2)
         ORDER BY kg_ma ASC, gp_ngaybatdau ASC NULLS FIRST, gp_id ASC
         LIMIT 500`,
+      [phongMa, tuNgay, denNgay]
+    );
+    return rows;
+  },
+
+  /**
+   * Số phòng **đã bán** theo (khung giờ, ngày) của một phòng (UC-KH-DATPHONG-03).
+   * Thiếu dòng = chưa bán suất nào của (khung giờ, ngày) đó.
+   */
+  getTonPhong: async (phongMa, tuNgay, denNgay) => {
+    const { rows } = await db.query(
+      `SELECT kg_ma,
+              TO_CHAR(ptn_ngay, 'YYYY-MM-DD') AS ngay,
+              ptn_daban AS da_ban
+         FROM phong_ton_ngay
+        WHERE phong_ma = $1
+          AND ptn_ngay BETWEEN $2 AND $3
+        ORDER BY kg_ma ASC, ptn_ngay ASC
+        LIMIT 5000`,
       [phongMa, tuNgay, denNgay]
     );
     return rows;

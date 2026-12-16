@@ -218,6 +218,74 @@ export const gioNgan = (gio) => {
 export const moTaGioPhucVu = (batDau, ketThuc) => {
   const a = gioNgan(batDau);
   const b = gioNgan(ketThuc);
-  if (a && b) return `${a} – ${b}`;
+  if (a && b) return `${a} - ${b}`;
   return a || b;
+};
+
+/* ============ Tồn phòng theo ô + payload đặt phòng (UC-KH-DATPHONG-03) ============ */
+
+/**
+ * Số phòng còn lại của một ô lịch giá (`lichGia[].mucGia[].con_lai`).
+ *
+ * `null` = API không trả trường này (bản cũ) hoặc không xác định ⇒ coi như **chưa biết**,
+ * không khoá ô. `0` = đã bán hết (BE tính `trần - đã bán`, xem `tonPhong.js`).
+ *
+ * @param {{con_lai?: unknown}|null|undefined} muc
+ * @returns {number|null}
+ */
+export const conLaiCuaO = (muc) => {
+  if (!muc || muc.con_lai === null || muc.con_lai === undefined) return null;
+  const so = Number(muc.con_lai);
+  return Number.isFinite(so) ? Math.max(0, Math.trunc(so)) : null;
+};
+
+/** Ô đã bán hết ⇒ khoá chọn, hiện nhãn "Hết". */
+export const daHetPhong = (muc) => conLaiCuaO(muc) === 0;
+
+/**
+ * Danh sách dòng phòng đã chọn, dùng làm payload `phong[]` của API đặt phòng.
+ *
+ * Chỉ lấy ô **còn nằm trong lịch đang hiển thị** (giống `tongTienPhong`): đổi "Số ngày xem"
+ * làm ô ra khỏi khoảng thì tự bỏ, không gửi ngày ngoài cửa sổ.
+ *
+ * @param {{lichGia?: Array, khungGio?: Array, daChon?: Set<string>}} input
+ * @returns {Array<{ngay:string, kg_ma:string}>}
+ */
+export const dsPhongDaChon = ({ lichGia = [], khungGio = [], daChon } = {}) => {
+  const ds = [];
+  if (!daChon || typeof daChon.has !== 'function') return ds;
+
+  for (const ngay of lichGia) {
+    for (const kg of khungGio) {
+      if (!daChon.has(khoaO(ngay.ngay, kg.kg_ma))) continue;
+      ds.push({ ngay: ngay.ngay, kg_ma: kg.kg_ma });
+    }
+  }
+  return ds;
+};
+
+/**
+ * Danh sách dòng dịch vụ đã chọn, dùng làm payload `dichVu[]`.
+ *
+ * Bỏ dòng của dịch vụ không còn trong danh sách khu (đổi phòng/khu) và số lượng không hợp lệ,
+ * giống cách `tongTienDichVuTheoNgay` tính tiền — payload và tiền luôn khớp nhau.
+ *
+ * @param {Array} dichVu danh sách dịch vụ của khu (từ API chi tiết phòng)
+ * @param {Record<string, number>} soLuongTheoNgay
+ * @returns {Array<{dvks_ma:string, ngay:string, soLuong:number}>}
+ */
+export const dsDichVuDaChon = (dichVu = [], soLuongTheoNgay = {}) => {
+  const ds = [];
+
+  for (const [khoa, raw] of Object.entries(soLuongTheoNgay || {})) {
+    const [ma, ngay] = String(khoa).split('|');
+    if (!ma || !ngay) continue;
+    if (!dichVu.some((dv) => dv.dvks_ma === ma)) continue;
+
+    const soLuong = chuanHoaSoLuong(raw);
+    if (!soLuong) continue;
+
+    ds.push({ dvks_ma: ma, ngay, soLuong });
+  }
+  return ds;
 };

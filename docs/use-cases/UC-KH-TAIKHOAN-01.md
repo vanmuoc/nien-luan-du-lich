@@ -79,16 +79,16 @@ Không trả `kh_hashpass`, `dc_ma`, `kh_ngaysinh` ở cả 2 endpoint.
 3. Validator trim/lowercase email, kiểm độ dài và định dạng; trả dữ liệu đã chuẩn hoá.
 4. Service hash mật khẩu (bcrypt, 10 vòng), mở transaction, sinh `kh_ma` bằng
    `nextCodeWithLock(client, 'KH', 'khachhang', 'kh_ma', 8)` rồi `INSERT` (`dc_ma = NULL`).
-5. Trả `201`; giao diện chuyển sang `/login` kèm thông báo “Đăng ký thành công, mời đăng nhập”.
+5. Trả `201`; giao diện chuyển sang `/login` kèm thông báo “Đăng ký thành công, mời đăng nhập” và chuyển tiếp `state.from` (trang khách đang xem, nếu có).
 6. Khách nhập Email + Mật khẩu ở `/login`; service tìm theo `LOWER(kh_email)`, so `bcrypt.compare`.
-7. Đúng ⇒ ký JWT hạn 1 ngày, trả `200`; giao diện lưu `token`/`user` và chuyển `/phong`.
+7. Đúng ⇒ ký JWT hạn 1 ngày, trả `200`; giao diện lưu `token`/`user` và chuyển tới `state.from` (mặc định `/phong`).
 8. Sai ⇒ `401` với **cùng một message** cho email không tồn tại và mật khẩu sai (`BE-AUTH-08`).
 
 ## §7. Luồng thay thế
 
 | Mã | Điều kiện | Kết quả |
 |---|---|---|
-| A1 | Khách đã đăng nhập role `customer` mở `/login` hoặc `/register` | Chuyển thẳng `/phong`, không hiện form |
+| A1 | Khách đã đăng nhập role `customer` mở `/login` hoặc `/register` | Chuyển thẳng `state.from` (mặc định `/phong`), không hiện form |
 | A2 | Đăng ký xong nhưng chưa đăng nhập | Ở lại `/login` với thông báo thành công |
 | A3 | Bỏ trống `KH_SDT` | Tạo tài khoản bình thường, `kh_sdt = NULL` |
 | A4 | Email nhập hoa/thường lẫn lộn | Chuẩn hoá lowercase trước khi kiểm trùng và lưu |
@@ -135,7 +135,7 @@ không chỉ dựa vào bước `SELECT` kiểm trước.
 - [ ] Given tài khoản vừa tạo, When đăng nhập đúng, Then `200`, token giải mã có `role = "customer"`, `user.KH_Ma` đúng.
 - [ ] Given sai mật khẩu hoặc email không tồn tại, Then `401` cùng message `Email hoặc mật khẩu không đúng!` (không lộ email có tồn tại hay không).
 - [ ] Given sai 5 lần, When thử lần 6, Then `429`, không kiểm tra mật khẩu nữa.
-- [ ] Given đã đăng nhập role `customer`, When mở `/login`, Then chuyển `/phong`.
+- [ ] Given đã đăng nhập role `customer`, When mở `/login`, Then chuyển `state.from` nếu có, mặc định `/phong`.
 - [ ] Given trang chủ `/`, When bấm thẻ "Khách hàng", Then mở form `/login` (không 404); `/customer/login` cũng chuyển về `/login`.
 - [ ] Given đã đăng nhập, When mở `/phong`, Then thanh trên hiện "Xin chào, …" (từ `md`) + nút "Đăng xuất", không còn lời mời "Đăng nhập" ở chân trang.
 - [ ] Given màn hình 320 / 375 / 768 / 1024 / 1920 / 2560 / 3440px, Then form không tràn ngang, không cắt nhãn; nút hiện rõ trạng thái đang gửi.

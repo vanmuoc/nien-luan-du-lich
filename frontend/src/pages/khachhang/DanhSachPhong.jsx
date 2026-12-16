@@ -1,6 +1,6 @@
 // src/pages/khachhang/DanhSachPhong.jsx
-import { useContext, useState } from "react";
-import { Link } from "react-router-dom";
+import { useContext, useMemo, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import Pagination from "../../components/common/Pagination";
 import PhongCard from "../../components/khachhang/PhongCard";
 import { AuthContext } from "../../contexts/AuthContext";
@@ -30,13 +30,47 @@ const DanhSachPhong = () => {
   const [search, setSearch] = useState("");
   const q = useDebouncedValue(search);
 
+  // Lọc theo khách sạn / danh mục phòng do nút “Xem tất cả” của trang khách sạn đặt trên URL
+  // (UC-KH-KHACHSAN-01 §6). Chỉ đọc URL, không giữ state riêng để link chia sẻ được.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const locKs = (searchParams.get("ks") || "").trim();
+  const locDmp = (searchParams.get("dmp") || "").trim();
+  const coLoc = Boolean(locKs || locDmp);
+  const boLoc = useMemo(
+    () => ({ ...(locKs ? { ks: locKs } : {}), ...(locDmp ? { dmp: locDmp } : {}) }),
+    [locKs, locDmp]
+  );
+
   // Phân trang phía server, page/pageSize nằm trên query string (FE-PAG-01..14)
-  const list = usePagedList(phongCongKhaiService.getDanhSach, { q });
+  const list = usePagedList(phongCongKhaiService.getDanhSach, { q, params: boLoc });
 
   const handleSearch = (value) => {
     setSearch(value);
     if (list.page !== 1) list.setPage(1);
   };
+
+  const xoaLocKhachSan = () => {
+    const next = new URLSearchParams(searchParams);
+    next.delete("ks");
+    next.delete("dmp");
+    next.set("page", "1");
+    setSearchParams(next, { replace: true });
+  };
+
+  // Tên hiển thị của bộ lọc: lấy từ chính dòng đầu tiên của kết quả (API trả `ks_ten`, `dmp_ten`);
+  // đang tải thì chưa có tên nên ghi “Đang tải bộ lọc…” (không hở mã `KS…`/`DMP…` cho khách),
+  // tải xong mà không có phòng nào thì hiện mã để khách vẫn biết đang lọc gì.
+  const nhanKs = list.items[0]?.ks_ten;
+  const nhanDmp = list.items[0]?.dmp_ten;
+  const nhanLoc =
+    list.loading && !nhanKs && !nhanDmp
+      ? "Đang tải bộ lọc…"
+      : [
+          locKs ? `Khách sạn: ${nhanKs || locKs}` : "",
+          locDmp ? `Danh mục: ${nhanDmp || locDmp}` : "",
+        ]
+          .filter(Boolean)
+          .join(" · ");
 
   const dangTimKiem = Boolean(search.trim());
   const hienThiKetQua = !list.loading && !list.error && list.items.length > 0;
@@ -84,6 +118,24 @@ const DanhSachPhong = () => {
         )}
       </div>
 
+      {/* Chip bộ lọc khách sạn/danh mục (UC-KH-KHACHSAN-01 §6) — xoá lọc đưa về trang 1 */}
+      {coLoc && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-primary/30 bg-primary/5 px-3 py-2">
+          <span className="material-symbols-outlined text-[20px] text-primary" aria-hidden="true">
+            filter_alt
+          </span>
+          <p className="min-w-0 flex-1 break-words text-sm font-medium text-on-surface">{nhanLoc}</p>
+          <button
+            type="button"
+            onClick={xoaLocKhachSan}
+            className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-outline-variant bg-surface-container-lowest px-3 py-1.5 text-sm font-medium text-on-surface transition hover:bg-surface-container-low"
+          >
+            <span className="material-symbols-outlined text-[18px]">filter_alt_off</span>
+            Bỏ lọc khách sạn
+          </button>
+        </div>
+      )}
+
       {hienThiLoi && (
         <div
           role="alert"
@@ -123,12 +175,18 @@ const DanhSachPhong = () => {
             search_off
           </span>
           <p className="text-base font-semibold text-on-surface">
-            {dangTimKiem ? "Không tìm thấy phòng phù hợp" : "Chưa có phòng nào được mở bán"}
+            {dangTimKiem
+              ? "Không tìm thấy phòng phù hợp"
+              : coLoc
+                ? "Không có phòng phù hợp với bộ lọc"
+                : "Chưa có phòng nào được mở bán"}
           </p>
           <p className="max-w-reading text-sm text-on-surface-variant">
             {dangTimKiem
               ? `Không có phòng hoặc khách sạn nào khớp với "${search.trim()}".`
-              : "Phòng chỉ hiện ở đây sau khi khách sạn gửi duyệt và được quản trị sàn phê duyệt."}
+              : coLoc
+                ? "Khách sạn hoặc danh mục này chưa có phòng nào đang bán. Bỏ lọc để xem toàn bộ phòng."
+                : "Phòng chỉ hiện ở đây sau khi khách sạn gửi duyệt và được quản trị sàn phê duyệt."}
           </p>
           {dangTimKiem && (
             <button

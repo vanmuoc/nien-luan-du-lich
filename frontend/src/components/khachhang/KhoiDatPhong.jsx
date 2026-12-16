@@ -1,6 +1,7 @@
 // src/components/khachhang/KhoiDatPhong.jsx
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import PhongLichGiaCongKhai from "./PhongLichGiaCongKhai";
+import FormDatPhong from "../datphong/FormDatPhong";
 import { formatVnd } from "../hotel/phong/phongShared";
 import { tongTienDichVuTheoNgay, tongTienPhong } from "./datPhong";
 
@@ -8,15 +9,18 @@ import { tongTienDichVuTheoNgay, tongTienPhong } from "./datPhong";
 const EMPTY_SET = new Set();
 
 /**
- * Bảng lịch giá + dòng tạm tính (UC-KH-DATPHONG-01).
+ * Bảng lịch giá + dòng tạm tính + nút đặt phòng (UC-KH-DATPHONG-01, UC-KH-DATPHONG-03).
  *
  * - **Chỉ nhận props**: trang (`ChiTietPhong`) giữ state lựa chọn vì khối `ChonDichVu` nằm
  *   phía trên (ngay dưới tiện nghi) mà dòng tạm tính ở đây vẫn phải cộng chung cả tiền phòng
  *   lẫn tiền dịch vụ.
  * - Tổng tiền tính bằng hàm thuần `datPhong.js` để kiểm được bằng `node`.
- * - Dòng tạm tính tách rõ “Tiền phòng” và “Dịch vụ”.
+ * - Dòng tạm tính tách rõ “Tiền phòng” và “Dịch vụ”; nút **Đặt phòng** mở popup
+ *   `FormDatPhong` (popup tự kiểm đăng nhập, tự gọi API).
+ * - `onDatXong` do trang truyền: xoá lựa chọn + tải lại lịch giá để thấy tồn mới.
  */
 const KhoiDatPhong = ({
+  phong = null,
   lichGia = [],
   khungGio = [],
   dichVu = [],
@@ -24,7 +28,10 @@ const KhoiDatPhong = ({
   onDoiChon,
   soLuongTheoNgay = {},
   onBoChonTatCa,
+  onDatXong,
 }) => {
+  const [moForm, setMoForm] = useState(false);
+
   const tienPhong = useMemo(
     () => tongTienPhong({ lichGia, khungGio, daChon }),
     [lichGia, khungGio, daChon]
@@ -37,6 +44,8 @@ const KhoiDatPhong = ({
 
   const tongTien = tienPhong.tong + tienDichVu.tong;
   const coChon = tienPhong.soO > 0 || tienDichVu.soSuat > 0;
+  // Đơn đặt phòng bắt buộc kèm ít nhất một khung giờ (dịch vụ không đứng riêng — chốt 16/12/2026).
+  const duDieuKienDat = tienPhong.soO > 0;
 
   return (
     <div className="space-y-4">
@@ -47,7 +56,7 @@ const KhoiDatPhong = ({
         onDoiChon={onDoiChon}
       />
 
-      {/* Tổng hợp lựa chọn — chỗ sẽ nối API đặt phòng sau này */}
+      {/* Tổng hợp lựa chọn + nút đặt phòng */}
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-2xl border border-outline-variant/70 bg-surface-container-low px-3 py-2 sm:px-4">
         {coChon ? (
           <>
@@ -63,7 +72,7 @@ const KhoiDatPhong = ({
               )}
             </p>
 
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
               <p className="text-xs text-on-surface-variant">
                 Tiền phòng {formatVnd(tienPhong.tong)} đ
                 {tienDichVu.soSuat > 0
@@ -88,6 +97,21 @@ const KhoiDatPhong = ({
               >
                 Bỏ chọn
               </button>
+
+              <button
+                type="button"
+                onClick={() => setMoForm(true)}
+                disabled={!duDieuKienDat}
+                title={
+                  duDieuKienDat
+                    ? "Đặt phòng và dịch vụ đã chọn"
+                    : "Chọn ít nhất một khung giờ phòng"
+                }
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-on-primary transition hover:bg-primary-container disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-10"
+              >
+                <span className="material-symbols-outlined text-[18px]">event_available</span>
+                Đặt phòng
+              </button>
             </div>
           </>
         ) : (
@@ -96,6 +120,26 @@ const KhoiDatPhong = ({
           </p>
         )}
       </div>
+
+      {tienDichVu.soSuat > 0 && tienPhong.soO === 0 && (
+        <p className="text-xs text-on-surface-variant">
+          Dịch vụ đặt kèm phòng — chọn thêm ít nhất một khung giờ phòng để gửi đơn.
+        </p>
+      )}
+
+      {moForm && (
+        <FormDatPhong
+          isOpen={moForm}
+          onClose={() => setMoForm(false)}
+          phong={phong}
+          lichGia={lichGia}
+          khungGio={khungGio}
+          dichVu={dichVu}
+          daChon={daChon}
+          soLuongTheoNgay={soLuongTheoNgay}
+          onDatXong={onDatXong}
+        />
+      )}
     </div>
   );
 };

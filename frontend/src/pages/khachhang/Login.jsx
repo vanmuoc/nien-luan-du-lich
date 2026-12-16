@@ -19,10 +19,12 @@ const Login = () => {
   const [submitting, setSubmitting] = useState(false);
 
   const notice = location.state?.message || "";
+  // Đăng nhập xong quay lại đúng trang khách đang xem (popup đặt phòng gửi `state.from`).
+  const from = location.state?.from || "/phong";
 
   // Đã đăng nhập bằng tài khoản khách ⇒ vào thẳng danh sách phòng
   if (user?.role?.toLowerCase() === "customer") {
-    return <Navigate to="/phong" replace />;
+    return <Navigate to={from} replace />;
   }
 
   const handleSubmit = async (event) => {
@@ -31,7 +33,7 @@ const Login = () => {
     setSubmitting(true);
     try {
       await loginKhachHang(email, password);
-      navigate("/phong", { replace: true });
+      navigate(from, { replace: true });
     } catch (err) {
       const apiError = toApiError(err);
       setError(apiError.errors?.[0]?.message || apiError.message);

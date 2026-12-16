@@ -36,8 +36,8 @@ Mỗi UC có đủ 13 mục §0–§12, theo `_TEMPLATE.md`. Mục không áp d�
 | `THONGBAO` | `thongbao_admin`, `thongbao_admin_ks`, `thongbao_admin_hinhanh`, `thongbao_admin_tepdinhkem` — `/admin/thong-bao`, `/hotel/thong-bao` |
 | `KIENNGHI` | `kiennghi`, `trang_thai_kien_nghi`, `kiennghi_traodoi`, `kiennghi_hinhanh`, `kiennghi_tepdinhkem` - `/admin/kien-nghi`, `/hotel/kien-nghi` |
 | `KHUNGGIO` | `phong_khung_gio`, `gia_phong` - `/hotel/khung-gio` |
-| `DATPHONG` | `gia_phong`, `dichvuks`, `gia_dich_vu` (chỉ đọc) - `/phong/:phongMa` |
-| `TAIKHOAN` | `khachhang`, `dia_chi`, `xa`, `tinh` — `/login`, `/register`, `/tai-khoan` |
+| `DATPHONG` | `gia_phong`, `phong_ton_ngay`, `dichvuks`, `dichvutonngay`, `gia_dich_vu`, `hoadonkhachsan`, `chitiethd_phong`, `chitiethd_dvks`, `chitiettrangthai_hdks` — `/phong/:phongMa`, `/hotel/dat-phong` |
+| `TAIKHOAN` | `khachhang`, `dia_chi`, `xa`, `tinh` — `/login`, `/register`, `/tai-khoan/*` |
 
 ## 5. Bảng truy vết
 
@@ -59,9 +59,14 @@ Mỗi UC có đủ 13 mục §0–§12, theo `_TEMPLATE.md`. Mục không áp d�
 | `UC-KS-DASHBOARD-01` | Ẩn/hẳn sidebar menu dashboard, nhớ trạng thái bằng `localStorage` | Không có API mới | Mọi trang con của `/hotel/*` và `/admin/*` dùng `DashboardLayout` | `implemented` |
 | `UC-KS-DANHGIA-01` | Đánh giá sao khách sạn do hệ thống tự tính, khóa nhập ở UI + API | `GET/PUT /api/auth/profile/:id` (bỏ qua `ks_danhgia`) | `/hotel/thong-tin-khach-san`, `/admin/thong-tin-khach-san` | `implemented` |
 | `UC-KS-KHUNGGIO-01` | Quản lý khung giờ thuê, cảnh báo khung giờ chồng lấn (kể cả qua đêm) | `GET /api/khung-gio`, `GET /api/khung-gio/page`, `POST /api/khung-gio`, `PUT/DELETE /api/khung-gio/:id` | `/hotel/khung-gio` | `implemented` |
+| `UC-KS-DONHANG-01` | Khách sạn xem danh sách đơn khách đặt (phân trang) + chi tiết đơn kèm giá khách sạn nhận | `GET /api/dat-phong-ks`, `GET /api/dat-phong-ks/:hdksMa` | `/hotel/dat-phong`, `/hotel/dat-phong/:hdksMa` | `implemented` |
 | `UC-KH-TAIKHOAN-01` | Đăng nhập / đăng ký khách hàng bằng email | `POST /api/auth/customer/register`, `POST /api/auth/customer/login` | `/login`, `/register` | `implemented` |
-| `UC-KH-TAIKHOAN-02` | Trang tài khoản khách hàng: sửa hồ sơ (SĐT…), địa chỉ, đổi mật khẩu | `GET/PUT /api/auth/customer/profile`, `PUT /api/auth/customer/password`, `PUT /api/auth/customer/address` | `/tai-khoan` | `implemented` |
+| `UC-KH-TAIKHOAN-02` | Trang tài khoản khách hàng: sửa hồ sơ (SĐT…), địa chỉ, đổi mật khẩu | `GET/PUT /api/auth/customer/profile`, `PUT /api/auth/customer/password`, `PUT /api/auth/customer/address` | `/tai-khoan/ho-so` | `implemented` |
+| `UC-KH-TAIKHOAN-03` | Dashboard khách: hồ sơ + danh sách/chi tiết đơn đặt phòng của tôi | `GET /api/auth/customer/orders`, `GET /api/auth/customer/orders/:hdksMa` | `/tai-khoan`, `/tai-khoan/don-hang`, `/tai-khoan/don-hang/:hdksMa` | `implemented` |
 | `UC-KH-PHONG-01` | Danh sách + chi tiết phòng công khai (chỉ phòng `TTDP03`) | `GET /api/cong-khai/phong`, `GET /api/cong-khai/phong/:ma` | `/phong`, `/phong/:phongMa` | `implemented` |
 | `UC-KH-PHONG-02` | Dịch vụ của khu hiển thị khi khách xem chi tiết phòng | `GET /api/cong-khai/phong/:ma` (thêm `khu`, `dichVu`) | `/phong/:phongMa` | `implemented` |
+| `UC-KH-KHACHSAN-01` | Trang khách sạn công khai: thông tin liên hệ + phòng đang bán nhóm theo danh mục phòng | `GET /api/cong-khai/khachsan/:ksMa`, `GET /api/cong-khai/phong?ks=&dmp=` | `/khachsan/:ksMa`, `/phong?ks=&dmp=` | `implemented` |
 | `UC-KH-DATPHONG-01` | Chọn khung giờ + chọn dịch vụ kèm số lượng, tạm tính = tiền phòng + tiền dịch vụ | Không có API mới (dùng `GET /api/cong-khai/phong/:ma`) | `/phong/:phongMa` | `implemented` |
+| `UC-KH-DATPHONG-02` | Tồn dịch vụ theo (dịch vụ, ngày): chip ngày còn chỗ, chặn vượt tồn | `GET /api/cong-khai/phong/:ma` (thêm `ton_theo_ngay`) | `/phong/:phongMa`, `/hotel/dich-vu` | `implemented` |
+| `UC-KH-DATPHONG-03` | Đặt phòng + dịch vụ trong một đơn, trừ tồn theo (phòng, khung giờ, ngày) | `POST /api/auth/customer/orders`, `GET /api/auth/customer/orders/:hdksMa` | `/phong/:phongMa` (popup xác nhận) | `implemented` |
 | `UC-KH-GIA-01` | Giá khách thấy = giá khách trả (giá nhập + phí sàn, không làm tròn nghìn) | `GET /api/cong-khai/phong`, `GET /api/cong-khai/phong/:ma`, `GET /api/gia-phong/cau-hinh`, `GET /api/duyet-phong/:id/chi-tiet` | `/phong`, `/phong/:phongMa`, lịch giá `/hotel/*`, `/admin/duyet-phong` | `implemented` |

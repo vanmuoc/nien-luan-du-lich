@@ -1,6 +1,6 @@
 // src/pages/khachhang/Register.jsx
 import { useContext, useState } from "react";
-import { Link, Navigate, useNavigate } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { AuthContext } from "../../contexts/AuthContext";
 import PasswordInput from "../../components/common/PasswordInput";
 import { toApiError } from "../../config/http";
@@ -13,6 +13,9 @@ const MAT_KHAU_TOI_THIEU = 8;
 const Register = () => {
   const { user, registerKhachHang } = useContext(AuthContext);
   const navigate = useNavigate();
+  const location = useLocation();
+  // Tạo tài khoản xong quay lại đúng trang khách đang xem (popup đặt phòng gửi `state.from`).
+  const from = location.state?.from || "/phong";
 
   const [form, setForm] = useState({
     KH_Ten: "",
@@ -25,7 +28,7 @@ const Register = () => {
   const [submitting, setSubmitting] = useState(false);
 
   if (user?.role?.toLowerCase() === "customer") {
-    return <Navigate to="/phong" replace />;
+    return <Navigate to={from} replace />;
   }
 
   const handleChange = (event) => {
@@ -55,7 +58,7 @@ const Register = () => {
       });
       navigate("/login", {
         replace: true,
-        state: { message: "Đăng ký tài khoản thành công! Vui lòng đăng nhập." },
+        state: { from, message: "Đăng ký tài khoản thành công! Vui lòng đăng nhập." },
       });
     } catch (err) {
       const apiError = toApiError(err);

@@ -14,8 +14,9 @@
 ## §1. Mục tiêu
 
 Khách chọn được **khung giờ** và **dịch vụ theo từng ngày kèm số suất**, thấy ngay **tiền phòng**,
-**tiền dịch vụ** và **tạm tính chung** để cân nhắc trước khi liên hệ đặt. Bấm **tên dịch vụ** mở popup
-xem **toàn bộ** thông tin và tồn các ngày tới. Chưa tạo đơn, chưa giữ chỗ.
+**tiền dịch vụ** và **tạm tính chung** để cân nhắc trước khi đặt. Bấm **tên dịch vụ** mở popup
+xem **toàn bộ** thông tin và tồn các ngày tới. Nút **Đặt phòng** và luồng tạo đơn nằm ở
+`UC-KH-DATPHONG-03`.
 
 ## §2. Tiền điều kiện
 
@@ -131,7 +132,7 @@ Không có request ghi nào từ khối này nên không có lỗi 4xx/5xx của
 
 | Lớp | File / hàm |
 |---|---|
-| Frontend | `frontend/src/components/khachhang/KhoiDatPhong.jsx` (dòng tạm tính), `ChonDichVu.jsx` (thẻ + chip ngày + số suất + mở popup), `ChiTietDichVuModal.jsx` (popup), `PhongLichGiaCongKhai.jsx` (bảng giá), `datPhong.js` (`khoaO`, `giaHopLe`, `chuanHoaSoLuong`, `tongTienPhong`, `khoaDichVu`, `tinhTrangNgayDichVu`, `soLuongToiDaNgay`, `tongTienDichVuTheoNgay`), `frontend/src/pages/khachhang/ChiTietPhong.jsx` |
+| Frontend | `frontend/src/components/khachhang/KhoiDatPhong.jsx` (dòng tạm tính + nút **Đặt phòng** mở `FormDatPhong` — UC-KH-DATPHONG-03), `ChonDichVu.jsx` (thẻ + chip ngày + số suất + mở popup), `ChiTietDichVuModal.jsx` (popup), `PhongLichGiaCongKhai.jsx` (bảng giá), `datPhong.js` (`khoaO`, `giaHopLe`, `chuanHoaSoLuong`, `tongTienPhong`, `khoaDichVu`, `tinhTrangNgayDichVu`, `soLuongToiDaNgay`, `tongTienDichVuTheoNgay`, `conLaiCuaO`, `daHetPhong`), `frontend/src/pages/khachhang/ChiTietPhong.jsx` |
 | API / Model | Dùng lại `GET /api/cong-khai/phong/:phongMa` → `phongCongKhaiService.getChiTietPhong` → `phongCongKhaiModel.getDichVuTheoKhu` + `getAnhDichVuTheoKhu` + `tonDichVuModel.getTheoKhoang` (cùng request) |
 | Liên quan | `UC-KH-PHONG-01` §5 (bảng giá + ô khoá), `UC-KH-PHONG-02` (payload `dichVu`), `UC-KH-DATPHONG-02` (chip ngày + tồn) |
 
@@ -168,8 +169,8 @@ Không có request ghi nào từ khối này nên không có lỗi 4xx/5xx của
 
 ## §11. Chênh lệch với code hiện tại
 
-- **Chưa có API đặt phòng/giữ chỗ**: khối này chỉ tính tiền, chưa giữ suất, chưa khoá khung giờ, chưa tạo
-  `don_dat_phong`/`chi_tiet_dat_phong`. Chặn theo tồn chỉ ở giao diện (`UC-KH-DATPHONG-02` §11).
+- **Luồng tạo đơn ở UC khác**: khối này chỉ tính tiền; tạo đơn + giữ tồn (transaction, `409`) nằm ở
+  `UC-KH-DATPHONG-03` (bảng `phong_ton_ngay` + `dichvutonngay`), nút **Đặt phòng** ở `KhoiDatPhong.jsx`.
 - **Chưa có đơn vị tính** cho giá dịch vụ ⇒ dòng tiền ghi “/ suất”, không gắn “/người”.
 - Giá dịch vụ là **mốc mới nhất đã tới hạn lúc tải trang**; trang không tự cập nhật nếu khách sạn đổi giá
   trong lúc khách đang xem.

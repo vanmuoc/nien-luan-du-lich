@@ -166,8 +166,8 @@ const CustomerLayout = () => {
           <div>
             <p className="text-sm font-semibold text-on-surface">Lưu ý</p>
             <p className="mt-2 text-sm text-on-surface-variant">
-              Trang chỉ hiển thị giá niêm yết theo khung giờ; chức năng đặt phòng
-              trực tuyến đang được hoàn thiện.
+              Giá hiển thị theo khung giờ đã gồm phí sàn. Đơn đặt phòng và dịch vụ cần đăng
+              nhập tài khoản khách để đặt và xem lại.
             </p>
           </div>
         </div>

@@ -7,7 +7,7 @@
 | ID | `UC-KH-TAIKHOAN-02` |
 | Actor | `khachhang` (khách hàng cuối, role `customer`) |
 | API | `GET /api/auth/customer/profile`, `PUT /api/auth/customer/profile`, `PUT /api/auth/customer/password`, `PUT /api/auth/customer/address` |
-| Màn hình | `/tai-khoan` |
+| Màn hình | `/tai-khoan/ho-so` (nằm trong dashboard khách — UC-KH-TAIKHOAN-03) |
 | Quy tắc liên quan | `BE-AUTH-01`, `BE-AUTH-02`, `BE-AUTH-09`, `BE-AUTH-10`, `BE-VL-05`, `BE-SV-04`, `BE-MD-01`, `BE-GEN-04`, `SEC-09`, `FE-RSP-01..18`, `FE-LZY-01..08`, `E2E-01..07`, `DB-RO-01..07` |
 | Trạng thái | `implemented` |
 
@@ -100,7 +100,7 @@ Email **không** nhận từ client: là tài khoản đăng nhập và có uniq
 
 ## §6. Luồng chính
 
-1. Khách bấm **“Xin chào, &lt;tên&gt;”** trên header (hoặc biểu tượng tài khoản ở màn hình nhỏ) → mở `/tai-khoan`.
+1. Khách bấm **“Xin chào, &lt;tên&gt;”** trên header (hoặc biểu tượng tài khoản ở màn hình nhỏ) → mở `/tai-khoan`, dashboard tự chuyển `/tai-khoan/don-hang`; chọn **Hồ sơ của tôi** để vào `/tai-khoan/ho-so`.
 2. `ProtectedRoute` kiểm token + `role = customer`; sai quyền ⇒ `/` , chưa đăng nhập ⇒ `/login`.
 3. Trang gọi `GET /api/auth/customer/profile`, hiện skeleton khi đang tải, khối lỗi + nút “Thử lại” nếu thất bại.
 4. Khách sửa **Số điện thoại** (hoặc tên/giới tính/ngày sinh) → “Lưu thông tin” → `PUT .../profile` → thông báo “Đã lưu thông tin cá nhân.”, header đổi tên ngay.
@@ -142,7 +142,7 @@ Email **không** nhận từ client: là tài khoản đăng nhập và có uniq
 | Model | `backend/src/models/khachhang/khachHangModel.js` — `findById`, `findProfileById`, `updateProfile`, `updatePassword`, `updateAddressId`; `backend/src/models/san/DiaChiModel.js` — `insertWithId`, `update`; `backend/src/models/san/xaModel.js` — `getById` |
 | Validator | `backend/src/validators/khachhang/accountValidator.js` (+ `.test.js`) — `validateCustomerProfileUpdate`, `validateCustomerPasswordUpdate`, `validateCustomerAddress` |
 | Shared | `backend/src/shared/utils/dateOnly.js` (`formatDateOnly`), `backend/src/shared/utils/codeGenerator.js` (`nextCodeWithLock`), `backend/src/shared/errors/AppError.js` |
-| Frontend | `frontend/src/pages/khachhang/TaiKhoan.jsx`, `frontend/src/hooks/useKhachHangProfile.js`, `frontend/src/services/khachhang/accountService.js`, `frontend/src/hooks/useTinhOptions.js`, `frontend/src/hooks/useXaOptions.js`, `frontend/src/components/common/PasswordInput.jsx`, `frontend/src/layouts/CustomerLayout.jsx` (link “Xin chào, …” + icon mobile), `frontend/src/routes/AppRoutes.jsx`, `frontend/src/routes/ProtectedRoute.jsx` (customer → `/login`), `frontend/src/contexts/AuthContext.jsx` (`capNhatUser`), `frontend/src/config/axiosClient.js` (401 từ `/auth/customer/*` → `/login`) |
+| Frontend | `frontend/src/pages/khachhang/HoSo.jsx` (trước là `TaiKhoan.jsx`), `frontend/src/pages/khachhang/Dashboard.jsx` (dashboard bọc — UC-KH-TAIKHOAN-03), `frontend/src/hooks/useKhachHangProfile.js`, `frontend/src/services/khachhang/accountService.js`, `frontend/src/hooks/useTinhOptions.js`, `frontend/src/hooks/useXaOptions.js`, `frontend/src/components/common/PasswordInput.jsx`, `frontend/src/layouts/CustomerLayout.jsx` (link “Xin chào, …” + icon mobile), `frontend/src/routes/AppRoutes.jsx`, `frontend/src/routes/ProtectedRoute.jsx` (customer → `/login`), `frontend/src/contexts/AuthContext.jsx` (`capNhatUser`), `frontend/src/config/axiosClient.js` (401 từ `/auth/customer/*` → `/login`) |
 
 ## §10. Tiêu chí nghiệm thu
 
@@ -154,7 +154,7 @@ Email **không** nhận từ client: là tài khoản đăng nhập và có uniq
 - [ ] Given mật khẩu hiện tại sai, Then `422` field `currentPassword`; đúng thì đăng nhập bằng mật khẩu mới được, mật khẩu cũ bị từ chối.
 - [ ] Given khách chưa có `dc_ma`, When lưu địa chỉ, Then sinh 1 dòng `dia_chi` (`DC_` 9 ký tự) và gán `khachhang.dc_ma`; lưu lần 2 không sinh dòng mới.
 - [ ] Given `XA_Ma` không tồn tại, Then `422` field `XA_Ma` (không trả lỗi FK thô của PostgreSQL).
-- [ ] Given chưa đăng nhập mở `/tai-khoan`, Then chuyển `/login`; Given role khác, Then chuyển `/`.
+- [ ] Given chưa đăng nhập mở `/tai-khoan/ho-so`, Then chuyển `/login`; Given role khác, Then chuyển `/`.
 - [ ] Given màn hình 320 / 375 / 768 / 1024 / 1920 / 2560 / 3440px, Then form 1 cột (mobile) → nhiều cột, không cuộn ngang, nút hiện trạng thái “Đang lưu…”.
 - [ ] Given mạng lỗi, Then trang có skeleton, khối lỗi + “Thử lại”, thông báo riêng cho từng thẻ.
 - [ ] Không đổi khoá chính, không thêm thư viện, không đổi `.env`; `npm test`, eslint file đã sửa, `npm run build` đều qua.
@@ -163,13 +163,15 @@ Email **không** nhận từ client: là tài khoản đăng nhập và có uniq
 
 - **Không cần migration**: mọi cột dùng ở đây đã có trong `khachhang` (`kh_ten`, `kh_sdt`, `kh_gioitinh`, `kh_ngaysinh`, `dc_ma`) và `dia_chi`.
 - `ProtectedRoute` trước đây chỉ biết `/admin/login` và `/hotel/login`; đã thêm nhánh `customer → /login` (bắt buộc để bảo vệ `/tai-khoan`).
+- Trang hồ sơ đổi tên `TaiKhoan.jsx` → `HoSo.jsx` và chuyển từ `/tai-khoan` (bọc `CustomerLayout`) sang `/tai-khoan/ho-so`
+  trong dashboard khách (UC-KH-TAIKHOAN-03); nội dung 3 thẻ giữ nguyên.
 - `DiaChiModel.create` (luồng khách sạn) sinh mã ngẫu nhiên `DC_ + 6 số`; luồng khách hàng dùng `insertWithId` +
   `nextCodeWithLock` để mã tuần tự, không trùng khoá chính. `create` giữ nguyên, không refactor luồng khách sạn.
 - Ý nghĩa `kh_gioitinh`: DB là `boolean` và chưa nơi nào dùng, quy ước ở đây **`true` = Nam, `false` = Nữ** (xem §12).
 - Email không cho sửa (là tài khoản đăng nhập + unique index); muốn đổi email phải làm luồng xác thực riêng.
 - `axiosClient` trước đây mặc định 401 → `/admin/login`. Đã sửa: request tới `/auth/customer/*` luôn về `/login`,
   vì StrictMode gọi 2 request song song nên request thứ hai thấy `user` đã bị request đầu xoá và rơi về `/admin/login`.
-- Chưa có ảnh đại diện, chưa xoá tài khoản, chưa xem lịch sử đặt phòng (chưa có luồng đặt phòng).
+- Chưa có ảnh đại diện, chưa xoá tài khoản. Lịch sử đặt phòng nay ở UC-KH-TAIKHOAN-03 (`/tai-khoan/don-hang`).
 
 ## §12. Câu hỏi mở
 

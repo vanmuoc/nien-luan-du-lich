@@ -5,14 +5,19 @@ const TonDichVuModel = require('../../models/shared/tonDichVuModel');
 const { AppError } = require('../../shared/errors/AppError');
 const { buildMeta } = require('../../shared/utils/paging');
 const { formatDateOnly, nextDateOnly } = require('../../shared/utils/dateOnly');
-const { buildLichGia, giaThapNhat } = require('../../shared/utils/lichGiaCongKhai');
+const { buildLichGia, chonDongGia, giaThapNhat } = require('../../shared/utils/lichGiaCongKhai');
 const { giaKhachTra } = require('../../shared/utils/giaKhachTra');
+const { conLaiPhong } = require('../../shared/utils/tonPhong');
 const { normalizeMapUrl } = require('../../shared/utils/mapLink');
 const { groupTienNghi } = require('../../shared/utils/tienNghiCongKhai');
 const { gomThuVienTheoPhong } = require('../../shared/utils/thuVienAnhPhong');
+const { gomPhongTheoDanhMuc } = require('../../shared/utils/phongTheoDanhMuc');
 const { buildTonTheoNgay, gomTonTheoDichVu } = require('../../shared/utils/tonDichVu');
 
 const SO_NGAY_MAC_DINH = 14;
+
+/** Trang khách sạn trả tối đa bao nhiêu phòng mỗi danh mục (UC-KH-KHACHSAN-01 §2). */
+const SO_PHONG_MOI_DANH_MUC = 12;
 
 /** `numeric` của PostgreSQL trả về chuỗi ⇒ đổi sang số cho FE (null giữ nguyên). */
 function toNumber(value) {
@@ -52,6 +57,7 @@ function toItem(row, phanTramPhu = 0, anhList = []) {
     dia_chi: row.dia_chi,
     xa_ten: row.xa_ten,
     th_ten: row.th_ten,
+    dmp_ma: row.dmp_ma,
     dmp_ten: row.dmp_ten,
     lp_ten: row.lp_ten,
     anh_chinh: row.anh_chinh,
@@ -65,7 +71,8 @@ function toItem(row, phanTramPhu = 0, anhList = []) {
 const PhongCongKhaiService = {
   /**
    * Danh sách phòng công khai (phân trang phía server).
-   * @param {{page?:number, pageSize?:number, limit:number, offset:number, q?:string|null, tinh?:string|null}} query
+   * @param {{page?:number, pageSize?:number, limit:number, offset:number, q?:string|null,
+   *          tinh?:string|null, ks?:string|null, dmp?:string|null}} query
    */
   getDanhSachPhong: async (query) => {
     const { items, total } = await PhongCongKhaiModel.listCongKhai({
@@ -73,6 +80,8 @@ const PhongCongKhaiService = {
       offset: query.offset,
       q: query.q,
       tinh: query.tinh,
+      ks: query.ks,
+      dmp: query.dmp,
     });
 
     const maPhong = items.map((row) => row.phong_ma);
@@ -100,10 +109,82 @@ const PhongCongKhaiService = {
   },
 
   /**
+   * Trang khách sạn công khai (UC-KH-KHACHSAN-01): thông tin khách sạn + phòng đang bán nhóm theo
+   * danh mục phòng của khách sạn đó.
+   *
+   * Đọc song song khách sạn + danh mục + phòng, rồi **một lượt** phí sàn và ảnh cho cả trang — cùng
+   * cách với danh sách phòng nên `gia_tu` và thư viện ảnh của thẻ phòng khớp tuyệt đối (`PERF-07`).
+   */
+  getChiTietKhachSan: async (ksMa) => {
+    const khachSan = await PhongCongKhaiModel.findKhachSanCongKhai(ksMa);
+    if (!khachSan) {
+      throw AppError.notFound('Không tìm thấy khách sạn');
+    }
+
+    const [danhMucRows, phongRows] = await Promise.all([
+      PhongCongKhaiModel.getDanhMucCongKhai(ksMa),
+      PhongCongKhaiModel.listPhongTheoKhachSan(ksMa, SO_PHONG_MOI_DANH_MUC),
+    ]);
+
+    const maPhong = phongRows.map((row) => row.phong_ma);
+    const [phiTheoNganh, anhPhongRows, tienNghiRows] = await Promise.all([
+      PhiSanModel.getTheoNganh(phongRows.map((row) => row.ndv_ma)),
+      maPhong.length ? PhongCongKhaiModel.getAnhPhongTheoDanhSach(maPhong) : [],
+      maPhong.length ? PhongCongKhaiModel.getAnhTienNghiTheoDanhSach(maPhong) : [],
+    ]);
+    const thuVienTheoPhong = gomThuVienTheoPhong({ anhPhongRows, tienNghiRows });
+
+    const itemTheoPhong = new Map(
+      phongRows.map((row) => [
+        row.phong_ma,
+        toItem(
+          row,
+          phiTheoNganh.get(row.ndv_ma) ?? 0,
+          thuVienTheoPhong.get(row.phong_ma) ?? []
+        ),
+      ])
+    );
+
+    const danhMuc = gomPhongTheoDanhMuc(
+      danhMucRows,
+      phongRows,
+      toNumber(khachSan.so_phong_khong_danh_muc)
+    ).map((nhom) => ({
+      dmp_ma: nhom.dmp_ma,
+      dmp_ten: nhom.dmp_ten,
+      dmp_mota: nhom.dmp_mota,
+      dmp_icon: nhom.dmp_icon,
+      dmp_danhgia: toNumber(nhom.dmp_danhgia),
+      so_phong: toNumber(nhom.so_phong) ?? nhom.phong.length,
+      phong: nhom.phong.map((row) => itemTheoPhong.get(row.phong_ma)).filter(Boolean),
+    }));
+
+    return {
+      khachSan: {
+        ks_ma: khachSan.ks_ma,
+        ks_ten: khachSan.ks_ten,
+        ks_sdt: khachSan.ks_sdt,
+        ks_danhgia: toNumber(khachSan.ks_danhgia) ?? 0,
+        dia_chi: khachSan.dia_chi,
+        xa_ten: khachSan.xa_ten,
+        th_ten: khachSan.th_ten,
+        // Link bản đồ khách sạn tự nhập (`dia_chi.dc_gps`); chỉ nhận http(s), sai ⇒ null.
+        map_url: normalizeMapUrl(khachSan.dc_gps),
+        // Ảnh phòng công khai đầu tiên (bảng `hinhanhkhachsan` chưa có dữ liệu).
+        anh_bia: khachSan.anh_bia,
+        so_phong_dang_ban: toNumber(khachSan.so_phong_dang_ban) ?? 0,
+      },
+      danhMuc,
+    };
+  },
+
+  /**
    * Chi tiết phòng công khai + ma trận giá `soNgay` ngày kể từ hôm nay
-   * + khu của phòng và dịch vụ khu đó cung cấp (UC-KH-PHONG-02).
-   * Không trả trạng thái "còn trống/đã đặt": `chitiethd_phong` chưa có cột ngày sử dụng
-   * nên chưa xác định được ô giờ đã bán (UC-KH-PHONG-01 §11).
+   * + khu của phòng và dịch vụ khu đó cung cấp (UC-KH-PHONG-02, UC-KH-DATPHONG-03).
+   *
+   * Mỗi ô giá kèm `con_lai` = `trần (gia_phong.so_luong) − phong_ton_ngay.ptn_daban`, kẹp 0
+   * (`tonPhong.js`). Ô `con_lai = 0` là ô đã bán hết ⇒ FE khoá không cho chọn.
+   * Ô không có giá (`gia = null`) không tính tồn vì không bán được.
    *
    * @param {string} phongMa
    * @param {number} soNgay 1..30
@@ -120,12 +201,13 @@ const PhongCongKhaiService = {
       denNgay = nextDateOnly(denNgay);
     }
 
-    const [anhPhong, tienNghi, khungGio, giaRows, dichVuRows] = await Promise.all([
+    const [anhPhong, tienNghi, khungGio, giaRows, dichVuRows, tonPhongRows] = await Promise.all([
       PhongCongKhaiModel.getAnhPhong(phongMa),
       PhongCongKhaiModel.getTienNghi(phongMa),
       PhongCongKhaiModel.getKhungGioCoGia(phong.ks_ma, phongMa),
       PhongCongKhaiModel.getGiaMacDinh(phongMa, tuNgay, denNgay),
       PhongCongKhaiModel.getDichVuTheoKhu(phong.khu_ma),
+      PhongCongKhaiModel.getTonPhong(phongMa, tuNgay, denNgay),
     ]);
 
     // Phí sàn của ngành phòng và ngành của từng dịch vụ — **một** truy vấn (PERF-07).
@@ -136,14 +218,31 @@ const PhongCongKhaiService = {
     ]);
     const phiPhong = phiTheoNganh.get(phong.ndv_ma) ?? 0;
 
+    // Số đã bán theo ô, khoá `kg_ma|ngay` — một truy vấn cho cả cửa sổ (PERF-07).
+    const daBanTheoO = new Map();
+    for (const row of tonPhongRows) {
+      daBanTheoO.set(`${row.kg_ma}|${row.ngay}`, toNumber(row.da_ban) ?? 0);
+    }
+
     const lichGia = buildLichGia({ tuNgay, soNgay, khungGio, giaRows }).map((ngay) => ({
       ngay: ngay.ngay,
-      mucGia: ngay.mucGia.map((muc) => ({
-        kg_ma: muc.kg_ma,
+      mucGia: ngay.mucGia.map((muc) => {
         // `chonGia` đã chọn đúng dòng của ngày; chỉ đổi sang giá khách trả ở đây để mọi
         // màn của khách dùng chung một con số (UC-KH-GIA-01).
-        gia: giaKhachTra(muc.gia, phiPhong),
-      })),
+        const gia = giaKhachTra(muc.gia, phiPhong);
+        return {
+          kg_ma: muc.kg_ma,
+          gia,
+          // Trần bán đọc từ **chính dòng giá** phủ ô đó (`so_luong`), không phải dòng khác.
+          con_lai:
+            gia === null
+              ? null
+              : conLaiPhong({
+                  tran: chonDongGia(giaRows, muc.kg_ma, ngay.ngay)?.so_luong,
+                  daBan: daBanTheoO.get(`${muc.kg_ma}|${ngay.ngay}`) ?? 0,
+                }),
+        };
+      }),
     }));
     const item = toItem(phong, phiPhong);
 

@@ -174,9 +174,19 @@ const PhongCard = ({ phong }) => {
           </Link>
         </h3>
 
+        {/* Tên khách sạn là link sang trang khách sạn (UC-KH-KHACHSAN-01 §6). */}
         <p className="flex items-center gap-1 text-sm text-on-surface-variant">
           <span className="material-symbols-outlined text-[16px]">apartment</span>
-          <span className="line-clamp-1">{phong.ks_ten}</span>
+          {phong.ks_ma ? (
+            <Link
+              to={`/khachsan/${encodeURIComponent(phong.ks_ma)}`}
+              className="line-clamp-1 hover:text-primary hover:underline"
+            >
+              {phong.ks_ten}
+            </Link>
+          ) : (
+            <span className="line-clamp-1">{phong.ks_ten}</span>
+          )}
         </p>
 
         {diaDiem && (

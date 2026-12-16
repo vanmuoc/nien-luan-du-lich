@@ -17,6 +17,8 @@ const KhungGioCRUD = lazy(() => import("../pages/hotel/KhungGioCRUD"));
 const QuanLyTatCaPhong = lazy(() => import("../pages/hotel/QuanLyTatCaPhong"));
 const ThongBaoKS = lazy(() => import("../pages/hotel/ThongBao"));
 const KienNghiKS = lazy(() => import("../pages/hotel/KienNghi"));
+const DatPhongKS = lazy(() => import("../pages/hotel/DatPhong"));
+const ChiTietDatPhongKS = lazy(() => import("../pages/hotel/ChiTietDatPhong"));
 
 const HotelRoutes = () => {
   return (
@@ -54,6 +56,9 @@ const HotelRoutes = () => {
         <Route path="quan-ly-tat-ca-phong" element={lazyPage(QuanLyTatCaPhong)} />
         <Route path="thong-bao" element={lazyPage(ThongBaoKS)} />
         <Route path="kien-nghi" element={lazyPage(KienNghiKS)} />
+        {/* Đơn khách đặt trực tuyến (UC-KS-DONHANG-01) — chỉ đọc */}
+        <Route path="dat-phong" element={lazyPage(DatPhongKS)} />
+        <Route path="dat-phong/:hdksMa" element={lazyPage(ChiTietDatPhongKS)} />
       </Route>
     </Route>
   );

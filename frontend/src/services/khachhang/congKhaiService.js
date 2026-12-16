@@ -13,4 +13,10 @@ export const phongCongKhaiService = {
     axiosClient
       .get(`/cong-khai/phong/${encodeURIComponent(phongMa)}`, { params })
       .then(unwrap),
+
+  /** GET /cong-khai/khachsan/:ksMa → trang khách sạn + phòng theo danh mục (UC-KH-KHACHSAN-01). */
+  getKhachSan: (ksMa) =>
+    axiosClient
+      .get(`/cong-khai/khachsan/${encodeURIComponent(ksMa)}`)
+      .then(unwrap),
 };

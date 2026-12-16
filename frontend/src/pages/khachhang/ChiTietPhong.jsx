@@ -81,7 +81,17 @@ const ThanhGiaLienHe = ({ giaTu, khachSan, diaChi, domRef }) => (
         <div className="flex min-w-0 items-baseline gap-1">
           <dt className="shrink-0 text-on-surface-variant">Khách sạn:</dt>
           <dd className="min-w-0 break-words font-medium text-on-surface">
-            {khachSan.ks_ten}
+            {/* Tên khách sạn mở trang khách sạn (UC-KH-KHACHSAN-01 §6). */}
+            {khachSan.ks_ma ? (
+              <Link
+                to={`/khachsan/${encodeURIComponent(khachSan.ks_ma)}`}
+                className="hover:text-primary hover:underline"
+              >
+                {khachSan.ks_ten}
+              </Link>
+            ) : (
+              khachSan.ks_ten
+            )}
             {/* Đánh giá khách sạn (chốt 16/12/2026: chuyển từ khối dưới tên phòng lên đây) */}
             <span className="ml-2 inline-flex items-baseline gap-0.5 align-baseline text-xs sm:text-sm">
               <span
@@ -139,8 +149,8 @@ const ThanhGiaLienHe = ({ giaTu, khachSan, diaChi, domRef }) => (
     </div>
 
     <p className="border-t border-outline-variant/60 bg-surface-container-low px-3 py-1.5 text-[11px] text-on-surface-variant sm:px-4">
-      Chức năng đặt phòng trực tuyến đang được hoàn thiện. Vui lòng liên hệ khách sạn để đặt
-      phòng.
+      Chọn khung giờ (và dịch vụ nếu cần) rồi bấm “Đặt phòng”. Đơn đặt phòng hiện lại trong mục
+      “Tài khoản của tôi”; giá đã gồm phí sàn, chưa gồm phụ thu và giảm giá.
     </p>
   </section>
 );
@@ -282,6 +292,15 @@ const ChiTietPhongNoiDung = ({ phongMa, soNgay, onDoiSoNgay }) => {
   const boChonTatCa = () => {
     setDaChon(new Set());
     setSoLuongTheoNgay({});
+  };
+
+  /**
+   * Đặt phòng xong: xoá lựa chọn + tải lại lịch giá để ô vừa đặt hiện đúng tồn mới
+   * (ô có thể chuyển sang “Hết” — UC-KH-DATPHONG-03).
+   */
+  const xuLyDatXong = () => {
+    boChonTatCa();
+    reload();
   };
 
   const quayLai = (
@@ -519,6 +538,7 @@ const ChiTietPhongNoiDung = ({ phongMa, soNgay, onDoiSoNgay }) => {
         </div>
 
         <KhoiDatPhong
+          phong={phong}
           lichGia={lichGia}
           khungGio={khungGio}
           dichVu={dichVu}
@@ -526,6 +546,7 @@ const ChiTietPhongNoiDung = ({ phongMa, soNgay, onDoiSoNgay }) => {
           onDoiChon={doiChonO}
           soLuongTheoNgay={soLuongTheoNgay}
           onBoChonTatCa={boChonTatCa}
+          onDatXong={xuLyDatXong}
         />
       </section>
     </div>

@@ -23,16 +23,18 @@ function dsNgay(tuNgay, soNgay) {
 }
 
 /**
- * Giá của một khung giờ trong một ngày (UC-KH-PHONG-01 §5).
- * Dòng giá phủ ngày đó; nếu nhiều dòng cùng phủ (dữ liệu cũ) thì chọn
- * `ngay_bat_dau` lớn nhất, hoà nữa thì `gp_id` lớn nhất.
+ * Dòng giá phủ đúng (khung giờ, ngày) — **trả cả dòng** để nơi gọi đọc thêm `so_luong`.
  *
- * @param {Array<{gp_id:number|string, kg_ma:string, gp_giathue:number|string, ngay_bat_dau?:string|null, ngay_ket_thuc?:string|null}>} giaRows
+ * Dòng giá phủ ngày đó; nếu nhiều dòng cùng phủ (dữ liệu cũ) thì chọn `ngay_bat_dau` lớn
+ * nhất, hoà nữa thì `gp_id` lớn nhất.
+ *
+ * @param {Array<{gp_id:number|string, kg_ma:string, gp_giathue:number|string,
+ *   ngay_bat_dau?:string|null, ngay_ket_thuc?:string|null, so_luong?:number|string|null}>} giaRows
  * @param {string} kgMa
  * @param {string} ngay `YYYY-MM-DD`
- * @returns {number|null}
+ * @returns {object|null}
  */
-function chonGia(giaRows, kgMa, ngay) {
+function chonDongGia(giaRows, kgMa, ngay) {
   let best = null;
   let bestStart = '';
 
@@ -54,6 +56,19 @@ function chonGia(giaRows, kgMa, ngay) {
     }
   }
 
+  return best;
+}
+
+/**
+ * Giá của một khung giờ trong một ngày (UC-KH-PHONG-01 §5).
+ *
+ * @param {Array<object>} giaRows
+ * @param {string} kgMa
+ * @param {string} ngay `YYYY-MM-DD`
+ * @returns {number|null}
+ */
+function chonGia(giaRows, kgMa, ngay) {
+  const best = chonDongGia(giaRows, kgMa, ngay);
   if (!best) return null;
   const gia = Number(best.gp_giathue);
   return Number.isFinite(gia) ? gia : null;
@@ -85,4 +100,4 @@ function giaThapNhat(ngay) {
   return ds.length ? Math.min(...ds) : null;
 }
 
-module.exports = { buildLichGia, dsNgay, chonGia, giaThapNhat, MIN_DATE, MAX_DATE };
+module.exports = { buildLichGia, dsNgay, chonGia, chonDongGia, giaThapNhat, MIN_DATE, MAX_DATE };

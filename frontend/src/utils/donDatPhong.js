@@ -1,0 +1,53 @@
+// src/utils/donDatPhong.js
+/**
+ * Định dạng dùng chung cho màn đơn đặt phòng của **khách** và **khách sạn**
+ * (UC-KH-TAIKHOAN-03, UC-KH-DATPHONG-03, UC-KS-DONHANG-01).
+ *
+ * Hàm thuần, không gọi API, không đọc state (FE-CP-01).
+ */
+
+import { formatVnd } from '../components/hotel/phong/phongShared';
+
+/** `2026-12-16 08:30:00` (hoặc ISO) ⇒ `16/12/2026 08:30`; rỗng/sai ⇒ `''`. */
+export const formatThoiDiem = (value) => {
+  if (!value) return '';
+  const date = new Date(String(value).replace(' ', 'T'));
+  if (Number.isNaN(date.getTime())) return '';
+  const hai = (so) => String(so).padStart(2, '0');
+  return `${hai(date.getDate())}/${hai(date.getMonth() + 1)}/${date.getFullYear()} ${hai(
+    date.getHours()
+  )}:${hai(date.getMinutes())}`;
+};
+
+/** `2026-12-20` ⇒ `20/12/2026`; chuỗi lạ giữ nguyên. */
+export const formatNgay = (value) => {
+  const [year, month, day] = String(value || '').split('-');
+  return day && month && year ? `${day}/${month}/${year}` : String(value || '');
+};
+
+/** `150000` ⇒ `150.000 đ`. */
+export const formatTien = (value) => `${formatVnd(value)} đ`;
+
+/**
+ * Nhãn trạng thái đơn — trạng thái là **dữ liệu** bảng `trangthaidon` nên đọc `ttd_ten`
+ * từ API, không hard-code danh sách.
+ */
+export const nhanTrangThai = (don) => don?.ttd_ten || 'Chưa cập nhật';
+
+/** Chip trạng thái: dùng token theme, không phụ thuộc mã cụ thể. */
+export const lopTrangThai = (ma) =>
+  ma === 'TTD01'
+    ? 'bg-primary-container/15 text-primary'
+    : 'bg-surface-container text-on-surface-variant';
+
+/**
+ * Mô tả khoảng ngày của đơn từ danh sách phòng: `20/12/2026` hoặc `18/12 – 20/12/2026`.
+ * Đơn chưa có dòng phòng ⇒ `''`.
+ */
+export const moTaKhoangNgay = (don) => {
+  const tu = don?.ngay_nhan;
+  const den = don?.ngay_tra;
+  if (!tu && !den) return '';
+  if (!den || tu === den) return formatNgay(tu || den);
+  return `${formatNgay(tu)} – ${formatNgay(den)}`;
+};

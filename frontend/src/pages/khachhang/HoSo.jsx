@@ -1,6 +1,5 @@
-// src/pages/khachhang/TaiKhoan.jsx
+// src/pages/khachhang/HoSo.jsx
 import { useContext, useState } from "react";
-import { Link } from "react-router-dom";
 import { AuthContext } from "../../contexts/AuthContext";
 import PasswordInput from "../../components/common/PasswordInput";
 import { useKhachHangProfile } from "../../hooks/useKhachHangProfile";
@@ -35,7 +34,7 @@ const Alert = ({ msg }) => {
   );
 };
 
-const TaiKhoan = () => {
+const HoSo = () => {
   const { capNhatUser } = useContext(AuthContext);
   const { profile, loading, error, reload, saveProfile, saveAddress, changePassword } =
     useKhachHangProfile();
@@ -183,17 +182,10 @@ const TaiKhoan = () => {
 
   const tieuDe = (
     <header className="space-y-2">
-      <Link
-        to="/phong"
-        className="inline-flex items-center gap-1 text-sm text-on-surface-variant transition hover:text-primary"
-      >
-        <span className="material-symbols-outlined text-[18px]">arrow_back</span>
-        Về danh sách phòng
-      </Link>
-      <h1 className="text-2xl font-bold text-on-surface sm:text-3xl">Tài khoản của tôi</h1>
+      <h1 className="text-2xl font-bold text-on-surface sm:text-3xl">Hồ sơ của tôi</h1>
       <p className="text-sm text-on-surface-variant">
-        Email dùng để đăng nhập nên không sửa được; các thông tin còn lại bạn tự
-        cập nhật được.
+        Thông tin cá nhân, địa chỉ và mật khẩu. Email dùng để đăng nhập nên không sửa
+        được; các thông tin còn lại bạn tự cập nhật được.
       </p>
     </header>
   );
@@ -580,4 +572,4 @@ const TaiKhoan = () => {
   );
 };
 
-export default TaiKhoan;
+export default HoSo;

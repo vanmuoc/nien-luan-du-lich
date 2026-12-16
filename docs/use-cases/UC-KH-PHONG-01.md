@@ -47,6 +47,11 @@ mà không cần tài khoản — giống trang chi tiết phòng của localhom
 | `pageSize` | số | Không | 1–100, mặc định 20 (`parsePaging`) |
 | `q` | chuỗi | Không | ≤ 50 ký tự, tìm theo tên phòng, số phòng hoặc tên khách sạn |
 | `tinh` | chuỗi | Không | ≤ 10 ký tự, mã tỉnh (`tinh.th_ma`) |
+| `ks` | chuỗi | Không | ≤ 10 ký tự, mã khách sạn (`ks.ks_ma`) — dùng cho nút “Xem tất cả” của trang khách sạn (UC-KH-KHACHSAN-01) |
+| `dmp` | chuỗi | Không | ≤ 10 ký tự, mã danh mục phòng (`p.dmp_ma`) — lọc phòng thuộc một danh mục |
+
+`ks`/`dmp` kết hợp được với nhau và với `q`, `tinh` (AND). Mã sai định dạng ⇒ `422 VALIDATION_ERROR`;
+mã hợp lệ nhưng không có phòng ⇒ `200` với `total = 0`.
 
 `GET /api/cong-khai/phong/:phongMa`:
 
@@ -72,6 +77,7 @@ Danh sách — `200`:
       "dia_chi": null,
       "xa_ten": null,
       "th_ten": null,
+      "dmp_ma": "DMP0000005",
       "dmp_ten": "Phòng Giường Đơn",
       "lp_ten": "Single Room",
       "anh_chinh": "/uploads/hinhanh_phong/hap-xxx.jpg",
@@ -93,6 +99,10 @@ Danh sách — `200`:
 có giá** của phòng (khung có ít nhất một dòng `gia_phong` `MẶC ĐỊNH` với `gp_giathue > 0`), không
 phải tổng số khung của khách sạn — khớp đúng số cột bảng giá ở trang chi tiết; bằng 0 thì thẻ không
 hiện dòng “x khung giờ”.
+
+`ks_ma` + `ks_ten` dùng để **tên khách sạn trên thẻ phòng là link** sang trang khách sạn
+(`/khachsan/:ksMa`, UC-KH-KHACHSAN-01); `dmp_ma` + `dmp_ten` để trang danh sách hiện chip lọc khi mở
+từ nút “Xem tất cả” (`/phong?ks=…&dmp=…`).
 
 Chi tiết - `200`:
 
@@ -207,8 +217,10 @@ Quy tắc chọn giá:
   `ThanhGiaLienHe` chứa **toàn bộ** nội dung ô “Giá thấp nhất hôm nay” trước đây ở cột phải:
   giá thấp nhất + “Giá theo từng khung giờ, chưa gồm phụ thu và giảm giá”, khách sạn kèm **đánh giá
   khách sạn** (`★` + `ks_danhgia` dạng `4,5/5`, bằng 0 thì “Chưa có đánh giá”), điện thoại (`tel:`),
-  địa chỉ, “Xem bản đồ” (ẩn khi `map_url = null`) và ghi chú “Chức năng đặt phòng trực tuyến đang
-  được hoàn thiện…”. Khối **ghim ngay dưới thanh menu**: `position: sticky`, `z-30`,
+  địa chỉ, “Xem bản đồ” (ẩn khi `map_url = null`) và ghi chú **“Chọn khung giờ (và dịch vụ nếu cần)
+  rồi bấm ‘Đặt phòng’. Đơn đặt phòng hiện lại trong mục ‘Tài khoản của tôi’; giá đã gồm phí sàn,
+  chưa gồm phụ thu và giảm giá.”** (thay câu “chức năng đang được hoàn thiện” trước đây —
+  đặt phòng trực tuyến đã có ở UC-KH-DATPHONG-03). Khối **ghim ngay dưới thanh menu**: `position: sticky`, `z-30`,
   `top: var(--app-header-h, 60px)`; `--app-header-h` do `CustomerLayout` đo **chiều cao thật** của
   header bằng `ResizeObserver` (menu xuống 2–3 hàng ở màn hẹp nên không hard-code được).
 - **Bố cục 2 cột (chốt 16/12/2026)**: ô giá ở cột phải **đã bỏ**; trang xếp lại thành **hai cột** ở

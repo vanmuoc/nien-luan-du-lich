@@ -4,8 +4,9 @@ const router = express.Router();
 
 const AuthController = require('../../controllers/khachhang/authController');
 const AccountController = require('../../controllers/khachhang/accountController');
+const DatPhongController = require('../../controllers/khachhang/datPhongController');
 const { verifyToken, requireRole } = require('../../middlewares/auth');
-const { validate } = require('../../middlewares/validate');
+const { validate, validateQuery, validateParam } = require('../../middlewares/validate');
 const { loginRateLimit } = require('../../middlewares/loginRateLimit');
 const {
   validateCustomerRegister,
@@ -16,6 +17,11 @@ const {
   validateCustomerPasswordUpdate,
   validateCustomerAddress,
 } = require('../../validators/khachhang/accountValidator');
+const {
+  validateTaoDon,
+  validateHdksMa,
+  validateDonCuaToiQuery,
+} = require('../../validators/khachhang/datPhongValidator');
 
 // Công khai (không cần token): đăng ký / đăng nhập khách hàng (UC-KH-TAIKHOAN-01)
 router.post('/customer/register', validate(validateCustomerRegister), AuthController.register);
@@ -42,5 +48,21 @@ router.put(
   validate(validateCustomerAddress),
   AccountController.updateAddress
 );
+
+// Đơn đặt phòng của khách (UC-KH-DATPHONG-03, UC-KH-TAIKHOAN-03)
+const hdksMaParam = validateParam('hdksMa', validateHdksMa);
+router.post(
+  '/customer/orders',
+  ...customerOnly,
+  validate(validateTaoDon),
+  DatPhongController.taoDon
+);
+router.get(
+  '/customer/orders',
+  ...customerOnly,
+  validateQuery(validateDonCuaToiQuery),
+  DatPhongController.getDanhSach
+);
+router.get('/customer/orders/:hdksMa', ...customerOnly, hdksMaParam, DatPhongController.getChiTiet);
 
 module.exports = router;

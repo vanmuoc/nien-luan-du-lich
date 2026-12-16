@@ -25,6 +25,16 @@ const CongKhaiController = {
       return next(error);
     }
   },
+
+  /** GET /api/cong-khai/khachsan/:ksMa — trang khách sạn công khai (UC-KH-KHACHSAN-01) */
+  getChiTietKhachSan: async (req, res, next) => {
+    try {
+      const data = await PhongCongKhaiService.getChiTietKhachSan(req.params.ksMa);
+      return ok(res, data);
+    } catch (error) {
+      return next(error);
+    }
+  },
 };
 
 module.exports = CongKhaiController;
