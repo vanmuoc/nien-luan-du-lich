@@ -2,6 +2,7 @@
 const DatPhongModel = require('../../models/khachhang/datPhongModel');
 const { AppError } = require('../../shared/errors/AppError');
 const { buildMeta } = require('../../shared/utils/paging');
+const ThanhToanService = require('../khachhang/thanhToanService');
 const { toDonItem, toDonChiTiet } = require('../../shared/utils/donDatPhong');
 
 /**
@@ -11,6 +12,9 @@ const { toDonItem, toDonChiTiet } = require('../../shared/utils/donDatPhong');
 const DatPhongKSService = {
   /** Danh sách đơn của khách sạn: phân trang + lọc trạng thái + tìm mã đơn/tên khách/SĐT. */
   getPage: async (ksMa, query) => {
+    // Quét đơn quá hạn thanh toán trước khi đọc (UC-KH-THANHTOAN-01).
+    await ThanhToanService.quetDonQuaHan();
+
     const [items, total] = await Promise.all([
       DatPhongModel.listDon({
         ksMa,
@@ -27,6 +31,8 @@ const DatPhongKSService = {
 
   /** Chi tiết một đơn của chính khách sạn; đơn của khách sạn khác ⇒ `404`. */
   getDetail: async (ksMa, hdksMa) => {
+    await ThanhToanService.quetDonQuaHan();
+
     const don = await DatPhongModel.getChiTietDayDu(hdksMa);
     if (!don || don.dau.ks_ma !== ksMa) {
       throw AppError.notFound('Không tìm thấy đơn');

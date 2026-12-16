@@ -7,8 +7,10 @@ import {
   formatThoiDiem,
   formatTien,
   lopTrangThai,
+  lopTrangThaiTien,
   moTaKhoangNgay,
   nhanTrangThai,
+  nhanTrangThaiTien,
 } from "../../utils/donDatPhong";
 
 /**
@@ -92,6 +94,13 @@ const DonHang = () => {
                       )}`}
                     >
                       {nhanTrangThai(don)}
+                    </span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-xs font-semibold ${lopTrangThaiTien(
+                        don.trang_thai_tt
+                      )}`}
+                    >
+                      {nhanTrangThaiTien(don.trang_thai_tt)}
                     </span>
                   </span>
 

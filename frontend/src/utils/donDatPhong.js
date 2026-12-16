@@ -51,3 +51,49 @@ export const moTaKhoangNgay = (don) => {
   if (!den || tu === den) return formatNgay(tu || den);
   return `${formatNgay(tu)} – ${formatNgay(den)}`;
 };
+
+/**
+ * Nhãn trạng thái **tiền** của đơn (`hoadonkhachsan.hdks_trangthai_tt`) —
+ * tách khỏi trạng thái đơn (UC-KH-THANHTOAN-01):
+ * - `CHUA_THANH_TOAN` + đơn chưa huỷ ⇒ còn hạn giữ chỗ, hiện nút thanh toán.
+ * - `DA_THANH_TOAN` ⇒ đã nhận tiền (webhook SePay).
+ * - `HOAN_TIEN` ⇒ đã hoàn tiền tay.
+ */
+export const nhanTrangThaiTien = (trangThai) => {
+  if (trangThai === 'DA_THANH_TOAN') return 'Đã thanh toán';
+  if (trangThai === 'HOAN_TIEN') return 'Đã hoàn tiền';
+  if (trangThai === 'CHUA_THANH_TOAN') return 'Chưa thanh toán';
+  return 'Chưa cập nhật';
+};
+
+/** Chip trạng thái tiền: xanh khi đã thu, vàng khi chờ, xám khi hoàn. */
+export const lopTrangThaiTien = (trangThai) => {
+  if (trangThai === 'DA_THANH_TOAN') return 'bg-emerald-500/15 text-emerald-700';
+  if (trangThai === 'HOAN_TIEN') return 'bg-surface-container text-on-surface-variant';
+  if (trangThai === 'CHUA_THANH_TOAN') return 'bg-amber-500/15 text-amber-700';
+  return 'bg-surface-container text-on-surface-variant';
+};
+
+/**
+ * Số giây còn lại tới hạn thanh toán (âm/không có hạn ⇒ `0`).
+ * @param {string|Date|null|undefined} han
+ * @param {number} [now] mốc hiện tại (ms) — cho phép truyền vào để test
+ */
+export const giayConLai = (han, now = Date.now()) => {
+  if (!han) return 0;
+  const moc = new Date(String(han).replace(' ', 'T')).getTime();
+  if (Number.isNaN(moc)) return 0;
+  return Math.max(0, Math.floor((moc - now) / 1000));
+};
+
+/** `754` ⇒ `12:34` (đếm ngược giữ chỗ). */
+export const formatDemNguoc = (giay) => {
+  const tong = Math.max(0, Math.floor(Number(giay) || 0));
+  const phut = Math.floor(tong / 60);
+  const le = tong % 60;
+  return `${String(phut).padStart(2, '0')}:${String(le).padStart(2, '0')}`;
+};
+
+/** Đơn còn thanh toán được: chưa trả tiền và chưa huỷ. */
+export const coTheThanhToan = (don) =>
+  Boolean(don) && don.trang_thai_tt === 'CHUA_THANH_TOAN' && don.ttd_ma !== 'TTD02';

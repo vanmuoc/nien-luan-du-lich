@@ -8,6 +8,8 @@ const { chonDongGia } = require('../../shared/utils/lichGiaCongKhai');
 const { giaKhachTra } = require('../../shared/utils/giaKhachTra');
 const { tranPhong } = require('../../shared/utils/tonPhong');
 const { buildMeta } = require('../../shared/utils/paging');
+const ThanhToanService = require('./thanhToanService');
+const { GIU_CHO_PHUT, TTD_DA_DAT } = require('../../shared/constants/thanhToan');
 const {
   toNumber,
   formatVnDate,
@@ -15,8 +17,6 @@ const {
   toDonChiTiet,
 } = require('../../shared/utils/donDatPhong');
 
-/** Trạng thái đầu tiên của đơn (migration `013_dat_phong.sql`). */
-const TTD_DA_DAT = 'TTD01';
 const PREFIX_HOA_DON = 'HD';
 const PAD_HOA_DON = 8; // hoadonkhachsan.hdks_ma varchar(10) ⇒ "HD" + 8 chữ số
 
@@ -169,6 +169,13 @@ const DatPhongService = {
       const tongTienPhong = dongPhong.reduce((tong, dong) => tong + dong.thanh_tien, 0);
       const tongTienDichVu = dongDichVu.reduce((tong, dong) => tong + dong.thanh_tien, 0);
 
+      // Phí sàn = tổng chênh lệch khách trả - khách sạn nhận (đã gồm phí từng ngành).
+      // Không lưu %: snapshot số tiền để sàn đối soát được kể cả khi % thay đổi sau này.
+      const phiSan = [...dongPhong, ...dongDichVu].reduce(
+        (tong, dong) => tong + dong.so_luong * (dong.dongia - dong.giathue),
+        0
+      );
+
       hdksMa = await nextCodeWithLock(
         client,
         PREFIX_HOA_DON,
@@ -188,6 +195,8 @@ const DatPhongService = {
         tong_tien_phong: tongTienPhong,
         tong_tien_dich_vu: tongTienDichVu,
         tong_tien_thanh_toan: tongTienPhong + tongTienDichVu,
+        phi_san: phiSan,
+        giu_cho_phut: GIU_CHO_PHUT,
       });
 
       for (const dong of dongPhong) {
@@ -217,6 +226,9 @@ const DatPhongService = {
 
   /** Danh sách đơn của khách đang đăng nhập (phân trang phía server). */
   getDonCuaToi: async (khMa, query) => {
+    // Quét trước để đơn quá hạn biến mất khỏi danh sách và tồn được hoàn (UC-KH-THANHTOAN-01).
+    await ThanhToanService.quetDonQuaHan();
+
     const [items, total] = await Promise.all([
       DatPhongModel.listDon({
         khMa,
@@ -233,6 +245,8 @@ const DatPhongService = {
 
   /** Chi tiết đơn của **chính** khách đang đăng nhập; đơn của khách khác ⇒ `404`. */
   getChiTietCuaKhach: async (khMa, hdksMa) => {
+    await ThanhToanService.quetDonQuaHan();
+
     const don = await DatPhongModel.getChiTietDayDu(hdksMa);
     if (!don || don.dau.kh_ma !== khMa) {
       throw AppError.notFound('Không tìm thấy đơn');

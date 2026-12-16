@@ -15,6 +15,9 @@ const khachHangAuthRoutes = require('./src/routes/khachhang/authRoutes');
 // ===== CÔNG KHAI (khách xem phòng — không cần token) =====
 const congKhaiRoutes = require('./src/routes/khachhang/congKhaiRoutes');
 
+// ===== WEBHOOK (SePay ký HMAC; PHẢI mount trước express.json để giữ body thô) =====
+const webhookSepayRoutes = require('./src/routes/webhookSepayRoutes');
+
 // ===== NHÓM SÀN (actor: admin) =====
 const tinhRoutes = require('./src/routes/san/tinhRoutes');
 const xaRoutes = require('./src/routes/san/xaRoutes');
@@ -49,6 +52,7 @@ const khachSanRoutes = require('./src/routes/khachsan/khachSanRoutes');
 const thongBaoKSRoutes = require('./src/routes/khachsan/thongBaoKSRoutes');
 const kienNghiKSRoutes = require('./src/routes/khachsan/kienNghiKSRoutes');
 const datPhongKSRoutes = require('./src/routes/khachsan/datPhongKSRoutes');
+const taiKhoanNhanTienRoutes = require('./src/routes/khachsan/taiKhoanNhanTienRoutes');
 
 const app = express();
 
@@ -64,6 +68,10 @@ if (env.corsOrigins.length) {
   console.warn('[CẢNH BÁO] Chưa cấu hình CORS_ORIGIN — đang cho phép mọi origin (chỉ dùng khi dev)');
   app.use(cors());
 }
+
+// Webhook SePay: nhận **body thô** để kiểm HMAC trên đúng byte đã ký ⇒ đặt trước
+// `express.json`, nếu không body bị parse lại và chữ ký không còn khớp.
+app.use('/api/webhook', webhookSepayRoutes);
 
 app.use(express.json({ limit: '1mb' })); // BE-SRV-02
 app.use(express.urlencoded({ extended: true, limit: '1mb' }));
@@ -115,6 +123,7 @@ app.use('/api/khachsan', khachSanRoutes);
 app.use('/api/thong-bao-ks', thongBaoKSRoutes);
 app.use('/api/kien-nghi-ks', kienNghiKSRoutes);
 app.use('/api/dat-phong-ks', datPhongKSRoutes);
+app.use('/api/tai-khoan-nhan-tien', taiKhoanNhanTienRoutes);
 
 // 404 + xử lý lỗi tập trung (đặt SAU tất cả route)
 app.use(notFound);

@@ -5,6 +5,7 @@ const router = express.Router();
 const AuthController = require('../../controllers/khachhang/authController');
 const AccountController = require('../../controllers/khachhang/accountController');
 const DatPhongController = require('../../controllers/khachhang/datPhongController');
+const ThanhToanController = require('../../controllers/khachhang/thanhToanController');
 const { verifyToken, requireRole } = require('../../middlewares/auth');
 const { validate, validateQuery, validateParam } = require('../../middlewares/validate');
 const { loginRateLimit } = require('../../middlewares/loginRateLimit');
@@ -64,5 +65,19 @@ router.get(
   DatPhongController.getDanhSach
 );
 router.get('/customer/orders/:hdksMa', ...customerOnly, hdksMaParam, DatPhongController.getChiTiet);
+
+// Thanh toán QR của một đơn (UC-KH-THANHTOAN-01): tạo/lấy lại giao dịch + hỏi trạng thái
+router.post(
+  '/customer/orders/:hdksMa/payment',
+  ...customerOnly,
+  hdksMaParam,
+  ThanhToanController.taoThanhToan
+);
+router.get(
+  '/customer/orders/:hdksMa/payment',
+  ...customerOnly,
+  hdksMaParam,
+  ThanhToanController.getTrangThai
+);
 
 module.exports = router;

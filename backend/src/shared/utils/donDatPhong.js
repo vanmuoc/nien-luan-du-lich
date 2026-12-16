@@ -34,6 +34,8 @@ function toDonItem(row) {
     tong_tien_phong: toNumber(row.hdks_tongtienphong) ?? 0,
     tong_tien_dichvu: toNumber(row.hdks_tongtiendichvu) ?? 0,
     tong_tien_thanhtoan: toNumber(row.hdks_tongtienthanhtoan) ?? 0,
+    trang_thai_tt: row.hdks_trangthai_tt ?? null,
+    han_thanh_toan: row.hdks_hanthanhtoan ?? null,
     ttd_ma: row.ttd_ma ?? null,
     ttd_ten: row.ttd_ten ?? null,
     so_phong: toNumber(row.so_phong) ?? 0,
@@ -51,6 +53,10 @@ function toDonItem(row) {
  *   tránh lộ phí sàn qua Network (chốt 16/12/2026, `SEC`).
  *
  * Màn khách sạn truyền `false`: trả đủ tên/số phòng và cả hai giá để đối soát.
+ *
+ * Thanh toán (UC-KH-THANHTOAN-01): cả hai màn đều thấy `hdks_trangthai_tt` +
+ * `hdks_hanthanhtoan` để hiện trạng thái tiền và đếm ngược giữ chỗ. Riêng `hdks_phisan`
+ * (phí sàn khách sạn trả) **chỉ** trả cho khách sạn/sàn — khách thấy sẽ lộ cấu trúc giá.
  */
 function toDonChiTiet({ dau, phongRows, dvRows, lichSu }, { anThongTinNoiBo = false } = {}) {
   return {
@@ -65,6 +71,9 @@ function toDonChiTiet({ dau, phongRows, dvRows, lichSu }, { anThongTinNoiBo = fa
     tong_tien_phong: toNumber(dau.hdks_tongtienphong) ?? 0,
     tong_tien_dichvu: toNumber(dau.hdks_tongtiendichvu) ?? 0,
     tong_tien_thanhtoan: toNumber(dau.hdks_tongtienthanhtoan) ?? 0,
+    trang_thai_tt: dau.hdks_trangthai_tt ?? null,
+    han_thanh_toan: dau.hdks_hanthanhtoan ?? null,
+    ...(anThongTinNoiBo ? {} : { phi_san: toNumber(dau.hdks_phisan) ?? 0 }),
     ttd_ma: dau.ttd_ma ?? null,
     ttd_ten: dau.ttd_ten ?? null,
     phong: phongRows.map((row) => ({

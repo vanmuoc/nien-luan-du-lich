@@ -1,5 +1,13 @@
 // src/components/datphong/ChiTietDon.jsx
-import { formatNgay, formatThoiDiem, formatTien, lopTrangThai, nhanTrangThai } from '../../utils/donDatPhong';
+import {
+  formatNgay,
+  formatThoiDiem,
+  formatTien,
+  lopTrangThai,
+  lopTrangThaiTien,
+  nhanTrangThai,
+  nhanTrangThaiTien,
+} from '../../utils/donDatPhong';
 
 /**
  * Khối chi tiết một đơn đặt phòng + dịch vụ, dùng chung cho màn **khách**
@@ -9,9 +17,11 @@ import { formatNgay, formatThoiDiem, formatTien, lopTrangThai, nhanTrangThai } f
  * - `hienPhong = false` cho màn khách: BE đã bỏ `phong_ten`/`phong_so` khỏi payload nên
  *   component cũng không vẽ hai trường đó; bảng phòng chỉ hiện khung giờ, ngày, số lượng, tiền.
  * - `hienPhong = true` cho màn khách sạn: hiện tên/số phòng và **giá khách sạn nhận**
- *   (`giathue`) để đối soát với phần khách trả (`dongia`).
+ *   (`giathue`) để đối soát với phần khách trả (`dongia`), kèm **phí sàn** của đơn.
+ * - `thanhToanSlot` là chỗ trang khách gắn nút/hộp thoại thanh toán QR; component không
+ *   tự gọi API thanh toán (FE-CP-01).
  *
- * @param {{don: object, hienPhong?: boolean}} props
+ * @param {{don: object, hienPhong?: boolean, thanhToanSlot?: import('react').ReactNode}} props
  */
 
 const O_NHAN = 'min-w-0';
@@ -76,7 +86,7 @@ const BangChiTiet = ({ caption, cot, dong, rong }) => {
   );
 };
 
-const ChiTietDon = ({ don, hienPhong = false }) => {
+const ChiTietDon = ({ don, hienPhong = false, thanhToanSlot = null }) => {
   if (!don) return null;
 
   const phong = Array.isArray(don.phong) ? don.phong : [];
@@ -138,6 +148,13 @@ const ChiTietDon = ({ don, hienPhong = false }) => {
               >
                 {nhanTrangThai(don)}
               </span>
+              <span
+                className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${lopTrangThaiTien(
+                  don.trang_thai_tt
+                )}`}
+              >
+                {nhanTrangThaiTien(don.trang_thai_tt)}
+              </span>
             </div>
             <p className="mt-1 text-xs text-on-surface-variant">
               Đặt lúc {formatThoiDiem(don.hdks_thoidiemlaphd) || '—'}
@@ -159,6 +176,10 @@ const ChiTietDon = ({ don, hienPhong = false }) => {
           <ThongTin nhan="Email">{don.hdks_email}</ThongTin>
           <ThongTin nhan="Tiền phòng">{formatTien(don.tong_tien_phong)}</ThongTin>
           <ThongTin nhan="Tiền dịch vụ">{formatTien(don.tong_tien_dichvu)}</ThongTin>
+          {hienPhong && <ThongTin nhan="Phí sàn (KS trả)">{formatTien(don.phi_san)}</ThongTin>}
+          {don.trang_thai_tt === 'CHUA_THANH_TOAN' && don.han_thanh_toan && (
+            <ThongTin nhan="Hạn thanh toán">{formatThoiDiem(don.han_thanh_toan)}</ThongTin>
+          )}
           <div className="sm:col-span-2 lg:col-span-3">
             <dt className={NHAN}>Ghi chú</dt>
             <dd className="mt-0.5 whitespace-pre-line break-words text-sm text-on-surface-variant">
@@ -167,6 +188,9 @@ const ChiTietDon = ({ don, hienPhong = false }) => {
           </div>
         </dl>
       </section>
+
+      {/* ===== Thanh toán QR: do trang truyền vào (màn khách) ===== */}
+      {thanhToanSlot}
 
       {/* ===== Chi tiết phòng ===== */}
       <section className="space-y-2">

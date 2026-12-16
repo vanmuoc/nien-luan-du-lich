@@ -1,10 +1,14 @@
 // src/pages/khachhang/ChiTietDonHang.jsx
+import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import ChiTietDon from "../../components/datphong/ChiTietDon";
+import ThanhToanQR from "../../components/datphong/ThanhToanQR";
 import { useChiTietDonDatPhong } from "../../hooks/useChiTietDonDatPhong";
+import { coTheThanhToan, formatThoiDiem } from "../../utils/donDatPhong";
 
 /**
- * Chi tiết một đơn của khách (UC-KH-TAIKHOAN-03).
+ * Chi tiết một đơn của khách (UC-KH-TAIKHOAN-03) + thanh toán QR
+ * (UC-KH-THANHTOAN-01).
  *
  * BE ẩn tên/số phòng vật lý với màn khách ⇒ `ChiTietDon` để `hienPhong = false`.
  * Đơn của khách khác trả 404 ⇒ trang hiện lỗi "Không tìm thấy đơn", không lộ dữ liệu.
@@ -12,6 +16,7 @@ import { useChiTietDonDatPhong } from "../../hooks/useChiTietDonDatPhong";
 const ChiTietDonHang = () => {
   const { hdksMa } = useParams();
   const { data, loading, error, reload } = useChiTietDonDatPhong(hdksMa);
+  const [moThanhToan, setMoThanhToan] = useState(false);
 
   const quayLai = (
     <Link
@@ -84,10 +89,38 @@ const ChiTietDonHang = () => {
     );
   }
 
+  const thanhToanDuoc = coTheThanhToan(data);
+
+  const thanhToanSlot = thanhToanDuoc ? (
+    <section className="flex flex-col gap-3 rounded-2xl border border-primary/40 bg-primary-container/10 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+      <div className="min-w-0">
+        <p className="text-sm font-semibold text-on-surface">Đơn chưa thanh toán</p>
+        <p className="mt-0.5 text-sm text-on-surface-variant">
+          Quét VietQR để giữ phòng. Hạn thanh toán{" "}
+          {formatThoiDiem(data.han_thanh_toan) || "—"} — quá hạn đơn tự huỷ và hoàn phòng.
+        </p>
+      </div>
+      <button
+        type="button"
+        onClick={() => setMoThanhToan(true)}
+        className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-primary px-5 text-sm font-semibold text-on-primary transition-colors hover:bg-primary-container"
+      >
+        <span className="material-symbols-outlined text-[18px]">qr_code_2</span>
+        Thanh toán QR
+      </button>
+    </section>
+  ) : null;
+
   return (
     <div className="space-y-4">
       {quayLai}
-      <ChiTietDon don={data} />
+      <ChiTietDon don={data} thanhToanSlot={thanhToanSlot} />
+      <ThanhToanQR
+        don={data}
+        open={moThanhToan}
+        onClose={() => setMoThanhToan(false)}
+        onPaid={reload}
+      />
     </div>
   );
 };

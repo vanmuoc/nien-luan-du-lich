@@ -35,6 +35,7 @@ const COT_DANH_SACH = `
          h.hdks_ma, h.hdks_thoidiemlaphd, h.ks_ma, ks.ks_ten,
          h.hdks_tenkhach, h.hdks_sdt, h.hdks_email, h.hdks_ghichu,
          h.hdks_tongtienphong, h.hdks_tongtiendichvu, h.hdks_tongtienthanhtoan,
+         h.hdks_trangthai_tt, h.hdks_hanthanhtoan,
          tt.ttd_ma, tt.ttd_ten,
          tp.so_phong,
          TO_CHAR(tp.ngay_nhan, 'YYYY-MM-DD') AS ngay_nhan,
@@ -189,14 +190,21 @@ const DatPhongModel = {
     return rows[0] || null;
   },
 
-  /** Hoá đơn: người đặt là tài khoản khách + snapshot liên hệ tại thời điểm đặt. */
+  /**
+   * Hoá đơn: người đặt là tài khoản khách + snapshot liên hệ tại thời điểm đặt.
+   *
+   * `hdks_hanthanhtoan` đặt **ngay khi tạo đơn** (`giuChoPhut` phút) để đơn không có
+   * giao dịch QR cũng bị quét huỷ đúng hạn (UC-KH-THANHTOAN-01).
+   */
   insertHoaDon: async (client, data) => {
     const { rows } = await client.query(
       `INSERT INTO hoadonkhachsan
          (hdks_ma, ks_ma, kh_ma, pttt_ma,
           hdks_tenkhach, hdks_sdt, hdks_email, hdks_ghichu,
-          hdks_tongtienphong, hdks_tongtiendichvu, hdks_tongtienthanhtoan)
-       VALUES ($1, $2, $3, NULL, $4, $5, $6, $7, $8, $9, $10)
+          hdks_tongtienphong, hdks_tongtiendichvu, hdks_tongtienthanhtoan,
+          hdks_phisan, hdks_hanthanhtoan)
+       VALUES ($1, $2, $3, NULL, $4, $5, $6, $7, $8, $9, $10, $11,
+               now() + make_interval(mins => $12))
        RETURNING hdks_ma, hdks_thoidiemlaphd`,
       [
         data.hdks_ma,
@@ -209,6 +217,8 @@ const DatPhongModel = {
         data.tong_tien_phong,
         data.tong_tien_dich_vu,
         data.tong_tien_thanh_toan,
+        data.phi_san,
+        data.giu_cho_phut,
       ]
     );
     return rows[0];
@@ -303,12 +313,13 @@ const DatPhongModel = {
     return rows[0].total;
   },
 
-  /** Đầu đơn: người đặt, khách sạn, tiền, trạng thái hiện tại. */
+  /** Đầu đơn: người đặt, khách sạn, tiền, trạng thái hiện tại, trạng thái tiền. */
   getDauDon: async (hdksMa) => {
     const { rows } = await db.query(
       `SELECT h.hdks_ma, h.hdks_thoidiemlaphd, h.ks_ma, ks.ks_ten,
               h.kh_ma, h.hdks_tenkhach, h.hdks_sdt, h.hdks_email, h.hdks_ghichu,
               h.hdks_tongtienphong, h.hdks_tongtiendichvu, h.hdks_tongtienthanhtoan,
+              h.hdks_phisan, h.hdks_trangthai_tt, h.hdks_hanthanhtoan,
               tt.ttd_ma, tt.ttd_ten
          FROM hoadonkhachsan h
          JOIN khachsan ks ON ks.ks_ma = h.ks_ma
