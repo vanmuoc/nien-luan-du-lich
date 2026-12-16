@@ -9,8 +9,8 @@
  * - Định dạng lưu: `v1.<iv>.<tag>.<cipher>` (base64url) — có tiền tố phiên bản để
  *   đổi thuật toán sau này mà vẫn đọc được dữ liệu cũ.
  *
- * ⚠️ Đổi `JWT_SECRET` ⇒ không giải mã được secret cũ; khi đó khách sạn phải bấm
- * "Tạo lại secret" và cập nhật lại trên my.sepay.vn.
+ * ⚠️ Đổi `JWT_SECRET` ⇒ không giải mã được secret cũ; khi đó khách sạn phải dán lại
+ * secret (lấy từ my.sepay.vn) vào ô Webhook Secret.
  */
 
 const crypto = require('crypto');
@@ -85,14 +85,4 @@ function decryptSecret(value, secretOrKey) {
   }
 }
 
-/**
- * Sinh secret ngẫu nhiên mới (32 ký tự base64url) để khách sạn dán vào SePay.
- *
- * @param {number} [bytes]
- * @returns {string}
- */
-function generateSecret(bytes = 24) {
-  return crypto.randomBytes(bytes).toString('base64url');
-}
-
-module.exports = { deriveKey, encryptSecret, decryptSecret, generateSecret };
+module.exports = { deriveKey, encryptSecret, decryptSecret };

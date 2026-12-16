@@ -28,10 +28,13 @@ export const taiKhoanNhanTienService = {
       .put(`/tai-khoan-nhan-tien/${encodeURIComponent(nhgMa)}/mac-dinh`)
       .then(unwrap),
 
-  /** Secret cũ mất hiệu lực ngay; phải dán secret mới vào my.sepay.vn. */
-  taoLaiSecret: (nhgMa) =>
+  /**
+   * Lưu **secret do SePay sinh** cho một tài khoản (người dùng dán vào).
+   * Backend mã hoá rồi lưu, không trả lại secret — chỉ `webhook_secret_set`.
+   */
+  luuSecret: (nhgMa, secret) =>
     axiosClient
-      .post(`/tai-khoan-nhan-tien/${encodeURIComponent(nhgMa)}/secret`)
+      .put(`/tai-khoan-nhan-tien/${encodeURIComponent(nhgMa)}/secret`, { secret })
       .then(unwrap),
 
   remove: (nhgMa) =>

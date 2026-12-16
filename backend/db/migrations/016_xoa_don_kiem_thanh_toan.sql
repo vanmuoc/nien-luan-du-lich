@@ -2,10 +2,15 @@
 -- Dọn dữ liệu kiểm thử của UC-KH-THANHTOAN-01 (thanh toán QR + webhook SePay).
 --
 -- ⚠️ CHỈ DÙNG CHO CSDL DEV. Người dùng chạy tay, AI **không** chạy (DB-RO-01..07).
--- Chỉ xoá đúng 3 đơn do lần kiểm thử ngày 16/12/2026 tạo ra:
+-- Chỉ xoá đúng 8 đơn do các lần kiểm thử ngày 16/12/2026 tạo ra:
 --   HD00000001  chưa thanh toán (để quá hạn 15 phút)
 --   HD00000002  chưa thanh toán (để quá hạn 15 phút)
 --   HD00000003  đã thanh toán thử bằng webhook tự ký (TT00000001)
+--   HD00000004  chưa thanh toán (để quá hạn 15 phút)
+--   HD00000005  huỷ bằng API `/cancel` (TT00000004, giao dịch HUY)
+--   HD00000006  đã thanh toán bằng webhook tự ký (TT00000005)
+--   HD00000007  đặt từ UI rồi trả tiền bằng webhook (TT00000006)
+--   HD00000008  đặt từ UI rồi bấm "Huỷ đơn" (TT00000007, giao dịch HUY)
 --
 -- Tồn phòng/dịch vụ chỉ được hoàn cho đơn **chưa** bị quét quá hạn: đơn đã có mốc
 -- trạng thái mới nhất là TTD02 thì `thanhToanService.huyDonQuaHan` đã hoàn tồn rồi.
@@ -25,7 +30,7 @@ DELETE FROM thongtinnhantien_khachsan
 WITH don_xoa AS (
   SELECT hdks_ma
     FROM hoadonkhachsan
-   WHERE hdks_ma IN ('HD00000001', 'HD00000002', 'HD00000003')
+   WHERE hdks_ma IN ('HD00000001', 'HD00000002', 'HD00000003', 'HD00000004', 'HD00000005', 'HD00000006', 'HD00000007', 'HD00000008')
 ),
 can_hoan AS (
   SELECT x.hdks_ma
@@ -58,7 +63,7 @@ UPDATE phong_ton_ngay t
 WITH don_xoa AS (
   SELECT hdks_ma
     FROM hoadonkhachsan
-   WHERE hdks_ma IN ('HD00000001', 'HD00000002', 'HD00000003')
+   WHERE hdks_ma IN ('HD00000001', 'HD00000002', 'HD00000003', 'HD00000004', 'HD00000005', 'HD00000006', 'HD00000007', 'HD00000008')
 ),
 can_hoan AS (
   SELECT x.hdks_ma
@@ -88,7 +93,7 @@ UPDATE dichvutonngay t
 
 -- 3. Xoá giao dịch QR + nhật ký webhook của lần kiểm thử.
 DELETE FROM thanhtoan_hdks
- WHERE hdks_ma IN ('HD00000001', 'HD00000002', 'HD00000003');
+ WHERE hdks_ma IN ('HD00000001', 'HD00000002', 'HD00000003', 'HD00000004', 'HD00000005', 'HD00000006', 'HD00000007', 'HD00000008');
 
 DELETE FROM webhook_sepay_log
  WHERE whl_ks_ma = 'KS00000002'
@@ -97,22 +102,23 @@ DELETE FROM webhook_sepay_log
 
 -- 4. Xoá đơn + chi tiết + lịch sử trạng thái.
 DELETE FROM chitiettrangthai_hdks
- WHERE hdks_ma IN ('HD00000001', 'HD00000002', 'HD00000003');
+ WHERE hdks_ma IN ('HD00000001', 'HD00000002', 'HD00000003', 'HD00000004', 'HD00000005', 'HD00000006', 'HD00000007', 'HD00000008');
 
 DELETE FROM chitiethd_phong
- WHERE hdks_ma IN ('HD00000001', 'HD00000002', 'HD00000003');
+ WHERE hdks_ma IN ('HD00000001', 'HD00000002', 'HD00000003', 'HD00000004', 'HD00000005', 'HD00000006', 'HD00000007', 'HD00000008');
 
 DELETE FROM chitiethd_dvks
- WHERE hdks_ma IN ('HD00000001', 'HD00000002', 'HD00000003');
+ WHERE hdks_ma IN ('HD00000001', 'HD00000002', 'HD00000003', 'HD00000004', 'HD00000005', 'HD00000006', 'HD00000007', 'HD00000008');
 
 DELETE FROM hoadonkhachsan
- WHERE hdks_ma IN ('HD00000001', 'HD00000002', 'HD00000003');
+ WHERE hdks_ma IN ('HD00000001', 'HD00000002', 'HD00000003', 'HD00000004', 'HD00000005', 'HD00000006', 'HD00000007', 'HD00000008');
 
 COMMIT;
 
 -- Kiểm sau khi chạy (mọi câu phải trả 0):
 --   SELECT count(*) FROM hoadonkhachsan
---    WHERE hdks_ma IN ('HD00000001','HD00000002','HD00000003');
+--    WHERE hdks_ma IN ('HD00000001','HD00000002','HD00000003','HD00000004',
+--                      'HD00000005','HD00000006','HD00000007','HD00000008');
 --   SELECT count(*) FROM thanhtoan_hdks;
 --   SELECT count(*) FROM webhook_sepay_log
 --    WHERE whl_ks_ma = 'KS00000002'

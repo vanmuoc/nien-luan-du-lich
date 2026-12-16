@@ -1,11 +1,12 @@
 // src/components/datphong/ThanhToanQR.jsx
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useThanhToanDon } from '../../hooks/useThanhToanDon';
 import {
   formatDemNguoc,
   formatTien,
   giayConLai,
 } from '../../utils/donDatPhong';
+import { copyText } from '../../utils/clipboard';
 
 /**
  * Hộp thoại thanh toán QR cho một đơn (UC-KH-THANHTOAN-01).
@@ -14,22 +15,68 @@ import {
  * - Mở hộp thoại ⇒ tạo (hoặc lấy lại) giao dịch; hỏi trạng thái mỗi 5 giây cho tới khi
  *   tiền về hoặc đơn bị huỷ.
  * - Đếm ngược hạn giữ chỗ chạy cục bộ mỗi giây, không gọi API.
+ * - `huyKhiDong` (dùng ở bước **đặt phòng**): đóng hộp thoại khi chưa trả tiền ⇒ gọi
+ *   `POST .../cancel` để huỷ đơn + hoàn tồn, và chỉ báo "Đặt phòng thành công" khi
+ *   webhook xác nhận tiền về.
  * - Chỉ nhận props + hook, không gọi axios (FE-CP-01).
  *
- * @param {{don: object|null, open: boolean, onClose: () => void, onPaid?: () => void}} props
+ * @param {{don: object|null, open: boolean, onClose: () => void, onPaid?: () => void,
+ *   huyKhiDong?: boolean, laDatPhong?: boolean, onDaHuy?: () => void}} props
  */
-const ThanhToanQR = ({ don, open, onClose, onPaid }) => {
+const ThanhToanQR = ({
+  don,
+  open,
+  onClose,
+  onPaid,
+  huyKhiDong = false,
+  laDatPhong = false,
+  onDaHuy,
+}) => {
   const hdksMa = don?.hdks_ma;
-  const { thanhToan, trangThai, loading, error, daThanhToan, daHuy, thuLai } = useThanhToanDon(
-    hdksMa,
-    { active: open }
-  );
+  const { thanhToan, trangThai, loading, error, daThanhToan, daHuy, thuLai, huyDon } =
+    useThanhToanDon(hdksMa, { active: open });
 
   const [conLai, setConLai] = useState(null);
   const [copied, setCopied] = useState('');
+  const [dangHuy, setDangHuy] = useState(false);
+  const [loiHuy, setLoiHuy] = useState('');
   const daBao = useRef(false);
 
   const han = thanhToan?.het_han_luc ?? don?.han_thanh_toan ?? null;
+
+  /**
+   * Đóng hộp thoại. Ở bước **đặt phòng** (`huyKhiDong`), đóng khi chưa trả tiền = huỷ
+   * đơn giữ chỗ: gọi API huỷ (BE hoàn tồn + `TTD02`) rồi mới đóng.
+   */
+  const dong = useCallback(async () => {
+    if (dangHuy) return;
+    if (!huyKhiDong || daThanhToan || daHuy) {
+      onClose?.();
+      return;
+    }
+
+    setDangHuy(true);
+    setLoiHuy('');
+    const ketQua = await huyDon();
+    setDangHuy(false);
+
+    if (ketQua.ok) {
+      onDaHuy?.();
+      onClose?.();
+      return;
+    }
+
+    // Tiền về đúng lúc bấm huỷ: BE chặn `409` thay vì huỷ đơn đã trả tiền. Giữ hộp thoại
+    // mở, nhịp hỏi trạng thái 5 giây kế tiếp sẽ chuyển sang màn "Đặt phòng thành công".
+    if (ketQua.error?.status === 409) {
+      setLoiHuy('Đơn đã được ghi nhận thanh toán — đang cập nhật trạng thái…');
+      return;
+    }
+
+    setLoiHuy(
+      `${ketQua.error?.message || 'Không huỷ được đơn'} — đơn sẽ tự huỷ khi hết hạn giữ chỗ.`
+    );
+  }, [dangHuy, huyKhiDong, daThanhToan, daHuy, huyDon, onClose, onDaHuy]);
 
   // Mở lại hộp thoại cho đơn khác ⇒ cho phép báo "đã thanh toán" lần nữa.
   useEffect(() => {
@@ -51,15 +98,15 @@ const ThanhToanQR = ({ don, open, onClose, onPaid }) => {
     };
   }, [open, han]);
 
-  // Đóng bằng Esc
+  // Đóng bằng Esc (ở bước đặt phòng: Esc = huỷ đơn giữ chỗ, giống nút Huỷ đơn)
   useEffect(() => {
     if (!open) return undefined;
     const onKey = (event) => {
-      if (event.key === 'Escape') onClose?.();
+      if (event.key === 'Escape') dong();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+  }, [open, dong]);
 
   // Tiền về ⇒ báo page tải lại chi tiết đơn (chỉ một lần cho mỗi lần mở)
   useEffect(() => {
@@ -71,11 +118,11 @@ const ThanhToanQR = ({ don, open, onClose, onPaid }) => {
   if (!open || !don) return null;
 
   const saoChep = async (nhan, giaTri) => {
-    try {
-      await navigator.clipboard.writeText(String(giaTri ?? ''));
+    const xong = await copyText(giaTri);
+    if (xong) {
       setCopied(nhan);
       window.setTimeout(() => setCopied(''), 2000);
-    } catch {
+    } else {
       setCopied('');
     }
   };
@@ -109,8 +156,9 @@ const ThanhToanQR = ({ don, open, onClose, onPaid }) => {
           </div>
           <button
             type="button"
-            onClick={onClose}
-            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-on-surface-variant transition-colors hover:bg-surface-container-low"
+            onClick={dong}
+            disabled={dangHuy}
+            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-on-surface-variant transition-colors hover:bg-surface-container-low disabled:opacity-50"
             aria-label="Đóng"
           >
             <span className="material-symbols-outlined text-[22px]">close</span>
@@ -123,14 +171,16 @@ const ThanhToanQR = ({ don, open, onClose, onPaid }) => {
               <span className="material-symbols-outlined text-5xl text-emerald-600">
                 check_circle
               </span>
-              <p className="text-base font-semibold text-on-surface">Đã nhận thanh toán</p>
+              <p className="text-base font-semibold text-on-surface">
+                {laDatPhong ? 'Đặt phòng thành công' : 'Đã nhận thanh toán'}
+              </p>
               <p className="text-sm text-on-surface-variant">
-                {formatTien(thanhToan?.so_tien ?? don.tong_tien_thanhtoan)} · Đơn đã được ghi nhận
-                là đã thanh toán.
+                {formatTien(thanhToan?.so_tien ?? don.tong_tien_thanhtoan)} · Đơn {don.hdks_ma} đã
+                được ghi nhận là đã thanh toán.
               </p>
               <button
                 type="button"
-                onClick={onClose}
+                onClick={dong}
                 className="mt-2 min-h-11 rounded-lg bg-primary px-5 text-sm font-semibold text-on-primary transition-colors hover:bg-primary-container"
               >
                 Xong
@@ -143,7 +193,7 @@ const ThanhToanQR = ({ don, open, onClose, onPaid }) => {
               <p className="text-sm">Đơn này không thanh toán được nữa. Vui lòng đặt lại đơn mới.</p>
               <button
                 type="button"
-                onClick={onClose}
+                onClick={dong}
                 className="mt-2 min-h-11 rounded-lg border border-on-error-container/40 px-5 text-sm font-semibold"
               >
                 Đóng
@@ -158,13 +208,25 @@ const ThanhToanQR = ({ don, open, onClose, onPaid }) => {
             <div role="alert" className="space-y-3 rounded-xl bg-error-container p-4 text-on-error-container">
               <p className="text-sm font-semibold">Không tạo được mã thanh toán</p>
               <p className="text-sm">{error.message}</p>
-              <button
-                type="button"
-                onClick={thuLai}
-                className="min-h-11 rounded-lg border border-on-error-container/40 px-4 text-sm font-semibold"
-              >
-                Thử lại
-              </button>
+              {loiHuy && <p className="text-xs font-semibold">{loiHuy}</p>}
+              <div className="flex flex-wrap justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={thuLai}
+                  disabled={dangHuy}
+                  className="min-h-11 rounded-lg border border-on-error-container/40 px-4 text-sm font-semibold disabled:opacity-50"
+                >
+                  Thử lại
+                </button>
+                <button
+                  type="button"
+                  onClick={dong}
+                  disabled={dangHuy}
+                  className="min-h-11 rounded-lg border border-on-error-container/40 px-4 text-sm font-semibold disabled:opacity-50"
+                >
+                  {dangHuy ? 'Đang huỷ…' : huyKhiDong ? 'Huỷ đơn' : 'Đóng'}
+                </button>
+              </div>
             </div>
           ) : (
             <>
@@ -259,20 +321,39 @@ const ThanhToanQR = ({ don, open, onClose, onPaid }) => {
                 sai nội dung sẽ chưa được ghi nhận.
               </p>
 
+              {loiHuy && (
+                <p role="alert" className="rounded-lg bg-error-container px-3 py-2 text-xs text-on-error-container">
+                  {loiHuy}
+                </p>
+              )}
+
+              {huyKhiDong && (
+                <p className="rounded-lg bg-amber-500/10 px-3 py-2 text-xs text-amber-800">
+                  Đơn <strong>chưa được đặt xong</strong> cho tới khi nhận được tiền. Bấm{' '}
+                  <strong>Huỷ đơn</strong> (hoặc đóng hộp thoại) là huỷ giữ chỗ ngay và hoàn phòng.
+                </p>
+              )}
+
               <div className="flex flex-wrap justify-end gap-2">
                 <button
                   type="button"
                   onClick={thuLai}
-                  className="min-h-11 rounded-lg border border-outline-variant px-4 text-sm font-medium text-on-surface transition-colors hover:bg-surface-container-low"
+                  disabled={dangHuy}
+                  className="min-h-11 rounded-lg border border-outline-variant px-4 text-sm font-medium text-on-surface transition-colors hover:bg-surface-container-low disabled:opacity-50"
                 >
                   Làm mới mã
                 </button>
                 <button
                   type="button"
-                  onClick={onClose}
-                  className="min-h-11 rounded-lg bg-primary px-4 text-sm font-semibold text-on-primary transition-colors hover:bg-primary-container"
+                  onClick={dong}
+                  disabled={dangHuy}
+                  className={
+                    huyKhiDong
+                      ? 'inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-error/50 px-4 text-sm font-semibold text-error transition-colors hover:bg-error-container disabled:opacity-50'
+                      : 'min-h-11 rounded-lg bg-primary px-4 text-sm font-semibold text-on-primary transition-colors hover:bg-primary-container'
+                  }
                 >
-                  Đóng
+                  {dangHuy ? 'Đang huỷ…' : huyKhiDong ? 'Huỷ đơn' : 'Đóng'}
                 </button>
               </div>
             </>

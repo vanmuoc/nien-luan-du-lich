@@ -8,7 +8,7 @@ const DatPhongController = {
   taoDon: async (req, res, next) => {
     try {
       const data = await DatPhongService.taoDon(req.auth.id, req.body);
-      return created(res, data, 'Đã đặt phòng');
+      return created(res, data, 'Đã giữ phòng, chờ thanh toán');
     } catch (error) {
       return next(error);
     }

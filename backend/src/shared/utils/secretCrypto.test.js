@@ -5,7 +5,6 @@ const {
   deriveKey,
   encryptSecret,
   decryptSecret,
-  generateSecret,
 } = require('./secretCrypto');
 
 const SECRET = 'jwt-secret-dung-cho-test-0123456789';
@@ -47,11 +46,4 @@ test('deriveKey từ cùng secret cho cùng khoá 32 byte', () => {
   assert.equal(deriveKey(SECRET).length, 32);
   assert.ok(deriveKey(SECRET).equals(deriveKey(SECRET)));
   assert.ok(!deriveKey(SECRET).equals(deriveKey(`${SECRET}x`)));
-});
-
-test('generateSecret trả chuỗi 32 ký tự khác nhau mỗi lần', () => {
-  const a = generateSecret();
-  const b = generateSecret();
-  assert.equal(a.length, 32);
-  assert.notEqual(a, b);
 });

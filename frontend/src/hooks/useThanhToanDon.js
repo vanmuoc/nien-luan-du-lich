@@ -87,6 +87,19 @@ export function useThanhToanDon(hdksMa, { active = false } = {}) {
 
   const thuLai = useCallback(() => setLanThu((value) => value + 1), []);
 
+  /**
+   * Huỷ đơn chưa thanh toán (đóng mã QR ở bước đặt phòng).
+   * Trả `{ ok, error }` để component hiện thông báo thay vì ném ra ngoài.
+   */
+  const huyDon = useCallback(async () => {
+    try {
+      await thanhToanService.huyDon(hdksMa);
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, error: toApiError(error) };
+    }
+  }, [hdksMa]);
+
   return {
     thanhToan,
     trangThai,
@@ -95,5 +108,6 @@ export function useThanhToanDon(hdksMa, { active = false } = {}) {
     daThanhToan,
     daHuy,
     thuLai,
+    huyDon,
   };
 }

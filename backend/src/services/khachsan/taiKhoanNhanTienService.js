@@ -4,13 +4,15 @@ const TaiKhoanNhanTienModel = require('../../models/khachsan/taiKhoanNhanTienMod
 const { AppError } = require('../../shared/errors/AppError');
 const { isForeignKeyError } = require('../../shared/errors/codes');
 const { buildMeta } = require('../../shared/utils/paging');
-const { encryptSecret, decryptSecret, generateSecret } = require('../../shared/utils/secretCrypto');
+const { encryptSecret, decryptSecret } = require('../../shared/utils/secretCrypto');
 
 /**
  * Khách sạn cấu hình tài khoản ngân hàng nhận tiền + webhook secret
  * (UC-KS-TAIKHOAN-02).
  *
  * `ksMa` luôn lấy từ token (`getHotelId`) — không nhận từ body/query (SEC-10).
+ * Secret **do SePay sinh**: khách sạn dán vào, BE chỉ mã hoá và lưu; không có
+ * endpoint nào trả lại secret nguyên văn (SEC-04).
  */
 
 /** Mỗi khách sạn chỉ có vài tài khoản; trần này chặn dữ liệu rác. */
@@ -21,7 +23,11 @@ function webhookUrl(baseUrl, ksMa, nhgMa) {
   return `${baseUrl}/api/webhook/sepay/ks/${encodeURIComponent(ksMa)}/${encodeURIComponent(nhgMa)}`;
 }
 
-/** Một dòng trả về FE: đủ thông tin hiển thị + secret đã giải mã để dán sang SePay. */
+/**
+ * Một dòng trả về FE: thông tin hiển thị + trạng thái secret.
+ * **Không** trả `ttnt_ks_webhook_secret` (kể cả bản đã giải mã) — chỉ trả cờ
+ * `webhook_secret_set` và mốc `webhook_secret_saved_at`.
+ */
 function toItem(row, baseUrl) {
   return {
     nhg_ma: row.nhg_ma,
@@ -32,7 +38,7 @@ function toItem(row, baseUrl) {
     chutaikhoan: row.ttnt_ks_chutaikhoan,
     macdinh: row.ttnt_ks_macdinh,
     webhook_url: webhookUrl(baseUrl, row.ks_ma, row.nhg_ma),
-    webhook_secret: decryptSecret(row.ttnt_ks_webhook_secret),
+    webhook_secret_set: decryptSecret(row.ttnt_ks_webhook_secret) !== null,
     webhook_secret_saved_at: row.ttnt_ks_webhook_secret_saved_at,
   };
 }
@@ -78,7 +84,8 @@ const TaiKhoanNhanTienService = {
         ttnt_ks_sotaikhoan: body.sotaikhoan,
         ttnt_ks_chutaikhoan: body.chutaikhoan,
         ttnt_ks_macdinh: macDinh,
-        ttnt_ks_webhook_secret: encryptSecret(generateSecret()),
+        // Secret do SePay sinh — chỉ có khi khách sạn dán vào (`luuSecret`).
+        ttnt_ks_webhook_secret: null,
       });
 
       await client.query('COMMIT');
@@ -164,14 +171,15 @@ const TaiKhoanNhanTienService = {
   },
 
   /**
-   * Sinh webhook secret mới (secret cũ mất hiệu lực ngay).
-   * Khách sạn phải dán secret mới vào my.sepay.vn, nếu không webhook sẽ bị từ chối.
+   * Lưu webhook secret **do SePay sinh** cho một tài khoản nhận tiền.
+   *
+   * Secret cũ bị thay ngay; `ttnt_ks_webhook_secret_saved_at` là mốc lưu để FE hiện
+   * "Đã lưu lúc …". Không trả secret về FE (chỉ cờ `webhook_secret_set`).
    */
-  taoLaiSecret: async (ksMa, nhgMa, baseUrl) => {
+  luuSecret: async (ksMa, nhgMa, secret, baseUrl) => {
     const hienTai = await TaiKhoanNhanTienModel.getOne(ksMa, nhgMa);
     if (!hienTai) throw AppError.notFound('Không tìm thấy tài khoản nhận tiền');
 
-    const secret = generateSecret();
     const client = await db.connect();
     try {
       await client.query('BEGIN');

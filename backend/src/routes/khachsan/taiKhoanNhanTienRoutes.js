@@ -8,6 +8,7 @@ const {
   validateTaiKhoanNhanTienQuery,
   validateTaiKhoanNhanTienCreate,
   validateTaiKhoanNhanTienUpdate,
+  validateWebhookSecretBody,
 } = require('../../validators/khachsan/taiKhoanNhanTienValidator');
 
 const router = express.Router();
@@ -20,9 +21,14 @@ const nhgMaParam = validateParam('nhgMa', validateNhgMa);
 router.get('/', validateQuery(validateTaiKhoanNhanTienQuery), TaiKhoanNhanTienController.getPage);
 router.post('/', validate(validateTaiKhoanNhanTienCreate), TaiKhoanNhanTienController.create);
 
-// Đặt mặc định / tạo lại secret: hai thao tác riêng, không lẫn với sửa số tài khoản
+// Đặt mặc định / lưu secret: hai thao tác riêng, không lẫn với sửa số tài khoản
 router.put('/:nhgMa/mac-dinh', nhgMaParam, TaiKhoanNhanTienController.datMacDinh);
-router.post('/:nhgMa/secret', nhgMaParam, TaiKhoanNhanTienController.taoLaiSecret);
+router.put(
+  '/:nhgMa/secret',
+  nhgMaParam,
+  validate(validateWebhookSecretBody),
+  TaiKhoanNhanTienController.luuSecret
+);
 
 router.get('/:nhgMa', nhgMaParam, TaiKhoanNhanTienController.getById);
 router.put(

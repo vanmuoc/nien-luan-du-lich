@@ -23,4 +23,13 @@ export const thanhToanService = {
     axiosClient
       .get(`/auth/customer/orders/${encodeURIComponent(hdksMa)}/payment`)
       .then(unwrap),
+
+  /**
+   * Huỷ đơn **chưa thanh toán** (đóng mã QR): backend hoàn tồn phòng/dịch vụ, ghi `TTD02`.
+   * Idempotent — gọi lại khi đơn đã huỷ vẫn `200`.
+   */
+  huyDon: (hdksMa) =>
+    axiosClient
+      .post(`/auth/customer/orders/${encodeURIComponent(hdksMa)}/cancel`)
+      .then(unwrap),
 };

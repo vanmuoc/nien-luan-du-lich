@@ -29,6 +29,22 @@ const ThanhToanController = {
       return next(error);
     }
   },
+
+  /**
+   * POST /api/auth/customer/orders/:hdksMa/cancel — khách huỷ đơn chưa thanh toán
+   * (đóng mã QR). Hoàn tồn + `TTD02`; idempotent nên gọi lại vẫn `200`.
+   */
+  huyDon: async (req, res, next) => {
+    try {
+      return ok(
+        res,
+        await ThanhToanService.huyDonCuaKhach(req.auth.id, req.params.hdksMa),
+        'Đã huỷ đơn giữ chỗ'
+      );
+    } catch (error) {
+      return next(error);
+    }
+  },
 };
 
 module.exports = ThanhToanController;

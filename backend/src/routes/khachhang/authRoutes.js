@@ -80,4 +80,12 @@ router.get(
   ThanhToanController.getTrangThai
 );
 
+// Khách huỷ đơn khi chưa thanh toán (đóng mã QR ⇒ hoàn tồn, TTD02)
+router.post(
+  '/customer/orders/:hdksMa/cancel',
+  ...customerOnly,
+  hdksMaParam,
+  ThanhToanController.huyDon
+);
+
 module.exports = router;

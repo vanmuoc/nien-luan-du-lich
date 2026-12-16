@@ -6,14 +6,16 @@
 |---|---|
 | ID | `UC-KH-DATPHONG-03` |
 | Actor | `khachhang` (role `customer`) |
-| API | `POST /api/auth/customer/orders`; `GET /api/cong-khai/phong/:phongMa` (thêm `mucGia[].con_lai`) |
-| Màn hình | `/phong/:phongMa` — nút **Đặt phòng** ở dòng tạm tính + popup xác nhận |
+| API | `POST /api/auth/customer/orders`; `GET /api/cong-khai/phong/:phongMa` (thêm `mucGia[].con_lai`); sau khi tạo đơn: `POST /api/auth/customer/orders/:hdksMa/payment` (mã QR) + `POST /api/auth/customer/orders/:hdksMa/cancel` (huỷ giữ chỗ — chi tiết ở `UC-KH-THANHTOAN-01`) |
+| Màn hình | `/phong/:phongMa` — nút **Đặt phòng** ở dòng tạm tính + popup xác nhận; tạo đơn xong popup đổi ngay sang **mã QR thanh toán** |
 | Quy tắc liên quan | `GIA-01..08`, `PERF-07`, `BE-SV-04`, `BE-MD-01`, `BE-GEN-04`, `BE-SQL-04`, `FE-RSP-01..18`, `FE-PAG-01..14`, `E2E-01..07`, `DB-RO-01..07` |
 | Trạng thái | `implemented` |
 
 ## §1. Mục tiêu
 
 Khách đang đăng nhập chọn các ô (ngày + khung giờ) và số suất dịch vụ theo ngày rồi bấm **Đặt phòng** — hệ thống ghi **một đơn** gồm cả phòng và dịch vụ, trừ tồn đúng (phòng, khung giờ, ngày) và (dịch vụ, ngày) trong **cùng một transaction**.
+
+Đơn vừa tạo **chưa** phải đơn hoàn tất: popup hiện ngay mã VietQR của đơn đó và chỉ chuyển sang **Đặt phòng thành công** khi webhook SePay xác nhận đã nhận đủ tiền (chốt 16/12/2026, chi tiết `UC-KH-THANHTOAN-01`).
 
 ## §2. Tiền điều kiện
 
@@ -24,6 +26,7 @@ Khách đang đăng nhập chọn các ô (ngày + khung giờ) và số suất 
 ## §3. Hậu điều kiện
 
 - `hoadonkhachsan` có 1 dòng `HD########` (`kh_ma`, snapshot tên/SĐT/email, `hdks_tongtienphong`, `hdks_tongtiendichvu`, `hdks_tongtienthanhtoan`, `pttt_ma = NULL`).
+- `hoadonkhachsan.hdks_trangthai_tt` giữ mặc định `CHUA_THANH_TOAN`, `hdks_hanthanhtoan = now() + 15 phút` — đơn chỉ được coi là **đặt xong** khi `hdks_trangthai_tt = 'DA_THANH_TOAN'`; quá hạn ⇒ tự huỷ `TTD02` + hoàn tồn (`UC-KH-THANHTOAN-01`).
 - `chitiethd_phong`: mỗi (ngày, khung giờ) 1 dòng, `cthd_phong_dongia` = giá khách trả, `cthd_phong_giathue` = giá khách sạn nhận.
 - `chitiethd_dvks`: mỗi (dịch vụ, ngày) 1 dòng.
 - `phong_ton_ngay.ptn_daban` tăng đúng số phòng; `dichvutonngay.dvtn_conlai` giảm đúng số suất (chỉ khi trần > 0).
@@ -70,7 +73,7 @@ Không nhận giá từ client: mọi đơn giá lấy từ CSDL (`gia_phong.gp_
     "dichVu": [{ "dvks_ma": "DVS0000002", "dvks_ten": "Buffet sáng", "ngay": "2026-12-20", "so_luong": 2, "dongia": 100000, "thanh_tien": 200000 }],
     "lichSuTrangThai": [{ "ttd_ma": "TTD01", "ttd_ten": "Đã đặt", "thoidiem": "...", "ghi_chu": "Khách đặt trực tuyến" }]
   },
-  "message": "Đã đặt phòng"
+  "message": "Đã giữ phòng, chờ thanh toán"
 }
 ```
 
@@ -91,6 +94,7 @@ Dữ liệu vẫn ghi đủ hai giá xuống `chitiethd_phong`/`chitiethd_dvks` 
 6. Sinh `hdks_ma` bằng `nextCodeWithLock(client, 'HD', 'hoadonkhachsan', 'hdks_ma', 8)`.
 7. Ghi hoá đơn → chi tiết phòng → chi tiết dịch vụ → `TTD01`; COMMIT.
 8. Đọc lại đơn trong cùng client đã commit và trả `201`.
+9. FE nhận `201` ⇒ **mở ngay hộp thoại QR** của đơn vừa tạo (`ThanhToanQR`), hỏi trạng thái tiền mỗi 5 giây; chỉ khi webhook xác nhận tiền về mới hiện **Đặt phòng thành công** + nút “Xem đơn vừa đặt”.
 
 ## §7. Luồng thay thế
 
@@ -99,6 +103,8 @@ Dữ liệu vẫn ghi đủ hai giá xuống `chitiethd_phong`/`chitiethd_dvks` 
 | A1 | Chưa đăng nhập | Chưa gọi API; popup chỉ mời **Đăng nhập** / **Tạo tài khoản**, kèm `state.from` là trang phòng đang xem để đăng nhập xong quay lại đúng phòng |
 | A2 | Không chọn dịch vụ | Vẫn đặt được, `hdks_tongtiendichvu = 0`, không có dòng `chitiethd_dvks` |
 | A3 | `con_lai = 0` trên bảng giá | Ô giá khoá ở FE, không chọn được; nếu vẫn gửi lên thì `409` |
+| A4 | Khách đóng hộp thoại QR khi chưa chuyển khoản | FE gọi `POST /api/auth/customer/orders/:hdksMa/cancel` ⇒ BE hoàn tồn phòng/dịch vụ, giao dịch treo ⇒ `HUY`, đơn `TTD02`; trang tải lại lịch giá để ô vừa giữ hiện lại |
+| A5 | Khách để nguyên mà không chuyển khoản | Quá 15 phút, lần đọc đơn kế tiếp tự huỷ + hoàn tồn (`TTD02`, giao dịch `HET_HAN`) — `UC-KH-THANHTOAN-01` |
 
 ## §8. Luồng lỗi
 
@@ -120,7 +126,7 @@ Dữ liệu vẫn ghi đủ hai giá xuống `chitiethd_phong`/`chitiethd_dvks` 
 | Service | `backend/src/services/khachhang/datPhongService.js` — `taoDon` |
 | Model | `backend/src/models/khachhang/datPhongModel.js` |
 | Validator | `backend/src/validators/khachhang/datPhongValidator.js` — `validateTaoDon` |
-| Frontend | `ChiTietPhong.jsx` → `KhoiDatPhong.jsx` (nút) → `FormDatPhong.jsx` (popup) → `services/khachhang/datPhongService.js`; `pages/khachhang/Login.jsx` + `Register.jsx` đọc `state.from` |
+| Frontend | `ChiTietPhong.jsx` → `KhoiDatPhong.jsx` (nút) → `FormDatPhong.jsx` (popup) → `ThanhToanQR.jsx` (QR ngay sau khi tạo đơn) → `services/khachhang/datPhongService.js` + `services/khachhang/thanhToanService.js`; `pages/khachhang/Login.jsx` + `Register.jsx` đọc `state.from` |
 
 ## §10. Tiêu chí nghiệm thu
 
@@ -130,10 +136,14 @@ Dữ liệu vẫn ghi đủ hai giá xuống `chitiethd_phong`/`chitiethd_dvks` 
 - [ ] Giá trên đơn = giá khách trả (`giaKhachTra`); `cthd_*_giathue` ghi giá gốc nhưng **không** trả ra API của khách.
 - [ ] Ô giá đã hết chỗ hiện "Hết" và **không bấm được**.
 - [ ] Chưa đăng nhập ⇒ bấm Đặt phòng ra trang đăng nhập, đăng nhập xong quay lại đúng phòng.
+- [ ] Tạo đơn xong, popup hiện **ngay** mã QR của đơn vừa tạo — khách không phải vào “Tài khoản của tôi” rồi bấm **Thanh toán QR**.
+- [ ] Chưa chuyển khoản thì **chưa** hiện “Đặt phòng thành công”; đóng hộp thoại ⇒ đơn `TTD02`, tồn phòng/dịch vụ hoàn lại, ô giá chọn lại được.
+- [ ] Webhook xác nhận đủ tiền ⇒ popup đổi sang **Đặt phòng thành công** + nút “Xem đơn vừa đặt”; đơn ở `DA_THANH_TOAN`.
 
 ## §11. Chênh lệch với code hiện tại
 
 - `POST /api/auth/customer/orders` là endpoint mới; trước đây chưa có đơn đặt phòng nào.
+- Popup trước đây báo **“Đơn … đã được ghi nhận”** ngay khi tạo đơn; nay đổi thành **mở QR ngay** và chỉ báo **Đặt phòng thành công** khi tiền về (chốt 16/12/2026). `message` của API đổi thành `Đã giữ phòng, chờ thanh toán` cho khớp nghĩa; shape `data` không đổi.
 - `cross-check` tồn: trần phòng tính **trước** transaction nên nếu khách sạn đổi `so_luong` đúng lúc đặt thì có thể lệch 1 nhịp; chấp nhận (chặn bán âm vẫn đúng ở tầng UPSERT).
 
 ## §12. Câu hỏi mở

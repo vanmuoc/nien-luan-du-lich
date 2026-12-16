@@ -10,12 +10,18 @@ const { str, optionalStr, checkRequiredText, readBoolean } = require('../common'
  * - `nhg_ma` varchar(10) — mã ngân hàng do sàn quản lý.
  * - `ttnt_ks_sotaikhoan` varchar(19) + CHECK `^[0-9A-Za-z]{6,19}$`.
  * - `ttnt_ks_chutaikhoan` varchar(80), cho phép rỗng.
+ * - `ttnt_ks_webhook_secret` text — chuỗi do SePay sinh, người dùng dán vào
+ *   (`PUT /:nhgMa/secret`), không tự sinh phía server.
  */
 
 const SO_TAI_KHOAN_RE = /^[0-9A-Za-z]{6,19}$/;
 const MAX_SO_TAI_KHOAN = 19;
 const MAX_CHU_TAI_KHOAN = 80;
 const MA_RE = /^[A-Za-z0-9_]{1,10}$/;
+
+/** Webhook secret do SePay sinh và người dùng dán vào — không có định dạng cố định. */
+const MIN_SECRET = 8;
+const MAX_SECRET = 255;
 
 function fail(errors) {
   throw new AppError('VALIDATION_ERROR', 422, 'Dữ liệu không hợp lệ', errors);
@@ -95,13 +101,44 @@ function validateTaiKhoanNhanTienUpdate(body = {}) {
   return readTaiKhoan(body, { coNganHang: false });
 }
 
+/**
+ * PUT `/:nhgMa/secret` — lưu **secret do SePay sinh** (người dùng dán vào).
+ *
+ * SePay không quy định độ dài/định dạng cho Secret Key, nên chỉ chặn thứ chắc chắn
+ * sai: rỗng, quá ngắn (nhiều khả năng dán thiếu), có khoảng trắng ở giữa (dán kèm
+ * xuống dòng) hoặc dài quá cột lưu.
+ */
+function validateWebhookSecretBody(body = {}) {
+  const secret = str(body.secret ?? body.webhook_secret);
+  const errors = [];
+
+  if (!secret) {
+    errors.push({ field: 'secret', message: 'Bắt buộc nhập webhook secret' });
+  } else if (/\s/.test(secret)) {
+    errors.push({ field: 'secret', message: 'Webhook secret không được chứa khoảng trắng' });
+  } else if (secret.length < MIN_SECRET) {
+    errors.push({
+      field: 'secret',
+      message: `Webhook secret phải dài ít nhất ${MIN_SECRET} ký tự`,
+    });
+  } else if (secret.length > MAX_SECRET) {
+    errors.push({ field: 'secret', message: `Webhook secret tối đa ${MAX_SECRET} ký tự` });
+  }
+
+  if (errors.length) fail(errors);
+  return { secret };
+}
+
 module.exports = {
   validateNhgMa,
   validateKsMa,
   validateTaiKhoanNhanTienQuery,
   validateTaiKhoanNhanTienCreate,
   validateTaiKhoanNhanTienUpdate,
+  validateWebhookSecretBody,
   SO_TAI_KHOAN_RE,
   MAX_SO_TAI_KHOAN,
   MAX_CHU_TAI_KHOAN,
+  MIN_SECRET,
+  MAX_SECRET,
 };

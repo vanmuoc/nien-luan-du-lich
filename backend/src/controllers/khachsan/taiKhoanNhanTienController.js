@@ -88,17 +88,18 @@ const TaiKhoanNhanTienController = {
     }
   },
 
-  /** POST /api/tai-khoan-nhan-tien/:nhgMa/secret */
-  taoLaiSecret: async (req, res, next) => {
+  /** PUT /api/tai-khoan-nhan-tien/:nhgMa/secret — lưu secret dán từ SePay */
+  luuSecret: async (req, res, next) => {
     try {
       return ok(
         res,
-        await TaiKhoanNhanTienService.taoLaiSecret(
+        await TaiKhoanNhanTienService.luuSecret(
           getHotelId(req),
           req.params.nhgMa,
+          req.body.secret,
           getBaseUrl(req)
         ),
-        'Đã tạo webhook secret mới — hãy dán vào my.sepay.vn'
+        'Đã lưu webhook secret — hãy kiểm tra bằng “Gửi thử” trên my.sepay.vn'
       );
     } catch (error) {
       return next(error);

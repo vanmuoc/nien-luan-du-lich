@@ -109,6 +109,54 @@ const ThanhToanService = {
   },
 
   /**
+   * Khách chủ động huỷ đơn **chưa thanh toán** (chốt 16/12/2026: đóng mã QR = huỷ đơn).
+   *
+   * Hoàn tồn phòng/dịch vụ, đánh dấu giao dịch QR còn treo là `HUY`, ghi `TTD02` — tất cả
+   * trong **một** transaction. Đơn đã huỷ trước đó thì trả về bình thường (idempotent) để
+   * bấm "Huỷ đơn" hai lần không báo lỗi.
+   *
+   * @param {string} khMa `req.auth.id`
+   * @param {string} hdksMa mã đơn trên URL
+   */
+  huyDonCuaKhach: async (khMa, hdksMa) => {
+    const client = await db.connect();
+
+    try {
+      await client.query('BEGIN');
+
+      const don = await ThanhToanModel.khoaDonCuaKhach(client, hdksMa, khMa, GIU_CHO_PHUT);
+      if (!don) throw AppError.notFound('Không tìm thấy đơn');
+
+      if (don.ttd_ma === TTD_DA_HUY) {
+        await client.query('COMMIT');
+        return { hdks_ma: hdksMa, da_huy: true };
+      }
+      if (don.hdks_trangthai_tt === TT_DA_THANH_TOAN) {
+        throw new AppError('CONFLICT', 409, 'Đơn đã thanh toán, không thể huỷ');
+      }
+      if (don.hdks_trangthai_tt === TT_HOAN_TIEN) {
+        throw new AppError('CONFLICT', 409, 'Đơn đã được hoàn tiền, không thể huỷ');
+      }
+
+      await ThanhToanModel.hoanTonPhong(client, hdksMa);
+      await ThanhToanModel.hoanTonDichVu(client, hdksMa);
+      await ThanhToanModel.danhDauHuyGiaoDich(client, hdksMa);
+      await ThanhToanModel.ghiHuyDon(client, {
+        hdksMa,
+        ghiChu: 'Khách đóng mã QR khi chưa thanh toán',
+      });
+
+      await client.query('COMMIT');
+      return { hdks_ma: hdksMa, da_huy: true };
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  },
+
+  /**
    * Tạo (hoặc trả lại) giao dịch QR cho đơn của khách đang đăng nhập.
    *
    * Idempotent: đơn còn giao dịch `CHO_THANH_TOAN` chưa hết hạn thì trả lại giao dịch đó —

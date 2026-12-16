@@ -1,9 +1,19 @@
-import { useState, useEffect, useContext } from "react";
+import { useState, useEffect, useContext, useCallback } from "react";
 import { AuthContext } from "../../contexts/AuthContext";
 import { profileService } from "../../services/khachsan/profileService";
 import ToastNotification from "../../components/common/Crud/ToastNotification";
 import PasswordInput from "../../components/common/PasswordInput";
 import HotelAddress from "./HotelAddress";
+import TaiKhoanNhanTienSection from "../../components/hotel/TaiKhoanNhanTienSection";
+
+/** Đổ hồ sơ API vào form (chỉ các trường được phép sửa). */
+const toFormData = (data) => ({
+  KS_Ten: data?.ks_ten || "",
+  KS_Email: data?.ks_email || "",
+  KS_SDT: data?.ks_sdt || "",
+  password: "",
+  confirmPassword: "",
+});
 
 const HotelProfile = ({ isReadOnly = false, ksId = null }) => {
   const { user } = useContext(AuthContext);
@@ -26,39 +36,54 @@ const HotelProfile = ({ isReadOnly = false, ksId = null }) => {
     type: "success",
   });
 
-  const showToast = (message, type = "success") => {
+  const showToast = useCallback((message, type = "success") => {
     setToast({ show: true, message, type });
     setTimeout(() => setToast((prev) => ({ ...prev, show: false })), 3000);
-  };
+  }, []);
 
+  const fetchProfile = useCallback(
+    async (id) => {
+      try {
+        const data = await profileService.getProfile(id);
+        setProfile(data);
+        setFormData(toFormData(data));
+      } catch {
+        showToast("Lỗi tải thông tin khách sạn", "error");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [showToast]
+  );
+
+  // Tải hồ sơ khi mở trang. Gọi service trực tiếp trong effect (setState chỉ chạy trong
+  // callback `.then`) theo đúng cách `useNganHangOptions` làm — tránh
+  // react-hooks/set-state-in-effect; cờ `ignore` bỏ qua response cũ (FE-PAG-11).
   useEffect(() => {
     // ✅ FIX: Nếu có ksId truyền vào (từ Admin) thì lấy ksId, không thì lấy user đang login
     const targetId = ksId || user?.KS_Ma || user?.ks_ma;
-    if (targetId) {
-      fetchProfile(targetId);
-    }
-  }, [user, ksId]);
+    if (!targetId) return undefined;
 
-  const fetchProfile = async (id) => {
-    try {
-      setLoading(true);
-      const data = await profileService.getProfile(id);
-      setProfile(data);
-
-      // Đổ dữ liệu vào form
-      setFormData({
-        KS_Ten: data.ks_ten || "",
-        KS_Email: data.ks_email || "",
-        KS_SDT: data.ks_sdt || "",
-        password: "",
-        confirmPassword: "",
+    let ignore = false;
+    profileService
+      .getProfile(targetId)
+      .then((data) => {
+        if (ignore) return;
+        setProfile(data);
+        setFormData(toFormData(data));
+      })
+      .catch(() => {
+        if (ignore) return;
+        showToast("Lỗi tải thông tin khách sạn", "error");
+      })
+      .finally(() => {
+        if (!ignore) setLoading(false);
       });
-    } catch (error) {
-      showToast("Lỗi tải thông tin khách sạn", "error");
-    } finally {
-      setLoading(false);
-    }
-  };
+
+    return () => {
+      ignore = true;
+    };
+  }, [user, ksId, showToast]);
 
   const handleInputChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
@@ -101,12 +126,12 @@ const HotelProfile = ({ isReadOnly = false, ksId = null }) => {
     return <div className="p-6 text-center">Đang tải thông tin...</div>;
 
   return (
-    <div className="p-6 space-y-6 max-w-5xl mx-auto">
+    <div className="w-full space-y-6 p-4 sm:p-6">
       <div>
         <h2 className="text-headline-lg font-bold text-on-surface">
           {isReadOnly ? "Hồ sơ Khách sạn" : "Thông tin Khách sạn"}
         </h2>
-        <p className="text-body-sm text-outline mt-1">
+        <p className="text-body-sm text-outline mt-1 max-w-reading">
           {isReadOnly
             ? "Thông tin chi tiết của khách sạn."
             : "Quản lý hồ sơ và thông tin đăng nhập của khách sạn bạn."}
@@ -380,6 +405,13 @@ const HotelProfile = ({ isReadOnly = false, ksId = null }) => {
       {!isReadOnly && (
         <div className="mt-8">
           <HotelAddress />
+        </div>
+      )}
+
+      {/* TÀI KHOẢN NHẬN TIỀN + WEBHOOK SEPAY (UC-KS-TAIKHOAN-02) — chỉ chủ khách sạn */}
+      {!isReadOnly && (
+        <div className="mt-8">
+          <TaiKhoanNhanTienSection />
         </div>
       )}
 

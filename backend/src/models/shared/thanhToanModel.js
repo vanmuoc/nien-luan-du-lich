@@ -276,6 +276,19 @@ const ThanhToanModel = {
     );
   },
 
+  /**
+   * Khách chủ động huỷ đơn khi chưa trả tiền ⇒ giao dịch QR còn treo chuyển `HUY`
+   * (khác `HET_HAN` của luồng quá hạn, để phân biệt khi đối soát).
+   */
+  danhDauHuyGiaoDich: async (client, hdksMa) => {
+    await client.query(
+      `UPDATE thanhtoan_hdks
+          SET tt_trangthai = 'HUY'
+        WHERE hdks_ma = $1 AND tt_trangthai = 'CHO_THANH_TOAN'`,
+      [hdksMa]
+    );
+  },
+
   /** Nhật ký webhook: `whl_sepay_id` UNIQUE là khoá chống xử lý trùng. */
   insertLog: async (client, data) => {
     const { rows } = await client.query(

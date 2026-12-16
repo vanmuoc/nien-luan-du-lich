@@ -6,6 +6,7 @@ const {
   validateTaiKhoanNhanTienCreate,
   validateTaiKhoanNhanTienUpdate,
   validateTaiKhoanNhanTienQuery,
+  validateWebhookSecretBody,
 } = require('./taiKhoanNhanTienValidator');
 
 test('validateTaiKhoanNhanTienCreate: nhận dữ liệu hợp lệ và trim', () => {
@@ -112,4 +113,25 @@ test('validateTaiKhoanNhanTienQuery: kẹp phân trang về khoảng hợp lệ'
     limit: 100,
     offset: 100,
   });
+});
+
+test('validateWebhookSecretBody: nhận secret do SePay sinh và trim hai đầu', () => {
+  // Secret thật của SePay là chuỗi dài, không khoảng trắng.
+  const secret = '9f2c3c1d8b7a4e6f90ab12cd34ef5678';
+  assert.deepEqual(validateWebhookSecretBody({ secret: `  ${secret}  ` }), { secret });
+  assert.deepEqual(validateWebhookSecretBody({ webhook_secret: secret }), { secret });
+});
+
+test('validateWebhookSecretBody: chặn rỗng / quá ngắn / có khoảng trắng / quá dài', () => {
+  for (const body of [{}, { secret: '   ' }, { secret: 'a'.repeat(7) }, { secret: 'abc def ghi' }, { secret: 'a'.repeat(256) }]) {
+    assert.throws(
+      () => validateWebhookSecretBody(body),
+      (error) => {
+        assert.equal(error.status, 422);
+        assert.equal(error.code, 'VALIDATION_ERROR');
+        assert.equal(error.errors[0].field, 'secret');
+        return true;
+      }
+    );
+  }
 });

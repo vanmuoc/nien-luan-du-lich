@@ -1,11 +1,10 @@
-// src/pages/hotel/TaiKhoanNhanTien.jsx
+// src/components/hotel/TaiKhoanNhanTienSection.jsx
 import { useEffect, useMemo, useState } from 'react';
-import { taiKhoanNhanTienService } from '../../services/khachsan/taiKhoanNhanTienService';
-import { usePagedList } from '../../hooks/usePagedList';
-import { useNganHangOptions } from '../../hooks/useNganHangOptions';
+import { useTaiKhoanNhanTien } from '../../hooks/useTaiKhoanNhanTien';
 import { useConfirm } from '../../contexts/ConfirmContext';
-import Pagination from '../../components/common/Pagination';
-import ToastNotification from '../../components/common/Crud/ToastNotification';
+import Pagination from '../common/Pagination';
+import ToastNotification from '../common/Crud/ToastNotification';
+import { copyText } from '../../utils/clipboard';
 import { formatThoiDiem } from '../../utils/donDatPhong';
 import { toApiError } from '../../config/http';
 
@@ -14,28 +13,50 @@ const EMPTY_TOAST = { show: false, message: '', type: 'success' };
 const O_NHAP =
   'min-h-11 w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-3 text-sm text-on-surface placeholder:text-outline focus:outline-none focus:ring-2 focus:ring-primary';
 
+const O_CHI_DOC =
+  'min-h-11 w-full min-w-0 rounded-lg border border-outline-variant bg-surface-container-low/60 px-3 font-mono text-xs text-on-surface';
+
 /**
- * Khách sạn cấu hình tài khoản ngân hàng nhận tiền + webhook SePay
+ * Khối "Tài khoản nhận tiền + SePay" nhúng trong trang hồ sơ khách sạn
  * (UC-KS-TAIKHOAN-02).
  *
  * - Tiền khách chuyển **vào tài khoản của khách sạn**, không qua sàn.
- * - Danh sách phân trang **phía server** (`usePagedList`), đủ loading/rỗng/lỗi.
- * - Secret hiện ở dạng ẩn, có nút hiện/sao chép; tạo lại thì secret cũ mất hiệu lực.
- * - Trang chỉ gọi service/hook, không gọi axios (FE-AR-01..03).
+ * - Danh sách phân trang **phía server** (`usePagedList`), đủ loading/rỗng/lỗi (FE-PAG-01..14).
+ * - Mỗi tài khoản có 2 bước nối SePay đánh số: (1) URL webhook + Copy,
+ *   (2) ô dán **Secret Key do SePay sinh** + nút Lưu secret (BE chỉ mã hoá và lưu,
+ *   không trả lại secret — chỉ cờ `webhook_secret_set`).
+ * - Component chỉ đọc hook, không gọi axios (FE-AR-01..03).
  */
-const TaiKhoanNhanTien = () => {
+const TaiKhoanNhanTienSection = () => {
   const confirm = useConfirm();
-  const list = usePagedList(taiKhoanNhanTienService.getPage, {
-    removeItem: taiKhoanNhanTienService.remove,
-  });
-  const nganHang = useNganHangOptions();
+  const taiKhoan = useTaiKhoanNhanTien();
+
+  const {
+    items,
+    total,
+    page,
+    pageSize,
+    totalPages,
+    loading,
+    error,
+    reload,
+    setPage,
+    setPageSize,
+    nganHang,
+    nganHangDaDung,
+    dangChay,
+    them,
+    sua,
+    datMacDinh,
+    luuSecret,
+    xoa,
+  } = taiKhoan;
 
   const [toast, setToast] = useState(EMPTY_TOAST);
   const [drawer, setDrawer] = useState({ open: false, editing: false, nhgMa: '', form: null });
   const [dangLuu, setDangLuu] = useState(false);
   const [loiForm, setLoiForm] = useState('');
-  const [dangChay, setDangChay] = useState('');
-  const [hienSecret, setHienSecret] = useState({});
+  const [secretNhap, setSecretNhap] = useState({});
 
   const showToast = (message, type = 'success') => {
     setToast({ show: true, message, type });
@@ -51,11 +72,6 @@ const TaiKhoanNhanTien = () => {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [drawer.open]);
-
-  const nganHangDaDung = useMemo(
-    () => new Set(list.items.map((item) => item.nhg_ma)),
-    [list.items]
-  );
 
   const nganHangChonDuoc = useMemo(() => {
     if (drawer.editing) return nganHang.items.filter((item) => item.nhg_ma === drawer.nhgMa);
@@ -108,100 +124,80 @@ const TaiKhoanNhanTien = () => {
       macdinh: Boolean(form.macdinh),
     };
 
-    try {
-      if (editing) {
-        await taiKhoanNhanTienService.update(nhgMa, payload);
-        showToast('Đã lưu tài khoản nhận tiền');
-      } else {
-        await taiKhoanNhanTienService.create({ ...payload, nhg_ma: form.nhg_ma });
-        showToast('Đã thêm tài khoản nhận tiền');
-      }
+    const ketQua = editing
+      ? await sua(nhgMa, payload)
+      : await them({ ...payload, nhg_ma: form.nhg_ma });
+
+    if (ketQua.ok) {
       setDrawer((prev) => ({ ...prev, open: false }));
-      list.reload();
-    } catch (error) {
-      const apiError = toApiError(error);
+      showToast(editing ? 'Đã lưu tài khoản nhận tiền' : 'Đã thêm tài khoản nhận tiền');
+    } else {
+      const apiError = toApiError(ketQua.error);
       const chiTiet = (apiError.errors || [])
         .map((item) => item.message)
         .filter(Boolean)
         .join('; ');
       setLoiForm(chiTiet ? `${apiError.message}: ${chiTiet}` : apiError.message);
-    } finally {
-      setDangLuu(false);
     }
+
+    setDangLuu(false);
   };
 
-  const chayViec = async (khoa, viec, thongBao) => {
-    setDangChay(khoa);
-    try {
-      await viec();
-      showToast(thongBao);
-      list.reload();
-    } catch (error) {
-      showToast(toApiError(error).message, 'error');
-    } finally {
-      setDangChay('');
-    }
+  const chayViec = async (ketQua, thongBao) => {
+    if (ketQua.ok) showToast(thongBao);
+    else showToast(toApiError(ketQua.error).message, 'error');
   };
 
-  const datMacDinh = (item) =>
-    chayViec(
-      `mac-dinh-${item.nhg_ma}`,
-      () => taiKhoanNhanTienService.datMacDinh(item.nhg_ma),
+  const datMacDinhTaiKhoan = async (item) => {
+    const ketQua = await datMacDinh(item.nhg_ma);
+    await chayViec(
+      ketQua,
       `Đã đặt ${item.nhg_ten} làm tài khoản nhận tiền mặc định`
     );
-
-  const taoLaiSecret = async (item) => {
-    const dongY = await confirm(
-      `Tạo lại webhook secret cho ${item.nhg_ten}? Secret cũ mất hiệu lực ngay — phải dán secret mới vào my.sepay.vn.`,
-      { title: 'Tạo lại webhook secret', confirmText: 'Tạo lại', danger: true }
-    );
-    if (!dongY) return;
-    await chayViec(
-      `secret-${item.nhg_ma}`,
-      () => taiKhoanNhanTienService.taoLaiSecret(item.nhg_ma),
-      'Đã tạo secret mới — hãy dán vào my.sepay.vn'
-    );
   };
 
-  const xoa = async (item) => {
+  const luuSecretCua = async (item) => {
+    const giaTri = String(secretNhap[item.nhg_ma] || '').trim();
+    if (!giaTri) return;
+    const ketQua = await luuSecret(item.nhg_ma, giaTri);
+    if (ketQua.ok) setSecretNhap((prev) => ({ ...prev, [item.nhg_ma]: '' }));
+    await chayViec(ketQua, `Đã lưu webhook secret cho ${item.nhg_ten}`);
+  };
+
+  const xoaTaiKhoan = async (item) => {
     const dongY = await confirm(`Xoá tài khoản nhận tiền ${item.nhg_ten} — ${item.sotaikhoan}?`, {
       title: 'Xoá tài khoản nhận tiền',
       confirmText: 'Xoá',
       danger: true,
     });
     if (!dongY) return;
-
-    try {
-      await list.remove(item.nhg_ma);
-      showToast(`Đã xoá tài khoản ${item.nhg_ten}`);
-    } catch (error) {
-      showToast(toApiError(error).message, 'error');
-    }
+    const ketQua = await xoa(item.nhg_ma);
+    await chayViec(ketQua, `Đã xoá tài khoản ${item.nhg_ten}`);
   };
 
   const saoChep = async (nhan, giaTri) => {
-    try {
-      await navigator.clipboard.writeText(giaTri);
-      showToast(`Đã sao chép ${nhan}`);
-    } catch {
-      showToast('Trình duyệt không cho phép sao chép — hãy chọn và chép tay', 'error');
-    }
+    const xong = await copyText(giaTri);
+    if (xong) showToast(`Đã sao chép ${nhan}`);
+    else showToast('Trình duyệt không cho phép sao chép — hãy chọn và chép tay', 'error');
   };
 
   const khongCoNganHang = !nganHang.loading && nganHang.items.length === 0;
 
   return (
-    <div className="flex h-full flex-col space-y-5 overflow-y-auto bg-background p-4 sm:p-6">
+    <section className="w-full space-y-4 rounded-xl border border-outline-variant bg-surface-container-lowest p-4 shadow-sm sm:p-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
-          <h1 className="text-2xl font-bold text-on-surface sm:text-3xl">Tài khoản nhận tiền</h1>
+          <h3 className="flex items-center gap-2 text-lg font-semibold text-on-surface">
+            <span className="material-symbols-outlined text-primary">account_balance</span>
+            Tài khoản nhận tiền
+          </h3>
           <p className="mt-1 max-w-reading text-sm text-on-surface-variant">
-            Khách chuyển khoản trực tiếp vào tài khoản ngân hàng của khách sạn. Giao dịch được
-            SePay báo về webhook và đơn tự chuyển sang “Đã thanh toán”.
+            Khách chuyển khoản trực tiếp vào tài khoản ngân hàng của khách sạn. SePay báo về
+            webhook và đơn tự chuyển sang “Đã thanh toán”. QR của khách dùng tài khoản mặc định.
           </p>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
-          <span className="text-sm text-on-surface-variant">Tổng: {list.total}</span>
+          <span className="text-sm text-on-surface-variant">Tổng: {total}</span>
           <button
             type="button"
             onClick={moThem}
@@ -215,41 +211,46 @@ const TaiKhoanNhanTien = () => {
       </div>
 
       {/* Hướng dẫn nối SePay — nội dung nghiệp vụ, không phải dữ liệu giả */}
-      <section className="rounded-xl border border-outline-variant/60 bg-surface-container-lowest p-4">
-        <h2 className="flex items-center gap-2 text-sm font-semibold text-on-surface">
+      <div className="rounded-lg border border-outline-variant/60 bg-surface-container-low/50 p-3">
+        <h4 className="flex items-center gap-2 text-sm font-semibold text-on-surface">
           <span className="material-symbols-outlined text-[18px] text-primary">info</span>
-          Cách nối SePay (làm một lần cho mỗi tài khoản)
-        </h2>
+          Cấu hình tự động nhận tiền (SePay) — làm một lần cho mỗi tài khoản
+        </h4>
         <ol className="mt-2 list-inside list-decimal space-y-1 text-sm text-on-surface-variant">
           <li>Thêm tài khoản ngân hàng nhận tiền bên dưới và bật “mặc định”.</li>
-          <li>Mở my.sepay.vn → Webhooks → dán đúng <strong>URL webhook</strong> của tài khoản đó.</li>
           <li>
-            Chọn xác thực <strong>HMAC-SHA256</strong> và dán <strong>secret</strong> tương ứng.
+            Mở my.sepay.vn → Webhooks → dán <strong>đường link webhook (bước 1)</strong> của tài
+            khoản đó vào ô “URL Webhook”.
+          </li>
+          <li>
+            Ở bước “Bảo mật”, chọn <strong>HMAC-SHA256</strong>: SePay sinh một{' '}
+            <strong>Secret Key</strong> — chép chuỗi đó dán vào{' '}
+            <strong>ô mã bảo mật (bước 2)</strong> rồi bấm <strong>Lưu secret</strong>.
           </li>
         </ol>
-      </section>
+      </div>
 
-      {list.loading && list.items.length === 0 ? (
+      {loading && items.length === 0 ? (
         <div className="space-y-3" aria-hidden="true">
-          {[0, 1, 2].map((item) => (
-            <div key={item} className="h-40 animate-pulse rounded-xl bg-surface-container" />
+          {[0, 1].map((item) => (
+            <div key={item} className="h-48 animate-pulse rounded-xl bg-surface-container" />
           ))}
         </div>
-      ) : list.error ? (
+      ) : error ? (
         <div
           role="alert"
           className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-error-container p-4 text-on-error-container"
         >
-          <span>{list.error}</span>
+          <span>{error}</span>
           <button
             type="button"
-            onClick={list.reload}
+            onClick={reload}
             className="min-h-11 rounded-lg border border-on-error-container/40 px-3 font-semibold sm:min-h-9"
           >
             Thử lại
           </button>
         </div>
-      ) : list.items.length === 0 ? (
+      ) : items.length === 0 ? (
         <div className="rounded-xl border border-dashed border-outline-variant bg-surface-container-lowest p-8 text-center text-outline">
           <span className="material-symbols-outlined text-4xl">account_balance</span>
           <p className="mt-2 text-sm">
@@ -259,9 +260,10 @@ const TaiKhoanNhanTien = () => {
           </p>
         </div>
       ) : (
-        <ul className="grid gap-3 lg:grid-cols-2 2xl:grid-cols-3">
-          {list.items.map((item) => {
-            const dangHien = Boolean(hienSecret[item.nhg_ma]);
+        <ul className="grid gap-3 xl:grid-cols-2 3xl:grid-cols-3">
+          {items.map((item) => {
+            const urlId = `webhook-url-${item.nhg_ma}`;
+            const secretId = `webhook-secret-${item.nhg_ma}`;
             return (
               <li
                 key={item.nhg_ma}
@@ -298,7 +300,7 @@ const TaiKhoanNhanTien = () => {
                     {!item.macdinh && (
                       <button
                         type="button"
-                        onClick={() => datMacDinh(item)}
+                        onClick={() => datMacDinhTaiKhoan(item)}
                         disabled={dangChay === `mac-dinh-${item.nhg_ma}`}
                         className="inline-flex h-9 items-center gap-1 rounded-lg border border-outline-variant px-2.5 text-xs font-semibold text-on-surface transition-colors hover:bg-surface-container-low disabled:opacity-50"
                       >
@@ -308,7 +310,7 @@ const TaiKhoanNhanTien = () => {
                     )}
                     <button
                       type="button"
-                      onClick={() => xoa(item)}
+                      onClick={() => xoaTaiKhoan(item)}
                       className="inline-flex h-9 items-center gap-1 rounded-lg border border-error/40 px-2.5 text-xs font-semibold text-error transition-colors hover:bg-error-container"
                     >
                       <span className="material-symbols-outlined text-[16px]">delete</span>
@@ -317,70 +319,111 @@ const TaiKhoanNhanTien = () => {
                   </div>
                 </div>
 
-                <div className="space-y-2 rounded-lg border border-outline-variant/60 bg-surface-container-low/50 p-3">
+                <div className="space-y-3 rounded-lg border border-outline-variant/60 bg-surface-container-low/50 p-3">
                   <div className="min-w-0">
-                    <p className="text-xs uppercase tracking-wide text-outline">URL webhook</p>
-                    <div className="mt-1 flex min-w-0 items-center gap-2">
-                      <code className="min-w-0 flex-1 break-all font-mono text-xs text-on-surface">
-                        {item.webhook_url}
-                      </code>
+                    <label
+                      htmlFor={urlId}
+                      className="block text-sm font-semibold text-on-surface"
+                    >
+                      1. Đường link Webhook
+                    </label>
+                    <div className="mt-1 flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
+                      <input
+                        id={urlId}
+                        readOnly
+                        value={item.webhook_url || ''}
+                        onFocus={(event) => event.target.select()}
+                        className={O_CHI_DOC}
+                      />
                       <button
                         type="button"
                         onClick={() => saoChep('URL webhook', item.webhook_url)}
-                        className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-outline-variant text-on-surface transition-colors hover:bg-surface-container-lowest"
-                        aria-label="Sao chép URL webhook"
-                      >
-                        <span className="material-symbols-outlined text-[16px]">content_copy</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="min-w-0">
-                    <p className="text-xs uppercase tracking-wide text-outline">Webhook secret</p>
-                    <div className="mt-1 flex min-w-0 items-center gap-2">
-                      <code className="min-w-0 flex-1 break-all font-mono text-xs text-on-surface">
-                        {item.webhook_secret
-                          ? dangHien
-                            ? item.webhook_secret
-                            : '•'.repeat(Math.min(32, item.webhook_secret.length))
-                          : '—'}
-                      </code>
-                      <button
-                        type="button"
-                        onClick={() => setHienSecret((prev) => ({ ...prev, [item.nhg_ma]: !dangHien }))}
-                        className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-outline-variant text-on-surface transition-colors hover:bg-surface-container-lowest"
-                        aria-label={dangHien ? 'Ẩn secret' : 'Hiện secret'}
+                        disabled={!item.webhook_url}
+                        className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-outline-variant px-3 text-xs font-semibold text-on-surface transition-colors hover:bg-surface-container-lowest disabled:opacity-40 sm:min-h-9"
                       >
                         <span className="material-symbols-outlined text-[16px]">
-                          {dangHien ? 'visibility_off' : 'visibility'}
+                          content_copy
                         </span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => saoChep('secret', item.webhook_secret)}
-                        disabled={!item.webhook_secret}
-                        className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-outline-variant text-on-surface transition-colors hover:bg-surface-container-lowest disabled:opacity-40"
-                        aria-label="Sao chép secret"
-                      >
-                        <span className="material-symbols-outlined text-[16px]">content_copy</span>
+                        Copy
                       </button>
                     </div>
                     <p className="mt-1 text-xs text-on-surface-variant">
-                      {item.webhook_secret_saved_at
-                        ? `Tạo lúc ${formatThoiDiem(item.webhook_secret_saved_at) || '—'}`
-                        : 'Chưa có secret'}
+                      Dán vào ô “URL Webhook” khi tạo webhook trên my.sepay.vn.
                     </p>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => taoLaiSecret(item)}
-                    disabled={dangChay === `secret-${item.nhg_ma}`}
-                    className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-outline-variant px-2.5 text-xs font-semibold text-on-surface transition-colors hover:bg-surface-container-low disabled:opacity-50"
-                  >
-                    <span className="material-symbols-outlined text-[16px]">autorenew</span>
-                    Tạo lại secret
-                  </button>
+                  <div className="min-w-0">
+                    <label
+                      htmlFor={secretId}
+                      className="block text-sm font-semibold text-on-surface"
+                    >
+                      2. Mã bảo mật (Webhook Secret)
+                    </label>
+                    <div className="mt-1 flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
+                      <input
+                        id={secretId}
+                        type="password"
+                        name={`sepay-webhook-secret-${item.nhg_ma}`}
+                        value={secretNhap[item.nhg_ma] || ''}
+                        onChange={(event) =>
+                          setSecretNhap((prev) => ({
+                            ...prev,
+                            [item.nhg_ma]: event.target.value,
+                          }))
+                        }
+                        autoComplete="off"
+                        autoCorrect="off"
+                        autoCapitalize="off"
+                        spellCheck={false}
+                        maxLength={255}
+                        data-1p-ignore="true"
+                        data-lpignore="true"
+                        data-bwignore="true"
+                        placeholder={
+                          item.webhook_secret_set
+                            ? 'Đã lưu secret — để trống nếu không đổi'
+                            : 'Dán Secret Key của webhook SePay vào đây…'
+                        }
+                        className={O_NHAP}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => luuSecretCua(item)}
+                        disabled={
+                          !String(secretNhap[item.nhg_ma] || '').trim() ||
+                          dangChay === `secret-${item.nhg_ma}`
+                        }
+                        className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-semibold text-on-primary transition-colors hover:bg-primary-container disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-9"
+                      >
+                        <span className="material-symbols-outlined text-[16px]">save</span>
+                        {dangChay === `secret-${item.nhg_ma}` ? 'Đang lưu…' : 'Lưu secret'}
+                      </button>
+                    </div>
+
+                    {item.webhook_secret_set ? (
+                      <p className="mt-1 flex items-start gap-1 text-xs text-emerald-700">
+                        <span className="material-symbols-outlined text-[16px]">
+                          verified_user
+                        </span>
+                        <span>
+                          {item.webhook_secret_saved_at
+                            ? `Đã lưu secret lúc ${formatThoiDiem(item.webhook_secret_saved_at) || '—'}.`
+                            : 'Đã lưu secret trước đây.'}{' '}
+                          Chỉ nhập khi muốn đổi secret mới.
+                        </span>
+                      </p>
+                    ) : (
+                      <p className="mt-1 text-xs text-on-surface-variant">
+                        Chưa có secret — webhook sẽ bị từ chối cho tới khi bạn dán secret.
+                      </p>
+                    )}
+
+                    <p className="mt-1 text-xs text-on-surface-variant">
+                      Đây là <strong>Secret Key</strong> trong mục “Bảo mật” của webhook
+                      SePay, <strong>không phải mật khẩu đăng nhập</strong> — nếu trình duyệt
+                      gợi ý mật khẩu thì bỏ qua. Hệ thống không hiển thị lại mã đầy đủ.
+                    </p>
+                  </div>
                 </div>
               </li>
             );
@@ -389,12 +432,12 @@ const TaiKhoanNhanTien = () => {
       )}
 
       <Pagination
-        page={list.page}
-        pageSize={list.pageSize}
-        total={list.total}
-        totalPages={list.totalPages}
-        onPageChange={list.setPage}
-        onPageSizeChange={list.setPageSize}
+        page={page}
+        pageSize={pageSize}
+        total={total}
+        totalPages={totalPages}
+        onPageChange={setPage}
+        onPageSizeChange={setPageSize}
       />
 
       {/* ===== Hộp thoại thêm/sửa ===== */}
@@ -407,9 +450,9 @@ const TaiKhoanNhanTien = () => {
             className="max-h-[90dvh] w-full max-w-[90vw] overflow-y-auto rounded-t-2xl bg-surface-container-lowest p-4 shadow-xl sm:max-w-lg sm:rounded-2xl sm:p-5"
           >
             <div className="flex items-start justify-between gap-3">
-              <h2 id="tai-khoan-form-tieu-de" className="text-lg font-bold text-on-surface">
+              <h4 id="tai-khoan-form-tieu-de" className="text-lg font-bold text-on-surface">
                 {drawer.editing ? 'Sửa tài khoản nhận tiền' : 'Thêm tài khoản nhận tiền'}
-              </h2>
+              </h4>
               <button
                 type="button"
                 onClick={() => setDrawer((prev) => ({ ...prev, open: false }))}
@@ -494,7 +537,7 @@ const TaiKhoanNhanTien = () => {
                 />
               </div>
 
-              {(!drawer.editing || !list.items.find((i) => i.nhg_ma === drawer.nhgMa)?.macdinh) && (
+              {(!drawer.editing || !items.find((i) => i.nhg_ma === drawer.nhgMa)?.macdinh) && (
                 <label className="flex items-center gap-2 rounded-lg border border-outline-variant/60 bg-surface-container-low/50 px-3 py-2 text-sm text-on-surface">
                   <input
                     type="checkbox"
@@ -508,7 +551,10 @@ const TaiKhoanNhanTien = () => {
               )}
 
               {loiForm && (
-                <p role="alert" className="rounded-lg bg-error-container px-3 py-2 text-sm text-on-error-container">
+                <p
+                  role="alert"
+                  className="rounded-lg bg-error-container px-3 py-2 text-sm text-on-error-container"
+                >
                   {loiForm}
                 </p>
               )}
@@ -535,8 +581,8 @@ const TaiKhoanNhanTien = () => {
       )}
 
       <ToastNotification toast={toast} />
-    </div>
+    </section>
   );
 };
 
-export default TaiKhoanNhanTien;
+export default TaiKhoanNhanTienSection;

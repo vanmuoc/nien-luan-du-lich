@@ -2,6 +2,7 @@
 import { useContext, useMemo, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import CenterModal from '../common/CenterModal';
+import ThanhToanQR from './ThanhToanQR';
 import { AuthContext } from '../../contexts/AuthContext';
 import { datPhongService } from '../../services/khachhang/datPhongService';
 import {
@@ -66,6 +67,8 @@ const FormDatPhong = ({
   const [submitting, setSubmitting] = useState(false);
   const [loi, setLoi] = useState('');
   const [ketQua, setKetQua] = useState(null);
+  // Chỉ `true` khi webhook SePay xác nhận tiền về ⇒ mới coi là đặt phòng thành công.
+  const [daTra, setDaTra] = useState(false);
 
   const tienPhong = useMemo(
     () => tongTienPhong({ lichGia, khungGio, daChon }),
@@ -104,8 +107,9 @@ const FormDatPhong = ({
   };
 
   /**
-   * Đóng popup. Đặt thành công rồi mới đóng thì báo trang cha xoá lựa chọn + tải lại lịch giá
-   * **một lần** — không tải lại ngay sau khi gửi để màn "Đã đặt phòng" không bị thay bằng skeleton.
+   * Đóng popup. Đơn đã tạo (đã trả tiền hoặc vừa huỷ giữ chỗ) thì báo trang cha xoá lựa chọn +
+   * tải lại lịch giá **một lần** — không tải lại ngay sau khi gửi để màn QR không bị thay
+   * bằng skeleton.
    */
   const handleClose = () => {
     if (ketQua) onDatXong?.(ketQua);
@@ -145,7 +149,25 @@ const FormDatPhong = ({
     }
   };
 
-  const tieuDe = ketQua ? 'Đã đặt phòng' : laKhach ? 'Xác nhận đặt phòng' : 'Cần đăng nhập';
+  const tieuDe = ketQua ? 'Đặt phòng thành công' : laKhach ? 'Xác nhận đặt phòng' : 'Cần đăng nhập';
+
+  /**
+   * Đơn vừa tạo ⇒ hiện thẳng mã QR, khách không phải vào "Tài khoản của tôi" rồi bấm
+   * "Thanh toán QR" nữa. **Chưa nhận tiền thì chưa phải đặt xong**: đóng hộp thoại là huỷ
+   * giữ chỗ (BE hoàn tồn). Webhook SePay báo tiền về ⇒ `daTra` ⇒ màn "Đặt phòng thành công".
+   */
+  if (ketQua && !daTra) {
+    return (
+      <ThanhToanQR
+        don={ketQua}
+        open={isOpen}
+        huyKhiDong
+        laDatPhong
+        onPaid={() => setDaTra(true)}
+        onClose={handleClose}
+      />
+    );
+  }
 
   return (
     <CenterModal isOpen={isOpen} onClose={handleClose} ariaLabel={tieuDe}>
@@ -197,16 +219,16 @@ const FormDatPhong = ({
           </div>
         </div>
       ) : ketQua ? (
-        /* ===== Đặt thành công: mã đơn + tổng tiền ===== */
+        /* ===== Đã nhận tiền: đặt phòng mới thành công ===== */
         <div className="flex flex-1 flex-col items-center justify-center gap-3 overflow-y-auto px-4 py-8 text-center sm:px-6">
-          <span className="material-symbols-outlined text-4xl text-primary">check_circle</span>
-          <p className="text-base font-semibold text-on-surface">
-            Đơn {ketQua.hdks_ma} đã được ghi nhận
-          </p>
+          <span className="material-symbols-outlined text-4xl text-emerald-600">check_circle</span>
+          <p className="text-base font-semibold text-on-surface">Đặt phòng thành công</p>
           <p className="text-sm text-on-surface-variant">
-            Tổng thanh toán{' '}
+            Đơn <span className="font-semibold text-on-surface">{ketQua.hdks_ma}</span> đã thanh
+            toán{' '}
             <span className="font-bold text-primary">{formatTien(ketQua.tong_tien_thanhtoan)}</span>
-            {' · '}
+          </p>
+          <p className="text-xs text-on-surface-variant">
             {formatTien(ketQua.tong_tien_phong)} tiền phòng
             {ketQua.tong_tien_dichvu > 0
               ? ` · ${formatTien(ketQua.tong_tien_dichvu)} tiền dịch vụ`

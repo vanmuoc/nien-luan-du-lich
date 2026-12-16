@@ -19,7 +19,6 @@ const ThongBaoKS = lazy(() => import("../pages/hotel/ThongBao"));
 const KienNghiKS = lazy(() => import("../pages/hotel/KienNghi"));
 const DatPhongKS = lazy(() => import("../pages/hotel/DatPhong"));
 const ChiTietDatPhongKS = lazy(() => import("../pages/hotel/ChiTietDatPhong"));
-const TaiKhoanNhanTien = lazy(() => import("../pages/hotel/TaiKhoanNhanTien"));
 
 const HotelRoutes = () => {
   return (
@@ -60,8 +59,12 @@ const HotelRoutes = () => {
         {/* Đơn khách đặt trực tuyến (UC-KS-DONHANG-01) — chỉ đọc */}
         <Route path="dat-phong" element={lazyPage(DatPhongKS)} />
         <Route path="dat-phong/:hdksMa" element={lazyPage(ChiTietDatPhongKS)} />
-        {/* Tài khoản nhận tiền + webhook SePay (UC-KS-TAIKHOAN-02) */}
-        <Route path="tai-khoan-nhan-tien" element={lazyPage(TaiKhoanNhanTien)} />
+        {/* Tài khoản nhận tiền + webhook SePay đã gộp vào hồ sơ khách sạn —
+            giữ redirect cho link/bookmark cũ (UC-KS-TAIKHOAN-02) */}
+        <Route
+          path="tai-khoan-nhan-tien"
+          element={<Navigate to="/hotel/thong-tin-khach-san" replace />}
+        />
       </Route>
     </Route>
   );

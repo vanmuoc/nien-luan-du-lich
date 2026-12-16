@@ -95,18 +95,20 @@ const TaiKhoanNhanTienModel = {
   },
 
   insert: async (client, data) => {
+    const secret = data.ttnt_ks_webhook_secret ?? null;
     await client.query(
       `INSERT INTO thongtinnhantien_khachsan
          (ks_ma, nhg_ma, ttnt_ks_sotaikhoan, ttnt_ks_chutaikhoan,
           ttnt_ks_macdinh, ttnt_ks_webhook_secret, ttnt_ks_webhook_secret_saved_at)
-       VALUES ($1, $2, $3, $4, $5, $6, now())`,
+       VALUES ($1, $2, $3, $4, $5, $6::text,
+               CASE WHEN $6::text IS NULL THEN NULL ELSE now() END)`,
       [
         data.ks_ma,
         data.nhg_ma,
         data.ttnt_ks_sotaikhoan,
         data.ttnt_ks_chutaikhoan,
         data.ttnt_ks_macdinh,
-        data.ttnt_ks_webhook_secret,
+        secret,
       ]
     );
   },

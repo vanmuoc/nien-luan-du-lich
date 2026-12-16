@@ -24,6 +24,8 @@ const TT_HOAN_TIEN = 'HOAN_TIEN';
 const GD_CHO_THANH_TOAN = 'CHO_THANH_TOAN';
 const GD_DA_THANH_TOAN = 'DA_THANH_TOAN';
 const GD_HET_HAN = 'HET_HAN';
+/** Khách chủ động huỷ khi chưa trả tiền (đóng mã QR) — khác `HET_HAN` do quá hạn. */
+const GD_HUY = 'HUY';
 
 module.exports = {
   GIU_CHO_PHUT,
@@ -36,4 +38,5 @@ module.exports = {
   GD_CHO_THANH_TOAN,
   GD_DA_THANH_TOAN,
   GD_HET_HAN,
+  GD_HUY,
 };
