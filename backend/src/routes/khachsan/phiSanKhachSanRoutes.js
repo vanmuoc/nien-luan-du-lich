@@ -24,6 +24,8 @@ router.get(
   validateQuery(validatePhiSanQuery),
   Controller.getDonCuaPhieu
 );
+// "Tạo mã mới": gia hạn mã QR thêm 15 phút, giữ nguyên số tiền/nội dung (PHISAN-13)
+router.post('/:ttpsMa/ma-moi', ttpsMaParam, Controller.taoMaMoi);
 router.get('/:ttpsMa', ttpsMaParam, Controller.getChiTiet);
 
 module.exports = router;

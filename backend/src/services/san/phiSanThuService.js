@@ -13,6 +13,7 @@ const {
   TTPS_CHUA_THANH_TOAN,
   TTPS_DA_THANH_TOAN,
   SO_NGAY_HAN_PHI_SAN,
+  SO_PHUT_HAN_QR,
 } = require('../../shared/constants/phiSan');
 
 /**
@@ -29,6 +30,9 @@ const {
  *   phiếu cho khách sạn có ít nhất một đơn **đến hạn** (không thêm `node-cron`).
  *   Khách sạn vẫn trả sớm được bằng nút **Trả ngay** (lập phiếu dù chưa đến hạn).
  * - Chỉ **sàn gốc** `ST00000002` (sàn đã dùng để tính `hdks_phisan`) được thu.
+ * - Mã QR tất toán chỉ hiện **15 phút** kể từ lần đầu khách sạn mở phiếu (`PHISAN-13`);
+ *   hết hạn thì trang khách sạn ẩn ảnh QR và cho bấm "Tạo mã mới". Hết hạn mã **không**
+ *   chặn nhận tiền — webhook vẫn ghi nhận bình thường (`PHISAN-09`).
  */
 
 /** Số khách sạn tối đa lập phiếu trong một lần quét — tránh khoá dài. */
@@ -79,6 +83,7 @@ function toPhieu(row) {
     ttps_thoidiemtt: row.ttps_thoidiemtt,
     ttps_ma_giaodich: row.ttps_ma_giaodich,
     ttps_taoluc: row.ttps_taoluc,
+    ttps_han_qr: row.ttps_han_qr ?? null,
     so_don: soTien(row.so_don),
     so_don_tre: soTien(row.so_don_tre),
     so_ngay_tre: soNgayTre,
@@ -126,6 +131,26 @@ async function chuanBiThanhToan(phieu) {
     ttps_chutaikhoan: taiKhoan.ttnt_stmdtl_chutaikhoan,
     ttps_noidung: noiDung,
   };
+}
+
+/**
+ * Chốt hạn hiệu lực **mã QR** của phiếu (`PHISAN-13`).
+ *
+ * Lần đầu khách sạn mở phiếu ⇒ `now() + 15 phút`; các lần sau giữ nguyên mốc cũ (hết hạn
+ * thì phải bấm "Tạo mã mới"). Phiếu đã thanh toán hoặc **chưa có tài khoản nhận phí**
+ * (không dựng được QR) thì không đặt hạn.
+ */
+async function chotHanQr(phieu) {
+  if (phieu.ttps_trangthai !== TTPS_CHUA_THANH_TOAN) return phieu;
+  if (!phieu.ttps_nhg_ma || !phieu.ttps_sotaikhoan) return phieu;
+  if (phieu.ttps_han_qr) return phieu;
+
+  const hanQr = await PhieuThuPhiSanModel.chotHanQr(db, {
+    ttpsMa: phieu.ttps_ma,
+    phut: SO_PHUT_HAN_QR,
+  });
+
+  return { ...phieu, ttps_han_qr: hanQr ?? phieu.ttps_han_qr ?? null };
 }
 
 /** Phiếu + ảnh VietQR (chỉ khi còn nợ và đã có tài khoản nhận). */
@@ -210,7 +235,29 @@ const PhiSanThuService = {
   damBaoSanGoc,
   laSanGoc,
   chuanBiThanhToan,
+  chotHanQr,
   kemQr,
+
+  /**
+   * "Tạo mã mới": gia hạn mã QR thêm 15 phút (`PHISAN-13`).
+   *
+   * Số tiền, nội dung chuyển khoản và hạn trả **không đổi** nên tiền chuyển theo mã cũ
+   * vẫn khớp phiếu; phiếu đã thanh toán thì không tạo lại (`409`).
+   *
+   * @returns {Promise<Date>} mốc hết hiệu lực mới
+   */
+  taoMaMoi: async (ttpsMa) => {
+    const hanQr = await PhieuThuPhiSanModel.datLaiHanQr(db, {
+      ttpsMa,
+      phut: SO_PHUT_HAN_QR,
+    });
+
+    if (!hanQr) {
+      throw new AppError('CONFLICT', 409, 'Phiếu đã thanh toán — không tạo được mã mới');
+    }
+
+    return hanQr;
+  },
 
   /**
    * Quét đơn **đến hạn**: lập phiếu cho mọi khách sạn có ít nhất một đơn đã tới hạn

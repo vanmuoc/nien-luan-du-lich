@@ -22,6 +22,8 @@ const {
  * - `ttps_han` = hạn **sớm nhất** trong các đơn; `ttps_ky` = tháng của `ttps_han` (chỉ để
  *   báo cáo, **không** còn là khoá).
  * - `ttps_ma` = `PT########`, `ttps_noidung` = `"PT00000001 KS00000002"` để webhook đọc.
+ * - `ttps_han_qr` = mốc hết hiệu lực **mã QR** (`now() + 15 phút`, `PHISAN-13`); `NULL`
+ *   nghĩa là chưa mở lần nào. Khác `ttps_han` (hạn trả phí sàn).
  * - Trạng thái: `CHUA_THANH_TOAN` → `DA_THANH_TOAN`.
  */
 
@@ -32,7 +34,7 @@ const COT = `
   to_char(p.ttps_han, 'YYYY-MM-DD') AS ttps_han,
   p.ttps_nhg_ma, p.ttps_sotaikhoan, p.ttps_chutaikhoan, p.ttps_sotien,
   p.ttps_trangthai, p.ttps_noidung, p.ttps_thoidiemtt, p.ttps_ma_giaodich,
-  p.ttps_congtt, p.ttps_taoluc,
+  p.ttps_congtt, p.ttps_taoluc, p.ttps_han_qr,
   k.ks_ten,
   n.nhg_ten, n.nhg_bin`;
 
@@ -208,6 +210,45 @@ const PhieuThuPhiSanModel = {
         WHERE ttps_ma = $1`,
       [ttpsMa, maGiaodich, raw ?? null]
     );
+  },
+
+  /**
+   * Chốt hạn hiệu lực **mã QR** cho phiếu còn nợ (`PHISAN-13`).
+   *
+   * Lần đọc đầu tiên đặt `now() + phut`; các lần sau giữ nguyên mốc cũ — hết hạn thì
+   * khách sạn phải bấm "Tạo mã mới" (`datLaiHanQr`). `COALESCE` để hai tab mở cùng lúc
+   * không đẩy hạn lên hai lần.
+   *
+   * @returns {Promise<Date|null>} mốc hết hiệu lực; `null` khi phiếu đã thanh toán
+   */
+  chotHanQr: async (client, { ttpsMa, phut }) => {
+    const { rows } = await client.query(
+      `UPDATE thanhtoan_phisan
+          SET ttps_han_qr = COALESCE(ttps_han_qr, now() + make_interval(mins => $2))
+        WHERE ttps_ma = $1
+          AND ttps_trangthai = 'CHUA_THANH_TOAN'
+        RETURNING ttps_han_qr`,
+      [ttpsMa, phut]
+    );
+    return rows[0]?.ttps_han_qr ?? null;
+  },
+
+  /**
+   * Gia hạn mã QR thêm `phut` phút ("Tạo mã mới") — **không** đổi số tiền, nội dung
+   * chuyển khoản hay hạn trả phí sàn.
+   *
+   * @returns {Promise<Date|null>} mốc mới; `null` khi phiếu đã thanh toán
+   */
+  datLaiHanQr: async (client, { ttpsMa, phut }) => {
+    const { rows } = await client.query(
+      `UPDATE thanhtoan_phisan
+          SET ttps_han_qr = now() + make_interval(mins => $2)
+        WHERE ttps_ma = $1
+          AND ttps_trangthai = 'CHUA_THANH_TOAN'
+        RETURNING ttps_han_qr`,
+      [ttpsMa, phut]
+    );
+    return rows[0]?.ttps_han_qr ?? null;
   },
 
   /** Đơn của một phiếu (phân trang phía server — FE-PAG-01). */

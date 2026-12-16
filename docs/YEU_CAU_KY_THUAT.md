@@ -1081,12 +1081,12 @@ Chốt 15/12/2026. Đây là quy tắc **xuyên suốt** phòng và dịch vụ;
 | GIA-07 | `phichieckhausan` là bảng **lịch sử**: đổi phí chỉ được `INSERT` mốc mới, **cấm** `UPDATE` dòng cũ; phí mới không hồi tố giá đã hiển thị/đã chốt trước đó. |
 | GIA-08 | Con số khách trả phải **khớp ở mọi màn**: thẻ phòng ở danh sách, "Giá thấp nhất hôm nay", bảng lịch giá, dòng tạm tính, giá dịch vụ và popup dịch vụ. Lệch một màn là lỗi. |
 
-### 7.14. Thu phí sàn theo hạn trả của đơn — `PHISAN-01..12`
+### 7.14. Thu phí sàn theo hạn trả của đơn — `PHISAN-01..13`
 
 Chốt 16/12/2026. Hợp đồng chi tiết: `docs/use-cases/UC-ADM-PHISAN-01.md`,
 `docs/use-cases/UC-KS-PHISAN-01.md`. Bảng `thanhtoan_phisan` (migration
 `017_phi_san_thu.sql`), hạn trả trên đơn + một phiếu mở/khách sạn (migration
-`018_phi_san_han_tra.sql`).
+`018_phi_san_han_tra.sql`), hạn hiệu lực mã QR (migration `020_phi_san_han_qr.sql`).
 
 | Mã | Quy tắc |
 |---|---|
@@ -1102,6 +1102,7 @@ Chốt 16/12/2026. Hợp đồng chi tiết: `docs/use-cases/UC-ADM-PHISAN-01.md
 | PHISAN-10 | QR dùng **snapshot** tài khoản mặc định của sàn tại lúc lập phiếu (`ttps_nhg_ma/ttps_sotaikhoan/ttps_chutaikhoan`). Phiếu lập khi sàn chưa cấu hình có các cột này `NULL`; khi sàn cấu hình xong, `chuanBiThanhToan` bù **đúng một lần** rồi QR cố định. |
 | PHISAN-11 | Secret webhook lưu theo dòng `(stmdtl_ma, nhg_ma)`, mã hoá AES-256-GCM; không endpoint nào trả lại secret (kể cả bản giải mã). Idempotent theo `webhook_sepay_log.whl_sepay_id` UNIQUE — gửi lại không cộng tiền lần hai. |
 | PHISAN-12 | Đơn bị **huỷ/hoàn tiền sau khi khách đã trả** chưa có luồng điều chỉnh: phiếu giữ nguyên số đã chốt, sàn xử lý tay. Cấm tự sửa `ttps_sotien`/`hdks_phisan_han` bằng tay trên CSDL (`DB-RO-01..07`). |
+| PHISAN-13 | **Mã QR tất toán chỉ hiện 15 phút** kể từ lần đầu khách sạn mở phiếu: `thanhtoan_phisan.ttps_han_qr = now() + 15 phút` (hằng `SO_PHUT_HAN_QR`), chỉ đặt khi `NULL` — hai tab mở cùng lúc không đẩy hạn hai lần. Hết hạn ⇒ màn khách sạn **ẩn ảnh QR**, trả `qr_url: null` + `qr_het_han: true`, hiện nút **Tạo mã mới** (`POST /api/phi-san-ks/:ttpsMa/ma-moi`) = gia hạn thêm 15 phút, **giữ nguyên** số tiền/nội dung/hạn trả nên tiền chuyển theo mã cũ vẫn khớp. Hạn mã chỉ là lớp giao diện: webhook **vẫn** ghi nhận tiền về muộn (`PHISAN-09`), phiếu đã trả thì không tạo lại mã (`409`). Màn sàn **không** có đồng hồ đếm ngược, vẫn hiện QR để đối soát. |
 
 ## 8. Quy tắc Frontend
 

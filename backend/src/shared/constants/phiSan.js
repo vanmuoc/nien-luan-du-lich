@@ -8,6 +8,8 @@
  * - Trạng thái phiếu chỉ có 2 giá trị (`chk_ttps_trangthai`).
  * - Khách sạn có **15 ngày** kể từ lúc khách thanh toán xong đơn để trả phí sàn của đơn
  *   đó (`PHISAN-01`); quá hạn chỉ cảnh báo, không phạt (`PHISAN-08`).
+ * - Mã QR tất toán chỉ hiện **15 phút** mỗi lần mở/tạo lại (`PHISAN-13`); hết hạn mã
+ *   không chặn nhận tiền, chỉ ẩn ảnh QR để khách sạn bấm “Tạo mã mới”.
  * - Sàn thu phí là **sàn gốc** `ST00000002` (`STMDTL_MAC_DINH`) — đúng sàn đã dùng để
  *   tính % phí khách trả (GIA-01), nên `hdks_phisan` của mọi đơn đều thuộc sàn này.
  */
@@ -28,6 +30,13 @@ const HAN_SAP_DEN_HAN = 'SAP_DEN_HAN';
 /** Số ngày được coi là "sắp đến hạn" (bộ lọc + cảnh báo). */
 const SO_NGAY_SAP_DEN_HAN = 3;
 
+/**
+ * Số **phút** mã QR tất toán còn hiệu lực kể từ lần đầu khách sạn mở phiếu (`PHISAN-13`).
+ * Cùng độ dài với hạn giữ chỗ của khách khi đặt phòng (`GIU_CHO_PHUT`) để hai màn giống
+ * nhau, nhưng **khác ý nghĩa**: hết hạn mã chỉ ẩn QR, phiếu và tiền vẫn nguyên.
+ */
+const SO_PHUT_HAN_QR = 15;
+
 module.exports = {
   PREFIX_PHIEU_THU,
   PAD_PHIEU_THU,
@@ -37,4 +46,5 @@ module.exports = {
   HAN_QUA_HAN,
   HAN_SAP_DEN_HAN,
   SO_NGAY_SAP_DEN_HAN,
+  SO_PHUT_HAN_QR,
 };

@@ -1,11 +1,17 @@
 // src/pages/hotel/ChiTietPhieuThuKS.jsx
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useChiTietPhieuThuKhachSan } from '../../hooks/useChiTietPhieuThuKhachSan';
 import Pagination from '../../components/common/Pagination';
 import ToastNotification from '../../components/common/Crud/ToastNotification';
 import { copyText } from '../../utils/clipboard';
-import { formatNgay, formatThoiDiem, formatTien } from '../../utils/donDatPhong';
+import {
+  formatDemNguoc,
+  formatNgay,
+  formatThoiDiem,
+  formatTien,
+  giayConLai,
+} from '../../utils/donDatPhong';
 
 const EMPTY_TOAST = { show: false, message: '', type: 'success' };
 
@@ -13,13 +19,27 @@ const EMPTY_TOAST = { show: false, message: '', type: 'success' };
  * Khách sạn trả **phí sàn** bằng VietQR (UC-KS-PHISAN-01).
  *
  * - Số tiền/nội dung/tài khoản là snapshot trên phiếu do BE trả; FE chỉ hiển thị.
+ * - Mã QR chỉ hiện **15 phút** kể từ lần mở đầu tiên (`PHISAN-13`): đếm ngược mỗi giây,
+ *   hết hạn thì ẩn ảnh QR và hiện nút **Tạo mã mới** (BE gia hạn thêm 15 phút, giữ nguyên
+ *   số tiền/nội dung). Hết hạn mã **không** làm mất tiền chuyển muộn — webhook vẫn ghi nhận.
  * - Đang còn nợ ⇒ hook hỏi lại mỗi 15 giây; webhook SePay xác nhận là trang tự đổi
  *   sang "Đã thanh toán".
  */
 const ChiTietPhieuThuKS = () => {
   const { ttpsMa } = useParams();
-  const { data, loading, error, reload, don } = useChiTietPhieuThuKhachSan(ttpsMa);
+  const { data, loading, error, reload, don, taoMaMoi, dangTaoMa } =
+    useChiTietPhieuThuKhachSan(ttpsMa);
   const [toast, setToast] = useState(EMPTY_TOAST);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  const hanQr = data?.ttps_han_qr || null;
+
+  // Đồng hồ 1 giây để đếm ngược hạn mã QR (PHISAN-13) — chỉ đổi state trong callback
+  // của timer, không gọi API và không setState đồng bộ trong effect.
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, []);
 
   const saoChep = async (nhan, giaTri) => {
     const xong = await copyText(giaTri);
@@ -27,6 +47,19 @@ const ChiTietPhieuThuKS = () => {
       show: true,
       message: xong ? `Đã sao chép ${nhan}` : 'Trình duyệt không cho phép sao chép',
       type: xong ? 'success' : 'error',
+    });
+    window.setTimeout(() => setToast(EMPTY_TOAST), 3000);
+  };
+
+  /** "Tạo mã mới" (PHISAN-13): BE gia hạn mã QR thêm 15 phút, số tiền/nội dung không đổi. */
+  const taoMa = async () => {
+    const ketQua = await taoMaMoi();
+    setToast({
+      show: true,
+      message: ketQua.ok
+        ? 'Đã tạo mã QR mới — mã có hiệu lực 15 phút'
+        : ketQua.error?.message || 'Không tạo được mã mới, vui lòng thử lại',
+      type: ketQua.ok ? 'success' : 'error',
     });
     window.setTimeout(() => setToast(EMPTY_TOAST), 3000);
   };
@@ -86,6 +119,13 @@ const ChiTietPhieuThuKS = () => {
 
   const daTra = data.ttps_trangthai === 'DA_THANH_TOAN';
 
+  const coTaiKhoan = Boolean(data.ttps_sotaikhoan);
+  // Đếm ngược hạn mã: tính từ `ttps_han_qr` + đồng hồ 1 giây ⇒ đổi `data` là đổi ngay,
+  // không nháy "hết hạn" (PHISAN-13).
+  const conLai = !daTra && hanQr ? giayConLai(hanQr, nowMs) : null;
+  // Hết hạn theo BE (`qr_het_han`) hoặc theo đồng hồ cục bộ vừa chạm 0.
+  const qrHetHan = !daTra && (Boolean(data.qr_het_han) || (conLai !== null && conLai <= 0));
+
   return (
     <div className="flex h-full flex-col space-y-4 overflow-y-auto bg-background p-4 sm:p-6">
       {quayLai}
@@ -130,8 +170,10 @@ const ChiTietPhieuThuKS = () => {
           <p className="mt-3 flex items-start gap-1 text-sm text-on-surface-variant">
             <span className="material-symbols-outlined text-[18px]">info</span>
             <span>
-              Quét QR bên dưới bằng ứng dụng ngân hàng, giữ nguyên số tiền và nội dung. Trang tự
-              cập nhật khi tiền về (khoảng 15 giây một lần).
+              Quét QR bên dưới bằng ứng dụng ngân hàng, giữ nguyên số tiền và nội dung. Mã QR chỉ
+              hiện <strong>15 phút</strong> kể từ lần mở đầu tiên — hết hạn thì bấm{' '}
+              <strong>Tạo mã mới</strong> (số tiền không đổi). Trang tự cập nhật khi tiền về
+              (khoảng 15 giây một lần).
             </span>
           </p>
         )}
@@ -139,9 +181,40 @@ const ChiTietPhieuThuKS = () => {
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] 3xl:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
         <section className="space-y-3 rounded-2xl border border-outline-variant bg-surface-container-lowest p-4 shadow-sm">
-          <h2 className="text-base font-semibold text-on-surface">Quét QR để chuyển khoản</h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-base font-semibold text-on-surface">Quét QR để chuyển khoản</h2>
+            {!daTra && coTaiKhoan && !qrHetHan && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-3 py-1 text-xs font-semibold text-amber-800">
+                <span className="material-symbols-outlined text-[16px]">timer</span>
+                {conLai === null ? 'Đang tính hạn mã…' : `Còn ${formatDemNguoc(conLai)}`}
+              </span>
+            )}
+          </div>
 
-          {data.qr_url ? (
+          {daTra ? (
+            <p className="rounded-lg border border-dashed border-outline-variant bg-surface-container-low/50 p-4 text-sm text-on-surface-variant">
+              Phiếu đã thanh toán — không cần QR.
+            </p>
+          ) : qrHetHan && coTaiKhoan ? (
+            <div className="space-y-3 rounded-xl border border-dashed border-amber-500/60 bg-amber-500/10 p-4 text-center text-amber-800">
+              <span className="material-symbols-outlined text-4xl">timer_off</span>
+              <p className="text-sm font-semibold">Mã QR đã hết hạn sau 15 phút</p>
+              <p className="text-xs">
+                Mã chỉ hiện 15 phút mỗi lần tạo. Bấm “Tạo mã mới” để lấy mã còn hiệu lực — số tiền
+                và nội dung chuyển khoản không đổi. Đã chuyển khoản rồi thì không cần làm gì thêm,
+                hệ thống vẫn ghi nhận.
+              </p>
+              <button
+                type="button"
+                onClick={taoMa}
+                disabled={dangTaoMa}
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-primary px-4 text-sm font-semibold text-on-primary transition-colors hover:bg-primary-container disabled:opacity-50"
+              >
+                <span className="material-symbols-outlined text-[18px]">qr_code_2</span>
+                {dangTaoMa ? 'Đang tạo mã…' : 'Tạo mã mới'}
+              </button>
+            </div>
+          ) : data.qr_url ? (
             <img
               src={data.qr_url}
               alt={`VietQR trả phí sàn ${data.ttps_ma}`}
@@ -150,9 +223,8 @@ const ChiTietPhieuThuKS = () => {
             />
           ) : (
             <p className="rounded-lg border border-dashed border-outline-variant bg-surface-container-low/50 p-4 text-sm text-on-surface-variant">
-              {daTra
-                ? 'Phiếu đã thanh toán — không cần QR.'
-                : 'Chưa có QR vì sàn chưa cấu hình tài khoản nhận phí. Vui lòng chờ sàn cấu hình rồi tải lại trang.'}
+              Chưa có QR vì sàn chưa cấu hình tài khoản nhận phí. Vui lòng chờ sàn cấu hình rồi tải
+              lại trang.
             </p>
           )}
 

@@ -24,6 +24,13 @@ export const phiSanKhachSanService = {
 
   /** "Trả ngay": lập phiếu sớm (hoặc trả lại phiếu đang mở). */
   lapPhieu: () => axiosClient.post('/phi-san-ks/lap-phieu').then(unwrap),
+
+  /**
+   * "Tạo mã mới": gia hạn mã QR thêm 15 phút (PHISAN-13) — trả lại chi tiết phiếu
+   * với `qr_url` + `ttps_han_qr` mới; số tiền/nội dung không đổi.
+   */
+  taoMaMoi: (ttpsMa) =>
+    axiosClient.post(`/phi-san-ks/${encodeURIComponent(ttpsMa)}/ma-moi`).then(unwrap),
 };
 
 export default phiSanKhachSanService;

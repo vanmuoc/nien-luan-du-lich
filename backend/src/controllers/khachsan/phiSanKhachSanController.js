@@ -63,6 +63,19 @@ const PhiSanKhachSanController = {
     }
   },
 
+  /**
+   * POST /api/phi-san-ks/:ttpsMa/ma-moi — "Tạo mã mới": gia hạn mã QR thêm 15 phút
+   * (`PHISAN-13`); số tiền, nội dung chuyển khoản và hạn trả giữ nguyên.
+   */
+  taoMaMoi: async (req, res, next) => {
+    try {
+      const data = await PhiSanKhachSanService.taoMaMoi(getHotelId(req), req.params.ttpsMa);
+      return ok(res, data, 'Đã tạo mã QR mới — mã có hiệu lực 15 phút');
+    } catch (error) {
+      return next(error);
+    }
+  },
+
   /** GET /api/phi-san-ks/:ttpsMa/don */
   getDonCuaPhieu: async (req, res, next) => {
     try {

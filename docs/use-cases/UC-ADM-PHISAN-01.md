@@ -20,7 +20,7 @@ Khách sạn có **15 ngày** kể từ lúc khách thanh toán xong một đơn
 - Đã đăng nhập với role `admin` (`verifyToken` + `requireRole('admin')`); `stmdtl_ma` luôn lấy từ token (`req.auth.id`), **không** nhận từ query/body.
 - Chỉ **sàn gốc** `ST00000002` (`STMDTL_MAC_DINH` — sàn đã dùng để tính `hdks_phisan`) được thu phí; admin của sàn khác nhận `403 FORBIDDEN` ở `POST /chot` và xem chi tiết; danh sách trả rỗng + `duoc_thu: false` để trang hiện thông báo thay vì lỗi.
 - Có đơn `hoadonkhachsan.hdks_trangthai_tt = 'DA_THANH_TOAN'`, `hdks_phisan > 0`, chưa thuộc phiếu nào (`hdks_ttps_ma IS NULL`). Đơn đã thanh toán có `hdks_phisan_han = ngày khách trả tiền + 15`.
-- Đã chạy `backend/db/migrations/017_phi_san_thu.sql` (bảng `thanhtoan_phisan`, cột `hoadonkhachsan.hdks_ttps_ma`, cột tài khoản/webhook của sàn, `webhook_sepay_log.whl_stmdtl_ma`) **và** `018_phi_san_han_tra.sql` (cột `hdks_phisan_han`, `ttps_han`, bỏ unique `uq_ttps_ks_ky`, thêm unique `uq_ttps_ks_mo`). **AI không chạy migration** — người dùng tự chạy (`DB-RO-01..07`).
+- Đã chạy `backend/db/migrations/017_phi_san_thu.sql` (bảng `thanhtoan_phisan`, cột `hoadonkhachsan.hdks_ttps_ma`, cột tài khoản/webhook của sàn, `webhook_sepay_log.whl_stmdtl_ma`) **và** `018_phi_san_han_tra.sql` (cột `hdks_phisan_han`, `ttps_han`, bỏ unique `uq_ttps_ks_ky`, thêm unique `uq_ttps_ks_mo`). `020_phi_san_han_qr.sql` (cột `ttps_han_qr` — hạn hiệu lực **mã QR** của màn khách sạn, `PHISAN-13`) **chờ người dùng chạy**. **AI không chạy migration** — người dùng tự chạy (`DB-RO-01..07`).
 - Muốn có QR: sàn đã cấu hình **một** tài khoản nhận phí mặc định và ngân hàng đó có `nganhang.nhg_bin` (6 số).
 
 ## §3. Hậu điều kiện
@@ -160,7 +160,7 @@ Webhook **luôn** trả `200 { success: true }` cho các trường hợp đã x�
 | Validator | `src/validators/san/phiSanValidator.js` (lọc `han`), `src/validators/san/taiKhoanNhanTienSanValidator.js` |
 | Hàm thuần | `src/shared/constants/phiSan.js` (`SO_NGAY_HAN_PHI_SAN`, `HAN_*`), `src/shared/utils/vietqr.js` (`timMaPhieuThu`, `buildQrUrl`), `src/shared/utils/codeGenerator.js` (`PT########`) |
 | Frontend | `src/pages/admin/PhiSanThu.jsx`, `src/pages/admin/ChiTietPhieuThu.jsx`, `src/pages/admin/TaiKhoanNhanTienSan.jsx`, `src/hooks/usePhiSanThu.js`, `src/hooks/useChiTietPhieuThu.js`, `src/hooks/useTaiKhoanNhanTienSan.js`, `src/services/san/phiSanThuService.js`, `src/services/san/taiKhoanNhanTienSanService.js`, `src/components/common/TaiKhoanNhanTienSection.jsx`, `src/routes/AdminRoutes.jsx`, `src/pages/admin/Dashboard.jsx` |
-| CSDL | `db/migrations/017_phi_san_thu.sql`, `db/migrations/018_phi_san_han_tra.sql` (+ `.down.sql`) |
+| CSDL | `db/migrations/017_phi_san_thu.sql`, `db/migrations/018_phi_san_han_tra.sql`, `db/migrations/020_phi_san_han_qr.sql` (+ `.down.sql`) |
 
 ## §10. Tiêu chí nghiệm thu
 
@@ -180,7 +180,7 @@ Webhook **luôn** trả `200 { success: true }` cho các trường hợp đã x�
 
 ## §11. Chênh lệch với code hiện tại
 
-- **Chưa chạy migration `018`**: người dùng phải chạy trước khi API/UI theo luật 15 ngày hoạt động (`DB-RO-01..07`).
+- Đã chạy migration `018` (xác minh 16/12/2026). Migration `020_phi_san_han_qr.sql` (`ttps_han_qr`) **chờ người dùng chạy**; chỉ ảnh hưởng màn khách sạn — màn sàn vẫn hiện QR để đối soát, **không** có đồng hồ đếm ngược (`PHISAN-13`).
 - Đơn bị **huỷ / hoàn tiền sau khi khách đã trả** chưa có luồng điều chỉnh: phiếu giữ số đã chốt, sàn phải xử lý tay (`PHISAN-12`).
 - Chưa có job nền: “đến hạn tự lập” hiện là **quét lazy** khi mở trang (không thêm `node-cron`).
 - Chưa gửi thông báo/thư nhắc khách sạn khi phiếu mới hoặc khi trễ hạn (chỉ hiện trong trang “Phí sàn phải trả”).

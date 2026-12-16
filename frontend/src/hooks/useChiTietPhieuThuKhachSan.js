@@ -12,6 +12,8 @@ const NHIP_HOI = 15000;
  * (UC-KS-PHISAN-01).
  *
  * - QR do BE dựng; FE chỉ hiển thị (`qr_url`).
+ * - Mã QR chỉ sống 15 phút kể từ lần mở đầu tiên (`PHISAN-13`): BE trả `ttps_han_qr` +
+ *   `qr_het_han`; hết hạn thì `taoMaMoi()` gia hạn thêm 15 phút, giữ nguyên số tiền.
  * - Đang còn nợ ⇒ hỏi lại mỗi 15 giây để webhook SePay xác nhận là trang tự đổi trạng
  *   thái, không cần tải lại.
  * - Đơn trong phiếu phân trang **phía server** với khoá query riêng (`donPage`) để
@@ -21,6 +23,7 @@ export function useChiTietPhieuThuKhachSan(ttpsMa) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [dangTaoMa, setDangTaoMa] = useState(false);
   const [reloadToken, setReloadToken] = useState(0);
   const conNo = useRef(true);
 
@@ -65,12 +68,33 @@ export function useChiTietPhieuThuKhachSan(ttpsMa) {
     pageSize: 10,
   });
 
+  /**
+   * "Tạo mã mới" (`PHISAN-13`): gia hạn mã QR thêm 15 phút rồi thay `data` bằng chi tiết
+   * mới để trang chạy lại đồng hồ đếm ngược. Lỗi trả về cho page hiện toast, **không**
+   * đặt `error` (tránh xoá cả trang vì một lần bấm hỏng).
+   */
+  const taoMaMoi = useCallback(async () => {
+    setDangTaoMa(true);
+    try {
+      const result = await phiSanKhachSanService.taoMaMoi(ttpsMa);
+      setData(result);
+      conNo.current = Boolean(result?.con_no);
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: toApiError(err) };
+    } finally {
+      setDangTaoMa(false);
+    }
+  }, [ttpsMa]);
+
   return {
     data,
     loading,
     error,
     reload: () => setReloadToken((value) => value + 1),
     don,
+    taoMaMoi,
+    dangTaoMa,
   };
 }
 

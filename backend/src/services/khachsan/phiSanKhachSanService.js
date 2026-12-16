@@ -6,6 +6,7 @@ const { AppError } = require('../../shared/errors/AppError');
 const { buildMeta } = require('../../shared/utils/paging');
 const { STMDTL_MAC_DINH } = require('../../shared/constants/giaPhong');
 const { TTPS_CHUA_THANH_TOAN } = require('../../shared/constants/phiSan');
+const { conHieuLuc } = require('../../shared/utils/hanQrMa');
 
 /**
  * Khách sạn xem **phiếu thu phí sàn** của mình và quét VietQR trả
@@ -16,6 +17,8 @@ const { TTPS_CHUA_THANH_TOAN } = require('../../shared/constants/phiSan');
  * - Mỗi khách sạn tối đa một phiếu mở; khách sạn trả sớm được bằng `lapPhieuNgay`.
  * - QR chỉ dựng khi phiếu còn nợ và sàn đã cấu hình tài khoản nhận phí; thiếu cấu hình
  *   thì trả `qr_url: null` để FE báo "chờ sàn cấu hình tài khoản".
+ * - Mã QR chỉ hiện **15 phút** kể từ lần đầu mở phiếu (`PHISAN-13`): hết hạn ⇒ trả
+ *   `qr_url: null` + `qr_het_han: true`, FE ẩn ảnh và hiện nút "Tạo mã mới".
  */
 
 function soTien(value) {
@@ -108,12 +111,33 @@ const PhiSanKhachSanService = {
     if (!phieu) throw AppError.notFound('Không tìm thấy phiếu thu phí sàn');
 
     phieu = await PhiSanThuService.chuanBiThanhToan(phieu);
+    // Lần mở đầu tiên chốt hạn 15 phút cho mã QR; các lần sau giữ nguyên (PHISAN-13).
+    phieu = await PhiSanThuService.chotHanQr(phieu);
+
     const kemQr = PhiSanThuService.kemQr(phieu);
+    // Không có tài khoản nhận phí ⇒ không có QR để hết hạn (FE báo "chờ sàn cấu hình").
+    const coQr = Boolean(phieu.ttps_nhg_ma && phieu.ttps_sotaikhoan);
+    const qrHetHan = coQr && !conHieuLuc(phieu.ttps_han_qr);
 
     return {
       ...kemQr,
+      // Hết hạn mã ⇒ ẩn ảnh QR (tiền về muộn vẫn được ghi nhận — PHISAN-09).
+      qr_url: qrHetHan ? null : kemQr.qr_url,
+      qr_het_han: qrHetHan,
       con_no: phieu.ttps_trangthai === TTPS_CHUA_THANH_TOAN,
     };
+  },
+
+  /**
+   * "Tạo mã mới" (`PHISAN-13`): gia hạn mã QR thêm 15 phút với **đúng** số tiền/nội dung
+   * cũ, rồi trả lại chi tiết phiếu để FE vẽ lại QR + đồng hồ đếm ngược.
+   */
+  taoMaMoi: async (ksMa, ttpsMa) => {
+    const phieu = await PhieuThuPhiSanModel.getCuaKs(ksMa, ttpsMa);
+    if (!phieu) throw AppError.notFound('Không tìm thấy phiếu thu phí sàn');
+
+    await PhiSanThuService.taoMaMoi(ttpsMa);
+    return PhiSanKhachSanService.getChiTiet(ksMa, ttpsMa);
   },
 
   /** Đơn trong phiếu của **chính** khách sạn (phân trang phía server). */
