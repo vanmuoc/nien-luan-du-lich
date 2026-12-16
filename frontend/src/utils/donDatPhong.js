@@ -25,6 +25,20 @@ export const formatNgay = (value) => {
   return day && month && year ? `${day}/${month}/${year}` : String(value || '');
 };
 
+/**
+ * Số ngày từ hôm nay tới `han` (`YYYY-MM-DD`, theo giờ máy); âm = đã trễ.
+ * `null` khi `han` rỗng/sai — FE hiện "—" thay vì đoán.
+ */
+export const soNgayToiHan = (han) => {
+  const khop = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(han || ''));
+  if (!khop) return null;
+
+  const dich = new Date(Number(khop[1]), Number(khop[2]) - 1, Number(khop[3]));
+  const homNay = new Date();
+  homNay.setHours(0, 0, 0, 0);
+  return Math.round((dich.getTime() - homNay.getTime()) / 86400000);
+};
+
 /** `150000` ⇒ `150.000 đ`. */
 export const formatTien = (value) => `${formatVnd(value)} đ`;
 

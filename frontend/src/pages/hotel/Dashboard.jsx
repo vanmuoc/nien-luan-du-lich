@@ -28,7 +28,7 @@ const HOTEL_MENU = [
         path: "/hotel/quan-ly-tat-ca-phong",
       },
       { title: "Đơn đặt phòng", path: "/hotel/dat-phong" },
-      { title: "Quản lý thu chi", path: "" },
+      { title: "Phí sàn phải trả", path: "/hotel/phi-san" },
     ],
   },
   {

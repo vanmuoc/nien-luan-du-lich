@@ -4,7 +4,7 @@ import { profileService } from "../../services/khachsan/profileService";
 import ToastNotification from "../../components/common/Crud/ToastNotification";
 import PasswordInput from "../../components/common/PasswordInput";
 import HotelAddress from "./HotelAddress";
-import TaiKhoanNhanTienSection from "../../components/hotel/TaiKhoanNhanTienSection";
+import TaiKhoanNhanTienSection from "../../components/common/TaiKhoanNhanTienSection";
 
 /** Đổ hồ sơ API vào form (chỉ các trường được phép sửa). */
 const toFormData = (data) => ({

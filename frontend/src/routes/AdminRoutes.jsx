@@ -12,6 +12,9 @@ const DuyetPhongCRUD = lazy(() => import("../pages/admin/DuyetPhongCRUD"));
 const AdminHotelManagement = lazy(() => import("../pages/admin/AdminHotelManagement"));
 const ThongBaoAdmin = lazy(() => import("../pages/admin/ThongBaoAdmin"));
 const KienNghiAdmin = lazy(() => import("../pages/admin/KienNghiAdmin"));
+const PhiSanThu = lazy(() => import("../pages/admin/PhiSanThu"));
+const ChiTietPhieuThu = lazy(() => import("../pages/admin/ChiTietPhieuThu"));
+const TaiKhoanNhanTienSan = lazy(() => import("../pages/admin/TaiKhoanNhanTienSan"));
 
 // Danh mục tra cứu: tách chunk riêng, chỉ tải khi mở (FE-LZY-01/08)
 const TinhXaCRUD = lazy(() => import("../pages/admin/TinhXaCRUD"));
@@ -47,6 +50,10 @@ const AdminRoutes = () => {
         <Route path="ngan-hang" element={lazyPage(NganHangCRUD)} />
         <Route path="ma-giam-gia-san" element={lazyPage(MaGiamGiaSanCRUD)} />
         <Route path="phi-chiec-khau" element={lazyPage(PhiChiecKhauCRUD)} />
+        {/* Sổ thu phí sàn + tài khoản nhận phí (UC-ADM-PHISAN-01) */}
+        <Route path="phi-san" element={lazyPage(PhiSanThu)} />
+        <Route path="phi-san/:ttpsMa" element={lazyPage(ChiTietPhieuThu)} />
+        <Route path="tai-khoan-nhan-tien-san" element={lazyPage(TaiKhoanNhanTienSan)} />
         <Route path="tien-nghi" element={lazyPage(TienNghiCRUD)} />
         <Route path="loai-phong" element={lazyPage(LoaiPhongCRUD)} />
         <Route path="trang-thai-phong" element={lazyPage(TrangThaiPhongCRUD)} />

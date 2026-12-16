@@ -1,5 +1,6 @@
 // src/models/shared/thanhToanModel.js
 const db = require('../../config/db');
+const { SO_NGAY_HAN_PHI_SAN } = require('../../shared/constants/phiSan');
 
 /**
  * Giao dịch thanh toán QR của đơn đặt phòng (`thanhtoan_hdks`) + nhật ký webhook
@@ -187,15 +188,21 @@ const ThanhToanModel = {
     );
   },
 
-  /** Ghi nhận tiền đã về trên đơn (tách khỏi trạng thái đơn — xem UC §3). */
+  /**
+   * Ghi nhận tiền đã về trên đơn (tách khỏi trạng thái đơn — xem UC §3).
+   *
+   * Kèm **hạn trả phí sàn** của đơn: hôm nay + 15 ngày (`PHISAN-01`) — mốc là lúc khách
+   * trả tiền, không phải lúc lập hóa đơn (đơn đặt trước trả sớm vẫn còn đủ 15 ngày).
+   */
   capNhatDonDaThanhToan: async (client, { hdksMa, ptttMa }) => {
     await client.query(
       `UPDATE hoadonkhachsan
           SET hdks_trangthai_tt = 'DA_THANH_TOAN',
               pttt_ma = $2,
-              hdks_hanthanhtoan = NULL
+              hdks_hanthanhtoan = NULL,
+              hdks_phisan_han = current_date + $3::int
         WHERE hdks_ma = $1`,
-      [hdksMa, ptttMa]
+      [hdksMa, ptttMa, SO_NGAY_HAN_PHI_SAN]
     );
   },
 
@@ -289,8 +296,34 @@ const ThanhToanModel = {
     );
   },
 
-  /** Nhật ký webhook: `whl_sepay_id` UNIQUE là khoá chống xử lý trùng. */
+  /**
+   * Nhật ký webhook: `whl_sepay_id` UNIQUE là khoá chống xử lý trùng.
+   *
+   * `whl_stmdtl_ma` chỉ tồn tại **sau** migration `017`: chỉ ghi khi biết mã sàn, nhờ
+   * vậy luồng khách trả tiền cho khách sạn vẫn chạy được trên CSDL chưa migrate.
+   */
   insertLog: async (client, data) => {
+    if (data.whl_stmdtl_ma) {
+      const { rows } = await client.query(
+        `INSERT INTO webhook_sepay_log
+           (whl_sepay_id, whl_ks_ma, whl_stmdtl_ma, whl_nhg_ma, whl_noidung, whl_sotien,
+            whl_ketqua, whl_body)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         RETURNING whl_id`,
+        [
+          data.whl_sepay_id,
+          data.whl_ks_ma,
+          data.whl_stmdtl_ma,
+          data.whl_nhg_ma,
+          data.whl_noidung,
+          data.whl_sotien,
+          data.whl_ketqua,
+          data.whl_body,
+        ]
+      );
+      return rows[0];
+    }
+
     const { rows } = await client.query(
       `INSERT INTO webhook_sepay_log
          (whl_sepay_id, whl_ks_ma, whl_nhg_ma, whl_noidung, whl_sotien, whl_ketqua, whl_body)

@@ -38,6 +38,7 @@ Mỗi UC có đủ 13 mục §0–§12, theo `_TEMPLATE.md`. Mục không áp d�
 | `KHUNGGIO` | `phong_khung_gio`, `gia_phong` - `/hotel/khung-gio` |
 | `DATPHONG` | `gia_phong`, `phong_ton_ngay`, `dichvuks`, `dichvutonngay`, `gia_dich_vu`, `hoadonkhachsan`, `chitiethd_phong`, `chitiethd_dvks`, `chitiettrangthai_hdks` — `/phong/:phongMa`, `/hotel/dat-phong` |
 | `TAIKHOAN` | `khachhang`, `dia_chi`, `xa`, `tinh` — `/login`, `/register`, `/tai-khoan/*` |
+| `PHISAN` | `thanhtoan_phisan`, `hoadonkhachsan.hdks_ttps_ma`, `thongtinnhantien_stmdtdl`, `webhook_sepay_log` — `/admin/phi-san`, `/admin/tai-khoan-nhan-tien-san`, `/hotel/phi-san` |
 
 ## 5. Bảng truy vết
 
@@ -72,3 +73,5 @@ Mỗi UC có đủ 13 mục §0–§12, theo `_TEMPLATE.md`. Mục không áp d�
 | `UC-KH-DATPHONG-03` | Đặt phòng + dịch vụ trong một đơn, trừ tồn theo (phòng, khung giờ, ngày); tạo đơn xong hiện QR ngay | `POST /api/auth/customer/orders`, `GET /api/auth/customer/orders/:hdksMa` | `/phong/:phongMa` (popup xác nhận → QR) | `implemented` |
 | `UC-KH-THANHTOAN-01` | Khách thanh toán đơn bằng VietQR, webhook SePay tự ghi nhận đã thanh toán (giữ chỗ 15 phút; đóng QR khi chưa trả tiền ⇒ huỷ đơn) | `POST/GET /api/auth/customer/orders/:hdksMa/payment`, `POST /api/auth/customer/orders/:hdksMa/cancel`, `POST /api/webhook/sepay/ks/:ksMa/:nhgMa` | `/phong/:phongMa` (QR ngay sau khi đặt), `/tai-khoan/don-hang`, `/tai-khoan/don-hang/:hdksMa` (hộp thoại QR) | `implemented` |
 | `UC-KH-GIA-01` | Giá khách thấy = giá khách trả (giá nhập + phí sàn, không làm tròn nghìn) | `GET /api/cong-khai/phong`, `GET /api/cong-khai/phong/:ma`, `GET /api/gia-phong/cau-hinh`, `GET /api/duyet-phong/:id/chi-tiet` | `/phong`, `/phong/:phongMa`, lịch giá `/hotel/*`, `/admin/duyet-phong` | `implemented` |
+| `UC-ADM-PHISAN-01` | Sàn lập phiếu thu phí sàn theo hạn 15 ngày của từng đơn, cấu hình tài khoản nhận phí + webhook SePay | `GET /api/phi-san`, `GET /api/phi-san/tong-hop`, `POST /api/phi-san/chot`, `GET /api/phi-san/:ttpsMa`, `GET /api/phi-san/:ttpsMa/don`; `GET/POST /api/tai-khoan-nhan-tien-san`, `GET/PUT/DELETE /api/tai-khoan-nhan-tien-san/:nhgMa`, `PUT …/mac-dinh`, `PUT …/secret`; `POST /api/webhook/sepay/stmdt/:stmdtlMa/:nhgMa` | `/admin/phi-san`, `/admin/phi-san/:ttpsMa`, `/admin/tai-khoan-nhan-tien-san` | `implemented` |
+| `UC-KS-PHISAN-01` | Khách sạn trả phí sàn trong 15 ngày (hoặc trả sớm bằng “Trả ngay”), quét VietQR, webhook tự xác nhận | `GET /api/phi-san-ks`, `GET /api/phi-san-ks/tong-hop`, `POST /api/phi-san-ks/lap-phieu`, `GET /api/phi-san-ks/:ttpsMa`, `GET /api/phi-san-ks/:ttpsMa/don` | `/hotel/phi-san`, `/hotel/phi-san/:ttpsMa` | `implemented` |

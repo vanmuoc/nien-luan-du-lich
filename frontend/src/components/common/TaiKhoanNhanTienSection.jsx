@@ -1,9 +1,9 @@
-// src/components/hotel/TaiKhoanNhanTienSection.jsx
+// src/components/common/TaiKhoanNhanTienSection.jsx
 import { useEffect, useMemo, useState } from 'react';
 import { useTaiKhoanNhanTien } from '../../hooks/useTaiKhoanNhanTien';
 import { useConfirm } from '../../contexts/ConfirmContext';
-import Pagination from '../common/Pagination';
-import ToastNotification from '../common/Crud/ToastNotification';
+import Pagination from './Pagination';
+import ToastNotification from './Crud/ToastNotification';
 import { copyText } from '../../utils/clipboard';
 import { formatThoiDiem } from '../../utils/donDatPhong';
 import { toApiError } from '../../config/http';
@@ -17,19 +17,32 @@ const O_CHI_DOC =
   'min-h-11 w-full min-w-0 rounded-lg border border-outline-variant bg-surface-container-low/60 px-3 font-mono text-xs text-on-surface';
 
 /**
- * Khối "Tài khoản nhận tiền + SePay" nhúng trong trang hồ sơ khách sạn
- * (UC-KS-TAIKHOAN-02).
+ * Khối "Tài khoản nhận tiền + SePay" — dùng chung cho khách sạn (UC-KS-TAIKHOAN-02)
+ * và sàn thu phí (UC-ADM-PHISAN-01).
  *
- * - Tiền khách chuyển **vào tài khoản của khách sạn**, không qua sàn.
- * - Danh sách phân trang **phía server** (`usePagedList`), đủ loading/rỗng/lỗi (FE-PAG-01..14).
+ * - Tiền khách chuyển **vào tài khoản của chủ sở hữu**, không qua bên thứ ba.
+ * - Danh sách phân trang **phía server** (`usePagedList`), đủ loading/rỗng/lỗi
+ *   (FE-PAG-01..14).
  * - Mỗi tài khoản có 2 bước nối SePay đánh số: (1) URL webhook + Copy,
  *   (2) ô dán **Secret Key do SePay sinh** + nút Lưu secret (BE chỉ mã hoá và lưu,
  *   không trả lại secret — chỉ cờ `webhook_secret_set`).
  * - Component chỉ đọc hook, không gọi axios (FE-AR-01..03).
+ *
+ * @param {{useTaiKhoan?:Function, tieuDe?:string, moTa?:string, nhanMuc?:string,
+ *   nhanMacDinh?:string, thongBaoThem?:string, thongBaoLuu?:string}} props
  */
-const TaiKhoanNhanTienSection = () => {
+const TaiKhoanNhanTienSection = ({
+  useTaiKhoan = useTaiKhoanNhanTien,
+  tieuDe = 'Tài khoản nhận tiền',
+  moTa = 'Khách chuyển khoản trực tiếp vào tài khoản ngân hàng của khách sạn. SePay báo về webhook và đơn tự chuyển sang “Đã thanh toán”. QR của khách dùng tài khoản mặc định.',
+  nhanMuc = 'mỗi tài khoản',
+  nhanTaiKhoan = 'tài khoản nhận tiền',
+  nhanMacDinh = 'Dùng làm tài khoản nhận tiền mặc định',
+  thongBaoThem = 'Đã thêm tài khoản nhận tiền',
+  thongBaoLuu = 'Đã lưu tài khoản nhận tiền',
+}) => {
   const confirm = useConfirm();
-  const taiKhoan = useTaiKhoanNhanTien();
+  const taiKhoan = useTaiKhoan();
 
   const {
     items,
@@ -130,7 +143,7 @@ const TaiKhoanNhanTienSection = () => {
 
     if (ketQua.ok) {
       setDrawer((prev) => ({ ...prev, open: false }));
-      showToast(editing ? 'Đã lưu tài khoản nhận tiền' : 'Đã thêm tài khoản nhận tiền');
+      showToast(editing ? thongBaoLuu : thongBaoThem);
     } else {
       const apiError = toApiError(ketQua.error);
       const chiTiet = (apiError.errors || [])
@@ -165,8 +178,8 @@ const TaiKhoanNhanTienSection = () => {
   };
 
   const xoaTaiKhoan = async (item) => {
-    const dongY = await confirm(`Xoá tài khoản nhận tiền ${item.nhg_ten} — ${item.sotaikhoan}?`, {
-      title: 'Xoá tài khoản nhận tiền',
+    const dongY = await confirm(`Xoá ${nhanTaiKhoan} ${item.nhg_ten} — ${item.sotaikhoan}?`, {
+      title: `Xoá ${nhanTaiKhoan}`,
       confirmText: 'Xoá',
       danger: true,
     });
@@ -189,12 +202,9 @@ const TaiKhoanNhanTienSection = () => {
         <div className="min-w-0">
           <h3 className="flex items-center gap-2 text-lg font-semibold text-on-surface">
             <span className="material-symbols-outlined text-primary">account_balance</span>
-            Tài khoản nhận tiền
+            {tieuDe}
           </h3>
-          <p className="mt-1 max-w-reading text-sm text-on-surface-variant">
-            Khách chuyển khoản trực tiếp vào tài khoản ngân hàng của khách sạn. SePay báo về
-            webhook và đơn tự chuyển sang “Đã thanh toán”. QR của khách dùng tài khoản mặc định.
-          </p>
+          <p className="mt-1 max-w-reading text-sm text-on-surface-variant">{moTa}</p>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
           <span className="text-sm text-on-surface-variant">Tổng: {total}</span>
@@ -214,7 +224,7 @@ const TaiKhoanNhanTienSection = () => {
       <div className="rounded-lg border border-outline-variant/60 bg-surface-container-low/50 p-3">
         <h4 className="flex items-center gap-2 text-sm font-semibold text-on-surface">
           <span className="material-symbols-outlined text-[18px] text-primary">info</span>
-          Cấu hình tự động nhận tiền (SePay) — làm một lần cho mỗi tài khoản
+          Cấu hình tự động nhận tiền (SePay) — làm một lần cho {nhanMuc}
         </h4>
         <ol className="mt-2 list-inside list-decimal space-y-1 text-sm text-on-surface-variant">
           <li>Thêm tài khoản ngân hàng nhận tiền bên dưới và bật “mặc định”.</li>
@@ -255,8 +265,8 @@ const TaiKhoanNhanTienSection = () => {
           <span className="material-symbols-outlined text-4xl">account_balance</span>
           <p className="mt-2 text-sm">
             {khongCoNganHang
-              ? 'Sàn chưa cấu hình ngân hàng nào để chọn.'
-              : 'Chưa có tài khoản nhận tiền. Khách chỉ thanh toán được sau khi thêm tài khoản mặc định.'}
+              ? 'Hệ thống chưa cấu hình ngân hàng nào để chọn.'
+              : `Chưa có ${nhanTaiKhoan}. QR chỉ dựng được sau khi thêm tài khoản mặc định.`}
           </p>
         </div>
       ) : (
@@ -451,7 +461,7 @@ const TaiKhoanNhanTienSection = () => {
           >
             <div className="flex items-start justify-between gap-3">
               <h4 id="tai-khoan-form-tieu-de" className="text-lg font-bold text-on-surface">
-                {drawer.editing ? 'Sửa tài khoản nhận tiền' : 'Thêm tài khoản nhận tiền'}
+                {drawer.editing ? `Sửa ${nhanTaiKhoan}` : `Thêm ${nhanTaiKhoan}`}
               </h4>
               <button
                 type="button"
@@ -546,7 +556,7 @@ const TaiKhoanNhanTienSection = () => {
                     onChange={doiForm}
                     className="h-4 w-4"
                   />
-                  Dùng làm tài khoản nhận tiền mặc định
+                  {nhanMacDinh}
                 </label>
               )}
 

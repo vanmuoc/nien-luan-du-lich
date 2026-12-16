@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const {
   chuanHoaNoiDung,
   timMaThanhToan,
+  timMaPhieuThu,
   timMaDon,
   buildQrUrl,
 } = require('./vietqr');
@@ -29,6 +30,18 @@ test('timMaDon: đọc mã đơn trong nội dung', () => {
   assert.equal(timMaDon('TT00000001 HD00000001'), 'HD00000001');
   assert.equal(timMaDon('hd 00000001'), 'HD00000001');
   assert.equal(timMaDon('TT00000001'), null);
+});
+
+test('timMaPhieuThu: đọc mã phiếu thu phí sàn trong nội dung chuyển khoản', () => {
+  assert.equal(timMaPhieuThu('PT00000001 KS00000002'), 'PT00000001');
+  assert.equal(timMaPhieuThu('pt 00000001'), 'PT00000001');
+  assert.equal(timMaPhieuThu('MBVCB.123.PT00000001.KS00000002'), 'PT00000001');
+  // Ngân hàng cắt số 0 đầu ⇒ bù lại cho đủ 8.
+  assert.equal(timMaPhieuThu(null, 'PT1234567'), 'PT01234567');
+  // Mã thanh toán của khách (TT) không được hiểu thành phiếu thu.
+  assert.equal(timMaPhieuThu('TT00000001 HD00000001'), null);
+  assert.equal(timMaPhieuThu('PT000000011'), null); // 9 số
+  assert.equal(timMaPhieuThu(''), null);
 });
 
 test('buildQrUrl: dựng link ảnh đúng tham số', () => {

@@ -50,6 +50,22 @@ function timMaThanhToan(...texts) {
 }
 
 /**
+ * Trích mã **phiếu thu phí sàn** `PT########` từ nội dung chuyển khoản của khách sạn
+ * (UC-ADM-PHISAN-01). Cùng cách chuẩn hoá với mã thanh toán của khách để ngân hàng
+ * chèn khoảng trắng vẫn đọc được.
+ *
+ * @param {...unknown} texts
+ * @returns {string|null} `PT00000001` hoặc `null`
+ */
+function timMaPhieuThu(...texts) {
+  for (const text of texts) {
+    const khop = chuanHoaNoiDung(text).match(/(?:^|[^A-Z0-9])PT ?([0-9]{6,8})(?![0-9])/);
+    if (khop) return `PT${khop[1].padStart(8, '0')}`;
+  }
+  return null;
+}
+
+/**
  * Trích mã đơn `HD########` khỏi nội dung chuyển khoản (dùng để đối chiếu chéo).
  *
  * @param {unknown} text
@@ -95,6 +111,7 @@ module.exports = {
   MAX_NOI_DUNG,
   chuanHoaNoiDung,
   timMaThanhToan,
+  timMaPhieuThu,
   timMaDon,
   buildQrUrl,
 };

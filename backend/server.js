@@ -35,6 +35,8 @@ const trangThaiSanhRoutes = require('./src/routes/san/trangThaiSanhRoutes');
 const duyetPhongRoutes = require('./src/routes/san/duyetPhongRoutes');
 const thongBaoAdminRoutes = require('./src/routes/san/thongBaoAdminRoutes');
 const kienNghiAdminRoutes = require('./src/routes/san/kienNghiAdminRoutes');
+const phiSanThuRoutes = require('./src/routes/san/phiSanThuRoutes');
+const taiKhoanNhanTienSanRoutes = require('./src/routes/san/taiKhoanNhanTienSanRoutes');
 
 // ===== NHÓM KHÁCH SẠN (actor: hotel) =====
 const khuRoutes = require('./src/routes/khachsan/khuRoutes');
@@ -53,6 +55,7 @@ const thongBaoKSRoutes = require('./src/routes/khachsan/thongBaoKSRoutes');
 const kienNghiKSRoutes = require('./src/routes/khachsan/kienNghiKSRoutes');
 const datPhongKSRoutes = require('./src/routes/khachsan/datPhongKSRoutes');
 const taiKhoanNhanTienRoutes = require('./src/routes/khachsan/taiKhoanNhanTienRoutes');
+const phiSanKhachSanRoutes = require('./src/routes/khachsan/phiSanKhachSanRoutes');
 
 const app = express();
 
@@ -106,6 +109,8 @@ app.use('/api/trang-thai-sanh', trangThaiSanhRoutes);
 app.use('/api/duyet-phong', duyetPhongRoutes);
 app.use('/api/thong-bao-admin', thongBaoAdminRoutes);
 app.use('/api/kien-nghi-admin', kienNghiAdminRoutes);
+app.use('/api/phi-san', phiSanThuRoutes);
+app.use('/api/tai-khoan-nhan-tien-san', taiKhoanNhanTienSanRoutes);
 
 // ===== ROUTES: KHÁCH SẠN =====
 app.use('/api/khu', khuRoutes);
@@ -124,6 +129,7 @@ app.use('/api/thong-bao-ks', thongBaoKSRoutes);
 app.use('/api/kien-nghi-ks', kienNghiKSRoutes);
 app.use('/api/dat-phong-ks', datPhongKSRoutes);
 app.use('/api/tai-khoan-nhan-tien', taiKhoanNhanTienRoutes);
+app.use('/api/phi-san-ks', phiSanKhachSanRoutes);
 
 // 404 + xử lý lỗi tập trung (đặt SAU tất cả route)
 app.use(notFound);

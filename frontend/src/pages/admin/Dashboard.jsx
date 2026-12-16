@@ -18,6 +18,8 @@ const ADMIN_MENU = [
     title: "Thông tin hệ thống",
     children: [
       { title: "Phí chiết khấu sàn", path: "/admin/phi-chiec-khau" },
+      { title: "Sổ thu phí sàn", path: "/admin/phi-san" },
+      { title: "Tài khoản nhận phí sàn", path: "/admin/tai-khoan-nhan-tien-san" },
       // { title: "Ngân hàng hỗ trợ", path: "/admin/ngan-hang" },
       // { title: "Thông tin địa lý", path: "/admin/quan-ly-thong-tin-dia-ly" },
       { title: "Quản lý mã giảm giá", path: "/admin/ma-giam-gia-san" },
