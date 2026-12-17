@@ -52,7 +52,7 @@ Không thêm tham số mới. Dùng đúng tham số của `UC-KH-PHONG-01`:
 ```json
 {
   "data": {
-    "phong": { "phong_ma": "P0000140", "phong_ten": "Phòng Phổ Thông", "phong_so": "Phòng Phổ Thông", "phong_succhua": 2 },
+    "phong": { "phong_ma": "P0000140", "phong_ten": "Phòng Phổ Thông", "phong_so": "Phòng Phổ Thông", "phong_succhua": 2, "phong_dientich": 42.5 },
     "khachSan": { "ks_ma": "KS00000002", "ks_ten": "Khách Sạn Châu Á" },
     "khu": { "khu_ma": "KHU0000002", "khu_ten": "Khu A" },
     "dichVu": [

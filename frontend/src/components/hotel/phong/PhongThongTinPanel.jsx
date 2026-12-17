@@ -5,6 +5,7 @@ import {
   noteCls,
   primaryBtnCls,
 } from "./phongShared";
+import { formatDienTich } from "./phongText";
 import { moTaPhong, soPhongRieng } from "../../../utils/nhanPhong";
 
 const readonlyCls =
@@ -105,13 +106,21 @@ const ThongTinPanel = ({
         </div>
         <div>
           <label className={labelCls}>Số phòng</label>
-          <div className={`${readonlyCls} truncate font-mono text-sm`}>
-            {phong.phong_so || "—"}
+          <div
+            className={`${readonlyCls} truncate text-sm ${phong.phong_so ? "font-mono" : ""}`}
+          >
+            {phong.phong_so || (phong.is_dai_dien ? "Không có (phòng đại diện)" : "—")}
           </div>
         </div>
         <div>
           <label className={labelCls}>Sức chứa</label>
           <div className={readonlyCls}>{phong.phong_succhua || "?"} người</div>
+        </div>
+        <div>
+          <label className={labelCls}>Diện tích</label>
+          <div className={readonlyCls}>
+            {formatDienTich(phong.phong_dientich) || "—"}
+          </div>
         </div>
       </div>
 

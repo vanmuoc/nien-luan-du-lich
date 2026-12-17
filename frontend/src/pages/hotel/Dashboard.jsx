@@ -11,23 +11,25 @@ const HOTEL_MENU = [
     children: [
       { title: "Thông tin khách sạn", path: "/hotel/thong-tin-khach-san" },
       { title: "Khu & Tầng", path: "/hotel/khu-tang" },
-      { title: "Danh mục phòng", path: "/hotel/danh-muc-phong" },
-      { title: "Mã giảm giá", path: "/hotel/ma-giam-gia" },
-      { title: "Khung giờ thuê", path: "/hotel/khung-gio" },
-    ],
-  },
-  {
-    title: "Quản lý dịch vụ",
-    path: "/hotel/dich-vu",
-  },
-  {
-    title: "Quản lý kinh doanh",
-    children: [
-      { title: "Tra cứu phòng trống", path: "/hotel/tra-cuu-phong" },
       {
         title: "Quản lý Tất cả phòng", // <-- Thêm mục này
         path: "/hotel/quan-ly-tat-ca-phong",
       },
+      { title: "Danh mục phòng", path: "/hotel/danh-muc-phong" },
+      { title: "Mã giảm giá", path: "/hotel/ma-giam-gia" },
+      { title: "Khung giờ thuê", path: "/hotel/khung-gio" },
+      {
+        title: "Quản lý dịch vụ",
+        path: "/hotel/dich-vu",
+      },
+    ],
+  },
+
+  {
+    title: "Quản lý kinh doanh",
+    children: [
+      { title: "Tra cứu phòng trống", path: "/hotel/tra-cuu-phong" },
+
       { title: "Đơn đặt phòng", path: "/hotel/dat-phong" },
       { title: "Nhận xét của khách", path: "/hotel/danh-gia" },
       { title: "Phí sàn phải trả", path: "/hotel/phi-san" },
@@ -38,6 +40,16 @@ const HOTEL_MENU = [
     children: [
       { title: "Thông báo", path: "/hotel/thong-bao" },
       { title: "Kiến nghị", path: "/hotel/kien-nghi" },
+    ],
+  },
+  {
+    title: "Thóng kê và báo cáo",
+    children: [
+      { title: "Thống kê doanh thu", path: "/hotel/thong-ke-doanh-thu" },
+      {
+        title: "Thống kê đánh giá",
+        path: "/hotel/thong-ke-danh-gia",
+      },
     ],
   },
 ];

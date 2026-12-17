@@ -15,6 +15,7 @@ const EMPTY_FORM = {
   phong_ten: "",
   phong_so: "",
   phong_succhua: 2,
+  phong_dientich: "",
   dmp_ma: "",
   lp_ma: "",
   ndv_ma: "",
@@ -61,6 +62,27 @@ const ThemPhongPanel = ({
 
   const set = (key) => (e) =>
     setFormData((prev) => ({ ...prev, [key]: e.target.value }));
+
+  /**
+   * Diện tích (m²): nhận cả dấu phẩy kiểu Việt Nam, giữ tối đa 1 chữ số thập phân
+   * (cột `phong.phong_dientich` là `numeric(5,1)`, UC-KS-PHONG-03 §4).
+   */
+  const setDienTich = (e) => {
+    const raw = e.target.value.replace(",", ".");
+    if (!/^\d*\.?\d{0,1}$/.test(raw)) return;
+    setFormData((prev) => ({ ...prev, phong_dientich: raw }));
+  };
+
+  /**
+   * Đổi tab: số phòng chỉ thuộc phòng độc lập, nên xoá khi sang tab Đại diện
+   * để số đã gõ ở tab "1 phòng" không bị gửi kèm (UC-KS-PHONG-03 §4).
+   */
+  const doiMode = (nextMode) => {
+    setMode(nextMode);
+    if (nextMode === "representative") {
+      setFormData((prev) => ({ ...prev, phong_so: "" }));
+    }
+  };
 
   const tu = Number(formData.tu_phong);
   const den = Number(formData.den_phong);
@@ -163,7 +185,7 @@ const ThemPhongPanel = ({
             <button
               key={m.key}
               type="button"
-              onClick={() => setMode(m.key)}
+              onClick={() => doiMode(m.key)}
               className={`flex items-center justify-center gap-1.5 rounded-full py-2 text-xs font-medium transition ${mode === m.key ? "bg-blue-500 text-white shadow-sm" : "text-slate-500 hover:text-slate-700"}`}
             >
               <span className="material-symbols-outlined text-[16px]">
@@ -205,31 +227,19 @@ const ThemPhongPanel = ({
         ) : (
           <div className="space-y-3">
             {mode === "representative" && (
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div>
-                  <label className={labelCls}>Tên phòng đại diện *</label>
-                  <input
-                    type="text"
-                    placeholder="VD: Standard"
-                    value={formData.phong_ten}
-                    onChange={set("phong_ten")}
-                    className={blueInputCls}
-                  />
-                </div>
-                <div>
-                  <label className={labelCls}>Số phòng đại diện</label>
-                  <input
-                    type="text"
-                    maxLength={50}
-                    placeholder="VD: P.101"
-                    value={formData.phong_so}
-                    onChange={set("phong_so")}
-                    className={blueInputCls}
-                  />
-                  <p className="mt-1 text-[11px] text-slate-500">
-                    Không bắt buộc — phòng đại diện là phòng bán.
-                  </p>
-                </div>
+              <div>
+                <label className={labelCls}>Tên phòng đại diện *</label>
+                <input
+                  type="text"
+                  placeholder="VD: Standard"
+                  value={formData.phong_ten}
+                  onChange={set("phong_ten")}
+                  className={blueInputCls}
+                />
+                <p className="mt-1 text-[11px] text-slate-500">
+                  Phòng đại diện là phòng bán (loại phòng), không có số phòng
+                  vật lý. Số phòng bên dưới là của các phòng con.
+                </p>
               </div>
             )}
 
@@ -291,7 +301,7 @@ const ThemPhongPanel = ({
           </div>
         )}
 
-        {/* SỨC CHỨA & NGÀNH DỊCH VỤ */}
+        {/* SỨC CHỨA & DIỆN TÍCH */}
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className={labelCls}>Sức chứa</label>
@@ -304,23 +314,36 @@ const ThemPhongPanel = ({
             />
           </div>
           <div>
-            <label className={labelCls}>
-              Ngành dịch vụ <span className="text-red-500">*</span>
-            </label>
-            <select
-              required
-              value={formData.ndv_ma}
-              onChange={set("ndv_ma")}
+            <label className={labelCls}>Diện tích (m²)</label>
+            <input
+              type="text"
+              inputMode="decimal"
+              value={String(formData.phong_dientich ?? "").replace(".", ",")}
+              onChange={setDienTich}
+              placeholder="VD: 42.5"
               className={blueInputCls}
-            >
-              <option value="">-- Chọn ngành --</option>
-              {options.ndv.map((o) => (
-                <option key={o.ndv_ma} value={o.ndv_ma}>
-                  {o.ndv_ten}
-                </option>
-              ))}
-            </select>
+            />
           </div>
+        </div>
+
+        {/* NGÀNH DỊCH VỤ */}
+        <div>
+          <label className={labelCls}>
+            Ngành dịch vụ <span className="text-red-500">*</span>
+          </label>
+          <select
+            required
+            value={formData.ndv_ma}
+            onChange={set("ndv_ma")}
+            className={blueInputCls}
+          >
+            <option value="">-- Chọn ngành --</option>
+            {options.ndv.map((o) => (
+              <option key={o.ndv_ma} value={o.ndv_ma}>
+                {o.ndv_ten}
+              </option>
+            ))}
+          </select>
         </div>
 
         {/* DANH MỤC & LOẠI PHÒNG */}

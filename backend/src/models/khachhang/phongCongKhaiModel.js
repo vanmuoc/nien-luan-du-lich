@@ -29,7 +29,7 @@ const FROM_CONG_KHAI = `
  * (`listPhongTheoKhachSan` thêm `ROW_NUMBER()` bên cạnh đúng các cột này) — một nguồn số liệu.
  */
 const COT_CONG_KHAI = `
-         p.phong_ma, p.phong_ten, p.phong_so, p.phong_succhua, p.phong_danhgia,
+         p.phong_ma, p.phong_ten, p.phong_so, p.phong_succhua, p.phong_dientich, p.phong_danhgia,
          p.phong_luotxem, p.phong_luotthich, p.phong_luotmua,
          p.ndv_ma, p.dmp_ma,
          k.khu_ma, k.khu_ten,

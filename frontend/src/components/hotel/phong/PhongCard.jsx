@@ -1,6 +1,6 @@
 // src/components/hotel/phong/PhongCard.jsx
 import { getStatusStyle } from "./phongShared";
-import { floorLabel } from "./phongText";
+import { floorLabel, formatDienTich } from "./phongText";
 import { soPhongRieng } from "../../../utils/nhanPhong";
 
 /**
@@ -131,6 +131,16 @@ const PhongCard = ({
               {floorLabel(phong.tang_ten)}
             </span>
           </p>
+          {formatDienTich(phong.phong_dientich) && (
+            <p className="flex items-start gap-2">
+              <span className="material-symbols-outlined shrink-0 text-[16px] text-slate-400">
+                square_foot
+              </span>
+              <span className="min-w-0 break-words">
+                {formatDienTich(phong.phong_dientich)}
+              </span>
+            </p>
+          )}
         </div>
       </div>
 

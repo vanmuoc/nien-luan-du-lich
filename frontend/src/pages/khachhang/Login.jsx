@@ -46,7 +46,7 @@ const Login = () => {
     <div className="grid min-h-dvh bg-background lg:grid-cols-2">
       {/* Cột giới thiệu: chỉ hiện từ lg để không chiếm chỗ trên mobile */}
       <aside className="hidden flex-col justify-between bg-primary p-10 text-on-primary lg:flex xl:p-14">
-        <Link to="/phong" className="flex items-center gap-3">
+        <Link to="/" className="flex items-center gap-3">
           <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/15">
             <span className="material-symbols-outlined text-2xl">travel_explore</span>
           </span>
@@ -77,7 +77,7 @@ const Login = () => {
       <main className="flex items-center justify-center px-4 py-10 sm:px-6 lg:px-8">
         <div className="w-full max-w-md">
           <div className="mb-6 flex items-center justify-between lg:hidden">
-            <Link to="/phong" className="flex items-center gap-2">
+            <Link to="/" className="flex items-center gap-2">
               <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-on-primary">
                 <span className="material-symbols-outlined text-[20px]">travel_explore</span>
               </span>

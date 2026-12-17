@@ -51,7 +51,7 @@ Mỗi dòng giữ nguyên hợp đồng hiện tại (`phong_ma`, `phong_ten`, `
 
 | Trường | Kiểu | Ghi chú |
 |---|---|---|
-| `phong` | object | `phong_ma`, `phong_ten`, `phong_so`, `phong_succhua`, `is_dai_dien`, `nhom_phong_ma`, `dai_dien_ma`, `so_phong_vat_ly`, `khu_ma`, `khu_ten`, `tang_stt`, `tang_ten`, `ndv_ma`, `ndv_ten`, `dmp_ten`, `lp_ten`, `ten_khach_san`, `ks_ma`, `ttdp_ma`, `ttdp_ten`, `thoigian`, `yeu_cau_ks`, `phan_hoi_san` |
+| `phong` | object | `phong_ma`, `phong_ten`, `phong_so`, `phong_succhua`, `phong_dientich`, `is_dai_dien`, `nhom_phong_ma`, `dai_dien_ma`, `so_phong_vat_ly`, `khu_ma`, `khu_ten`, `tang_stt`, `tang_ten`, `ndv_ma`, `ndv_ten`, `dmp_ten`, `lp_ten`, `ten_khach_san`, `ks_ma`, `ttdp_ma`, `ttdp_ten`, `thoigian`, `yeu_cau_ks`, `phan_hoi_san` |
 | `khungGios` | array | Khung giờ của khách sạn: `kg_ma`, `kg_ten`, `kg_checkin`, `kg_checkout` |
 | `tienNghi` | array | `tn_ma`, `tn_ten`, `pha_ma`, `pha_link`, `pha_anhchinh`, `pha_mota`, `pha_sothutu`, `tn_sothutu` |
 | `hinhAnh` | array | Ảnh phòng độc lập: `haphong_ma`, `haphong_link`, `haphong_anhchinh`, `haphong_mota`, `haphong_sothutu`, `phong_ma` (gallery admin gộp ảnh phòng + ảnh tiện nghi, khử trùng URL) |

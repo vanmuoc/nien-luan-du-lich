@@ -4,6 +4,7 @@ import PhongTienNghiSection from "../hotel/phong/PhongTienNghiSection";
 import PhongBangGiaSection from "../hotel/phong/PhongBangGiaSection";
 import PhongLichGia from "../hotel/phong/PhongLichGia";
 import { getStatusStyle, buildGalleryImages } from "../hotel/phong/phongShared";
+import { formatDienTich } from "../hotel/phong/phongText";
 import { moTaPhong } from "../../utils/nhanPhong";
 
 const ReadOnlyField = ({ label, value }) => (
@@ -219,6 +220,10 @@ const DuyetPhongDetailDrawer = ({
               <ReadOnlyField
                 label="Sức chứa"
                 value={`${room?.phong_succhua || "?"} người`}
+              />
+              <ReadOnlyField
+                label="Diện tích"
+                value={formatDienTich(room?.phong_dientich) || "—"}
               />
               <ReadOnlyField label="Ngành dịch vụ" value={room?.ndv_ten} />
               <ReadOnlyField label="Danh mục phòng" value={room?.dmp_ten} />

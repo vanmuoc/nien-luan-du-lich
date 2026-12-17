@@ -46,6 +46,8 @@ function toItem(row, phanTramPhu = 0, anhList = []) {
     phong_ten: row.phong_ten,
     phong_so: row.phong_so,
     phong_succhua: toNumber(row.phong_succhua),
+    // Diện tích `numeric(5,1)` → number để FE hiển thị "42,7 m²" (migration 033).
+    phong_dientich: toNumber(row.phong_dientich),
     phong_danhgia: toNumber(row.phong_danhgia) ?? 0,
     phong_luotxem: toNumber(row.phong_luotxem) ?? 0,
     phong_luotthich: toNumber(row.phong_luotthich) ?? 0,
@@ -274,6 +276,7 @@ const PhongCongKhaiService = {
         phong_ten: item.phong_ten,
         phong_so: item.phong_so,
         phong_succhua: item.phong_succhua,
+        phong_dientich: item.phong_dientich,
         phong_danhgia: item.phong_danhgia,
         phong_luotxem: item.phong_luotxem,
         phong_luotthich: item.phong_luotthich,

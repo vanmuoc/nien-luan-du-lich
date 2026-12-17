@@ -91,6 +91,7 @@ Hai filter **kết hợp được** với `q` và `tinh` (AND), dùng cho nút �
             "phong_ten": "Phòng đặc biệt 1",
             "phong_so": "101",
             "phong_succhua": 2,
+            "phong_dientich": 42.5,
             "ks_ma": "KS00000002",
             "ks_ten": "Khách Sạn Châu Á",
             "dmp_ten": "Phòng Giường Đơn",

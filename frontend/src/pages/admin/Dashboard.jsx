@@ -19,10 +19,14 @@ const ADMIN_MENU = [
     children: [
       { title: "Phí chiết khấu sàn", path: "/admin/phi-chiec-khau" },
       { title: "Sổ thu phí sàn", path: "/admin/phi-san" },
-      { title: "Tài khoản nhận phí sàn", path: "/admin/tai-khoan-nhan-tien-san" },
+      {
+        title: "Tài khoản nhận phí sàn",
+        path: "/admin/tai-khoan-nhan-tien-san",
+      },
       // { title: "Ngân hàng hỗ trợ", path: "/admin/ngan-hang" },
       // { title: "Thông tin địa lý", path: "/admin/quan-ly-thong-tin-dia-ly" },
       { title: "Quản lý mã giảm giá", path: "/admin/ma-giam-gia-san" },
+      { title: "Thống kê doanh thu", path: "/admin/ma-giam-gia-san" },
     ],
   },
   {
@@ -37,15 +41,22 @@ const ADMIN_MENU = [
       { title: "Loại phòng", path: "/admin/loai-phong" },
       // { title: "Trạng thái sảnh", path: "/admin/trang-thai-sanh" },
       { title: "Loại dịch vụ khách sạn", path: "/admin/loai-dv-ks" },
+      { title: "Thống kê doanh thu", path: "/admin/loai-dv-ks" },
+      { title: "Thống kê đánh giá", path: "/admin/loai-dv-ks" },
     ],
   },
   {
-    title: "Thông báo",
-    path: "/admin/thong-bao",
-  },
-  {
-    title: "Kiến nghị khách sạn",
-    path: "/admin/kien-nghi",
+    title: "Thống báo và kiến nghị",
+    children: [
+      {
+        title: "Thông báo",
+        path: "/admin/thong-bao",
+      },
+      {
+        title: "Kiến nghị khách sạn",
+        path: "/admin/kien-nghi",
+      },
+    ],
   },
 ];
 

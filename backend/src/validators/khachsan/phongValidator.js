@@ -198,6 +198,20 @@ function readRoomImages(errors, raw) {
   });
 }
 
+/**
+ * Diện tích phòng (m²) cho cột `phong.phong_dientich numeric(5,1)`
+ * (UC-KS-PHONG-03 §4): số thực `1..9999.9`, làm tròn 1 chữ số thập phân.
+ * Bỏ trống ⇒ `null` (không bắt buộc, dữ liệu cũ vẫn hợp lệ).
+ */
+function readDienTich(errors, raw) {
+  if (raw === undefined) return undefined;
+  if (raw === null || raw === '') return null;
+  const value = readNumber(errors, 'phong_dientich', raw, { min: 1, max: 9999.9 });
+  if (value === undefined) return undefined; // đã ghi lỗi
+  // Làm tròn tại biên để không vượt scale của cột (`numeric(5,1)`).
+  return Math.round(value * 10) / 10;
+}
+
 /** Body thêm phòng (một phòng, dải phòng hoặc phòng đại diện + phòng con). */
 function validateCreateBody(body = {}) {
   const errors = [];
@@ -219,7 +233,9 @@ function validateCreateBody(body = {}) {
   if (mode !== 'bulk') {
     checkRequiredText(errors, 'phong_ten', body.phong_ten, 50);
   }
-  const phongSo = readPhongSo(errors, body.phong_so);
+  // Phòng đại diện không phải phòng vật lý ⇒ luôn không có số phòng (UC-KS-PHONG-03 §4).
+  // Client cũ còn gửi `phong_so` thì bỏ qua, không báo lỗi để không phá hợp đồng cũ.
+  const phongSo = mode === 'representative' ? null : readPhongSo(errors, body.phong_so);
 
   let tuPhong;
   let denPhong;
@@ -236,6 +252,8 @@ function validateCreateBody(body = {}) {
   }
 
   const phongSucChua = readInt(errors, 'phong_succhua', body.phong_succhua, { min: 0 });
+  // Diện tích áp cho mọi phòng của lần tạo (1 phòng, cả dải, hoặc đại diện + phòng con).
+  const phongDienTich = readDienTich(errors, body.phong_dientich);
   const rates = readRates(errors, body.rates, 'rates');
   const dots = readDots(errors, body.dots);
   const amenities = readAmenities(errors, body.amenities);
@@ -254,6 +272,7 @@ function validateCreateBody(body = {}) {
     phong_ten: phongTen,
     phong_so: phongSo,
     phong_succhua: phongSucChua ?? null,
+    phong_dientich: phongDienTich ?? null,
     tien_to: tienTo,
     hau_to: hauTo,
     tu_phong: tuPhong,
@@ -274,12 +293,14 @@ function validateUpdateBody(body = {}) {
   const dmpMa = readCode(errors, 'dmp_ma', body.dmp_ma, 'danh mục phòng');
   const lpMa = readCode(errors, 'lp_ma', body.lp_ma, 'loại phòng');
   const phongSucChua = readInt(errors, 'phong_succhua', body.phong_succhua, { min: 0 });
+  const phongDienTich = readDienTich(errors, body.phong_dientich);
   if (errors.length) fail(errors);
 
   return {
     phong_ten: str(body.phong_ten),
     phong_so: phongSo,
     phong_succhua: phongSucChua ?? null,
+    phong_dientich: phongDienTich ?? null,
     dmp_ma: dmpMa,
     lp_ma: lpMa,
     ndv_ma: ndvMa,

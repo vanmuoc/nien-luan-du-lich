@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { assetUrl } from "../../config/assets";
 import { formatVnd } from "../hotel/phong/phongShared";
+import { formatDienTich } from "../hotel/phong/phongText";
 
 /** Thời gian chuyển ảnh khi khách đang xem thẻ (ms) — chốt 15/12/2026: 2 giây/ảnh. */
 const THOI_GIAN_TU_CHUYEN = 2000;
@@ -203,6 +204,14 @@ const PhongCard = ({ phong }) => {
               {phong.phong_succhua} khách
             </span>
           ) : null}
+          {formatDienTich(phong.phong_dientich) && (
+            <span className="flex items-center gap-1">
+              <span className="material-symbols-outlined text-[16px]">
+                square_foot
+              </span>
+              {formatDienTich(phong.phong_dientich)}
+            </span>
+          )}
           {phong.so_khung_gio > 0 && (
             <span className="flex items-center gap-1">
               <span className="material-symbols-outlined text-[16px]">schedule</span>

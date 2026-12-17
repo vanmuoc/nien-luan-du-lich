@@ -21,14 +21,16 @@ Khách sạn thêm phòng vào một tầng theo đúng 3 chế độ: **Hàng l
 - Tầng `tang_stt` tồn tại và thuộc khách sạn đang đăng nhập (`PhongModel.findOwnedTang`).
 - Có ít nhất một ngành dịch vụ lá để chọn (`ndv_ma` bắt buộc).
 - Tên phòng dự kiến tạo chưa tồn tại trong **cùng khách sạn** — CSDL còn trigger `trg_check_duplicate_room_name` chặn trùng `phong_ten` (không phân biệt hoa thường); service kiểm trước để trả `409` thay vì `500`.
-- Cột `phong_so` đã có trong CSDL (migration `010_phong_so.sql`): `varchar(50)`, `CHECK (phong_so IS NOT NULL OR is_dai_dien IS TRUE)`.
+- Cột `phong_so` đã có trong CSDL (migration `010_phong_so.sql`): `varchar(50)`, `CHECK (phong_so IS NOT NULL OR is_dai_dien IS TRUE)`. Migration `032_phong_dai_dien_khong_so_phong.sql` siết thêm `CHECK (is_dai_dien IS NOT TRUE OR phong_so IS NULL)` — phòng đại diện **không được** có số phòng.
+- Cột diện tích `phong.phong_dientich numeric(5,1)` (migration `033_phong_dien_tich.sql`): `NULL` = chưa khai báo, `CHECK (phong_dientich IS NULL OR (phong_dientich >= 1 AND phong_dientich <= 9999.9))`. Validator làm tròn **1 chữ số thập phân** trước khi ghi. Cột là `numeric` nên driver `pg` trả **chuỗi**; model đổi sang number ở biên (`shared/utils/phongDienTich.js`) để API trả đúng hợp đồng.
 - Không đổi schema trong phạm vi UC này; ảnh phòng nháp dùng thêm cột `hinhanhphong.haphong_sothutu` (migration `005` ở `UC-KS-PHONG-04`).
 
 ## §3. Hậu điều kiện
 
 - **Hàng loạt** (`bulk`): tạo `đến − từ + 1` phòng **độc lập** (`is_dai_dien = false`, `nhom_phong_ma = null`), tên = `tiền tố + số + hậu tố`; `phong_so` = đúng tên đó (số phòng vật lý).
 - **1 phòng** (`single`): tạo đúng 1 phòng độc lập với `phong_ten` nhập tay và `phong_so` nhập tay (trống ⇒ lấy `phong_ten`).
-- **Đại diện** (`representative`): tạo 1 phòng đại diện (`is_dai_dien = true`) + `đến − từ + 1` phòng vật lý cùng `nhom_phong_ma` dạng `GRP<timestamp>`; tên phòng con = `tiền tố + số + hậu tố`, `phong_so` của phòng con = đúng tên đó. Phòng đại diện được phép **không có** `phong_so` (là phòng bán, không phải phòng vật lý).
+- **Đại diện** (`representative`): tạo 1 phòng đại diện (`is_dai_dien = true`) + `đến − từ + 1` phòng vật lý cùng `nhom_phong_ma` dạng `GRP<timestamp>`; tên phòng con = `tiền tố + số + hậu tố`, `phong_so` của phòng con = đúng tên đó. Phòng đại diện **luôn không có** `phong_so` (là phòng bán, không phải phòng vật lý); client có gửi kèm số phòng cũng bị **bỏ qua**, không báo lỗi.
+- **Diện tích** (`phong_dientich`) áp cho **mọi phòng của lần tạo**: 1 phòng độc lập giữ số riêng, cả dải Hàng loạt nhận cùng một số, đại diện giữ số chuẩn và **phòng con copy** để mở chi tiết phòng con không phải tra ngược lên đại diện. Bỏ trống ⇒ `NULL` (hiển thị ẩn).
 - Mỗi phòng đại diện hoặc phòng độc lập có **một** bản ghi trạng thái `TTDP01` (Chưa gửi duyệt); phòng vật lý **không** có bản ghi trạng thái riêng và kế thừa trạng thái của đại diện.
 - Tiện nghi + ảnh chỉ ghi cho phòng đại diện hoặc phòng độc lập; phòng vật lý đọc ké của đại diện (`TienNghiPhongModel.getByPhong`).
 - Chọn **nhiều tiện nghi cùng lúc** trong một lần: mỗi tiện nghi ghi `tn_sothutu` theo đúng thứ tự người dùng xếp, mỗi ảnh ghi `pha_sothutu` theo thứ tự trong tiện nghi, tối đa 10 ảnh/tiện nghi. Chế độ Hàng loạt áp dụng bộ tiện nghi đó cho **mọi phòng trong dải**; chế độ Đại diện chỉ phòng đại diện lưu, phòng con đọc ké.
@@ -50,8 +52,9 @@ Khách sạn thêm phòng vào một tầng theo đúng 3 chế độ: **Hàng l
 | `dmp_ma` | chuỗi | Không | ≤ 10 ký tự, danh mục phòng của khách sạn |
 | `lp_ma` | chuỗi | Không | ≤ 10 ký tự |
 | `phong_ten` | chuỗi | Có với `single`/`representative` | trim, ≤ 50 ký tự; bỏ trống với `bulk` |
-| `phong_so` | chuỗi | Không | trim, ≤ 50 ký tự; số/mã phòng vật lý. Trống ⇒ service điền `phong_ten` (phòng đại diện được để trống thật) |
+| `phong_so` | chuỗi | Không | trim, ≤ 50 ký tự; số/mã phòng vật lý. Trống ⇒ service điền `phong_ten`. Với `mode = representative` trường này bị **bỏ qua** (đại diện luôn `NULL`), kể cả khi dài quá 50 ký tự — không trả `422` |
 | `phong_succhua` | số | Không | nguyên ≥ 0; UI mặc định 2 |
+| `phong_dientich` | số | Không | thực `1..9999.9`, làm tròn 1 chữ số thập phân; `''` / không gửi ⇒ `NULL` |
 | `tien_to` | chuỗi | Không | trim, ≤ 10 ký tự |
 | `hau_to` | chuỗi | Không | trim, ≤ 10 ký tự |
 | `tu_phong` | số | Có với `bulk`/`representative` | nguyên ≥ 1, `tu_phong ≤ den_phong` |
@@ -77,6 +80,7 @@ Khách sạn thêm phòng vào một tầng theo đúng 3 chế độ: **Hàng l
       "phong_ten": "Deluxe1",
       "phong_so": "Deluxe1",
       "phong_succhua": 2,
+      "phong_dientich": 42.5,
       "tang_stt": "TANG000002",
       "dmp_ma": "DMP0000001",
       "lp_ma": "DLX",
@@ -98,11 +102,11 @@ Khách sạn thêm phòng vào một tầng theo đúng 3 chế độ: **Hàng l
 
 1. Tại `/hotel/khu-tang/tang/:tangStt`, bấm **Thêm phòng** (hoặc **Thêm phòng đầu tiên** khi tầng rỗng): URL thêm `?phong=new`, panel tạo phòng mở ở cột phải; cột trái giữ nguyên danh sách.
 2. Panel mặc định ở chế độ **Hàng loạt**; ba tab **Hàng loạt / 1 phòng / Đại diện** đổi `mode` và form nhập tương ứng.
-3. Nhập nhóm trường chung: **Sức chứa**, **Ngành dịch vụ** (*), **Danh mục phòng**, **Loại phòng**.
+3. Nhập nhóm trường chung: **Sức chứa**, **Diện tích (m²)**, **Ngành dịch vụ** (*), **Danh mục phòng**, **Loại phòng**. Ô diện tích nhận cả dấu phẩy (`42,5`) và chỉ giữ 1 chữ số thập phân; bỏ trống nếu chưa có số đo.
 4. Nhập trường riêng của chế độ:
    - Hàng loạt: **Tiền tố**, **Hậu tố**, **Từ số phòng** (*), **Đến số phòng** (*).
    - 1 phòng: **Tên phòng** (*), **Số phòng** (trống ⇒ lấy tên phòng).
-   - Đại diện: **Tên phòng đại diện** (*), **Số phòng đại diện** (không bắt buộc), **Tiền tố**, **Hậu tố**, **Từ số phòng** (*), **Đến số phòng** (*).
+   - Đại diện: **Tên phòng đại diện** (*), **Tiền tố**, **Hậu tố**, **Từ số phòng** (*), **Đến số phòng** (*). Không có ô số phòng cho đại diện — số phòng chỉ thuộc phòng độc lập và phòng con.
 5. Panel hiện xem trước số phòng sẽ tạo và tên tương ứng; `den < tu` thì khoá nút gửi và báo lỗi.
 6. (Tuỳ chọn) bấm **+ Thêm tiện nghi**: hộp thoại mở lưới **card tiện nghi** (có ô tìm kiếm, gõ không dấu vẫn khớp) — bấm card để chọn/bỏ chọn, chọn được **nhiều tiện nghi cùng lúc**; tiện nghi đã có bị ẩn khỏi lưới. Vùng **Đã chọn (N)** bên dưới mỗi tiện nghi một card cho tải ảnh trực tiếp (`POST /phong/upload-image`), nhập mô tả, chọn **Ảnh chính** và đổi thứ tự ảnh (lên đầu/↑/↓, tối đa 10 ảnh/tiện nghi). Bấm **Lưu nháp** để đưa cả bộ vào danh sách chờ gửi. Khối **Thư viện ảnh phòng** phía trên cho tải ảnh phòng nháp qua `POST /hinh-anh-phong/upload` (bật ở cả 3 chế độ).
 7. Bấm nút gửi (`Tạo các phòng` / `Thêm phòng` / `Tạo phòng & Đại diện`): FE gọi `POST /phong` với `mode`, thông tin phòng, `rates`, `dots`, `amenities`, `images`.
@@ -122,7 +126,9 @@ Khách sạn thêm phòng vào một tầng theo đúng 3 chế độ: **Hàng l
 | A4c | Chế độ Hàng loạt với `N` phòng | Khối Tiện nghi phòng hiện banner *“Chế độ Hàng loạt: bộ tiện nghi này áp dụng cho cả N phòng trong dải.”*; bộ tiện nghi nháp áp cho mọi phòng trong dải |
 | A5 | Gửi `rates` toàn 0 hoặc bỏ trống | Không ghi bảng giá; phòng vẫn tạo, tiến độ “Đã thiết lập bảng giá” chưa đạt |
 | A6 | Tạo thất bại giữa transaction | Rollback toàn bộ; danh sách và số đếm không đổi, panel giữ dữ liệu đã nhập |
-| A7 | Panel đang mở, đổi tab | Giữ các trường chung đã nhập; trường riêng của tab trước không gửi lên |
+| A7 | Panel đang mở, đổi tab | Giữ các trường chung đã nhập; trường riêng của tab trước không gửi lên (sang tab Đại diện thì ô **Số phòng** bị xoá) |
+| A8 | Bỏ trống **Diện tích** | `phong_dientich = NULL`; thẻ phòng, chi tiết phòng, panel thông tin và drawer duyệt **ẩn** dòng diện tích (panel ghi `—`) |
+| A9 | Sửa phòng và xoá trắng ô **Diện tích** | `phong_dientich = NULL` (không trả `422`); với đại diện, cả nhóm phòng con cũng thành `NULL` |
 
 ## §8. Luồng lỗi
 
@@ -138,20 +144,21 @@ Khách sạn thêm phòng vào một tầng theo đúng 3 chế độ: **Hàng l
 | E8 | 401/403 | `UNAUTHORIZED` / `FORBIDDEN` | Thiếu/sai token, role khác `hotel` | theo `errorHandler` |
 | E9 | 422 | `INVALID_FILE` | Ảnh upload sai định dạng hoặc > 5 MB | `File tải lên không hợp lệ` / `File vượt quá dung lượng cho phép` |
 | E10 | 500 | `INTERNAL_ERROR` | Lỗi DB khi tạo | Rollback; trả message chung, FE hiện lỗi và giữ panel |
+| E11 | 422 | `VALIDATION_ERROR` | `phong_dientich` không phải số, hoặc ngoài `1..9999.9` | `Phải là số` / `Phải nằm trong khoảng 1 - 9999.9` |
 
 ## §9. Ánh xạ code
 
 | Lớp | File / hàm |
 |---|---|
-| Validator | `backend/src/validators/khachsan/phongValidator.js` (`validateCreateBody`) |
+| Validator | `backend/src/validators/khachsan/phongValidator.js` (`validateCreateBody`, `readDienTich` — làm tròn 1 chữ số thập phân) |
 | Service | `backend/src/services/khachsan/phongService.js` (`create`, `buildRoomPlans`, `formatRoomName`, `assertUniquePhongSo`) |
-| Model | `backend/src/models/khachsan/phongModel.js` (`insert`, `findDuplicatePhongSo`, `findOwnedTang`); `tienNghiPhongModel.js` (`insertImage`); `giaPhongModel.js` (`insertMacDinh`, `insertDotGia`); `shared/utils/codeGenerator.js` (`nextCodeWithLock`) |
+| Model | `backend/src/models/khachsan/phongModel.js` (`insert`, `findDuplicatePhongSo`, `findOwnedTang`); `tienNghiPhongModel.js` (`insertImage`); `giaPhongModel.js` (`insertMacDinh`, `insertDotGia`); `shared/utils/codeGenerator.js` (`nextCodeWithLock`); `shared/utils/phongDienTich.js` (`mapPhongDienTich` — numeric → number) |
 | Controller | `backend/src/controllers/khachsan/phongController.js` (`create`, `uploadImage`) |
 | Route | `backend/src/routes/khachsan/phongRoutes.js` (`POST /phong/upload-image` trước `POST /phong`, `POST /phong`) |
 | Middleware | `backend/src/middlewares/upload.js` (`createImageUpload('tiennghi_phong', 'tnp')`), `verifyToken`, `requireRole('hotel')` |
 | Test | `backend/src/validators/khachsan/phongValidator.test.js` (các ca `validateCreateBody`, kể cả `images[]`), `backend/src/validators/khachsan/hinhAnhPhongValidator.test.js` |
 | FE Service | `frontend/src/services/khachsan/phongService.js` (`create`, `uploadImage`), `frontend/src/services/khachsan/hinhAnhPhongService.js` (`upload`) |
-| FE Component | `frontend/src/components/hotel/phong/ThemPhongPanel.jsx` (3 tab + validate; chế độ 1 phòng và đại diện có **2 ô** *Tên phòng* / *Số phòng*), `SuaPhongPanel.jsx` (sửa 2 ô đó), `PhongTienNghiSection.jsx` (tiện nghi + ảnh nháp), `TienNghiPickerModal.jsx` (hộp thoại chọn nhiều tiện nghi, chế độ `draft`/`single`/`bulk`), `PhongHinhAnhSection.jsx` (ảnh phòng nháp), `frontend/src/utils/nhanPhong.js` (`nhanPhong` / `soPhongRieng` / `moTaPhong` — quy ước hiển thị chung) |
+| FE Component | `frontend/src/components/hotel/phong/ThemPhongPanel.jsx` (3 tab + validate; chế độ 1 phòng có **2 ô** *Tên phòng* / *Số phòng*, chế độ Đại diện chỉ có *Tên phòng đại diện*; ô *Diện tích (m²)* dùng chung 3 tab), `SuaPhongPanel.jsx` (sửa tên phòng; **ẩn ô Số phòng** khi sửa phòng đại diện), `phongShared.jsx`, `phongText.js` (`formatDienTich` — "42,7 m²", rỗng khi chưa khai báo), `PhongTienNghiSection.jsx` (tiện nghi + ảnh nháp), `TienNghiPickerModal.jsx` (hộp thoại chọn nhiều tiện nghi, chế độ `draft`/`single`/`bulk`), `PhongHinhAnhSection.jsx` (ảnh phòng nháp), `frontend/src/utils/nhanPhong.js` (`nhanPhong` / `soPhongRieng` / `moTaPhong` — quy ước hiển thị chung) |
 | FE Page | `frontend/src/pages/hotel/PhongTangPage.jsx` (`handleCreate`, `creationMode`, preview) |
 
 ## §10. Tiêu chí nghiệm thu
@@ -160,6 +167,8 @@ Khách sạn thêm phòng vào một tầng theo đúng 3 chế độ: **Hàng l
 - [ ] Given chọn **1 phòng** và nhập `Suite Colline`, When gửi, Then tạo đúng 1 phòng độc lập mang tên đó.
 - [ ] Given **1 phòng** nhập tên `Phòng View Biển` + số phòng `AA.110`, When gửi, Then `phong_ten = 'Phòng View Biển'`, `phong_so = 'AA.110'`; bỏ trống số phòng thì `phong_so = phong_ten`.
 - [ ] Given **Đại diện** nhập tên `Family 1`, không nhập số phòng, từ 2 đến 4, When gửi, Then đại diện có `phong_so = null`, các phòng con có `phong_so = 'Family2'..'Family4'`.
+- [ ] Given **Đại diện** gửi kèm `phong_so = 'P.101'` (client cũ/Postman), When gửi, Then API **bỏ qua** trường này, đại diện có `phong_so = null` và **không** trả `422`.
+- [ ] Given sửa **phòng đại diện** và gửi kèm `phong_so`, Then `phong_so` vẫn `null`; ô **Số phòng** không hiện trong form sửa.
 - [ ] Given chọn **Đại diện**, nhập `Family 1`, tiền tố `Family`, từ 2 đến 4, When gửi, Then tạo `Family 1` (đại diện) + `Family2..Family4` cùng `nhom_phong_ma`, chỉ đại diện có `TTDP01`.
 - [ ] Given tạo kèm tiện nghi có 3 ảnh, Then phòng đại diện/độc lập có 3 dòng `tiennghi_phong`; phòng vật lý cùng nhóm đọc được đúng 3 ảnh đó.
 - [ ] Given chọn 3 tiện nghi cùng lúc ở bất kỳ chế độ nào, Then cả 3 khối hiện trong **Đã chọn**, lưu xong phòng có đủ 3 tiện nghi với `tn_sothutu` 0/1/2 đúng thứ tự đã xếp; chế độ Hàng loạt áp dụng cho mọi phòng trong dải.
@@ -171,7 +180,13 @@ Khách sạn thêm phòng vào một tầng theo đúng 3 chế độ: **Hàng l
 - [ ] Given dải > 200 phòng, Then `422` với `Mỗi lần tạo tối đa 200 phòng`.
 - [ ] Given số phòng trùng phòng đã có trong khách sạn, Then `409 DUPLICATE_RESOURCE` và không tạo phòng nào.
 - [ ] Given tên phòng trùng phòng đã có, Then `409 DUPLICATE_RESOURCE` (service kiểm trước, không để trigger CSDL ném `500`).
-- [ ] Given số phòng dài quá 50 ký tự, Then `422` tại `phong_so`.
+- [ ] Given **1 phòng** có số phòng dài quá 50 ký tự, Then `422` tại `phong_so`.
+- [ ] Given **1 phòng** nhập diện tích `42,7` (dấu phẩy), Then lưu `phong_dientich = 42.7` và hiện `42,7 m²` ở thẻ phòng + chi tiết phòng công khai + panel thông tin + drawer duyệt của sàn.
+- [ ] Given **Đại diện** nhập diện tích `42.5`, từ 1 đến 2, Then đại diện và cả 2 phòng con đều `42.5`; sửa đại diện thành `50` thì cả nhóm thành `50`.
+- [ ] Given **Hàng loạt** 4 phòng nhập diện tích `30`, Then cả 4 phòng độc lập đều `30`.
+- [ ] Given **1 phòng** bỏ trống diện tích, Then `phong_dientich = NULL`, không trả `422`, thẻ/chi tiết phòng không hiện chip diện tích.
+- [ ] Given sửa phòng và xoá trắng ô diện tích, Then `phong_dientich = NULL` (A9).
+- [ ] Given gửi `phong_dientich` là `0`, `10000` hoặc `abc`, Then `422` tại `phong_dientich`.
 - [ ] Given lỗi DB giữa transaction, Then rollback: không có phòng/trạng thái/tiện nghi mồ côi.
 - [ ] Given tầng của khách sạn khác, Then `404 Không tìm thấy tầng`.
 - [ ] Given tải ảnh sai định dạng hoặc > 5 MB, Then `422 INVALID_FILE`.
@@ -183,7 +198,9 @@ Khách sạn thêm phòng vào một tầng theo đúng 3 chế độ: **Hàng l
 - Trước đây panel chỉ tạo **một** phòng; nay có 3 chế độ `bulk`/`single`/`representative` với xem trước số phòng và tên.
 - Trước đây tiện nghi/ảnh gắn sau khi tạo bằng API riêng; nay `POST /phong` nhận `amenities[].images` và ghi trong cùng transaction.
 - Trước đây mỗi phòng trong nhóm có bản ghi trạng thái/tiện nghi riêng; nay chỉ phòng đại diện hoặc phòng độc lập có bản ghi, phòng vật lý kế thừa (đồng bộ `UC-KS-PHONG-01`).
+- Trước đây form cho nhập **Số phòng đại diện** và đại diện có thể giữ `phong_so` (chiếm số phòng thật, hiện sai số trong chi tiết đơn); nay đại diện **luôn** `phong_so = NULL` ở cả 3 tầng: form → validator/service → `CHECK` CSDL (migration `032`).
 - `validateCreateBody` trước đây chưa có test tự động; đã bổ sung ca cho 3 chế độ, giới hạn 200 phòng, `tu > den`, độ dài tiền tố/hậu tố.
+- Trước đây phòng không có thuộc tính **diện tích**; nay `phong.phong_dientich numeric(5,1)` (migration `033`) nhập chung cho cả 3 chế độ, phòng con copy từ đại diện, hiển thị ở thẻ/chi tiết phòng công khai, panel thông tin của khách sạn và drawer duyệt của sàn. Không thêm bộ lọc theo diện tích.
 - Không còn dòng chưa xử lý trong phạm vi UC này.
 
 ## §12. Câu hỏi mở
@@ -192,4 +209,6 @@ Khách sạn thêm phòng vào một tầng theo đúng 3 chế độ: **Hàng l
 - Chốt 14/12/2026: thêm nhiều tiện nghi cùng lúc bằng hộp thoại **lưới card + vùng Đã chọn** (ảnh thêm ngay trong hộp thoại, 10 ảnh/tiện nghi); tiện nghi đã có bị ẩn; chế độ Hàng loạt có banner "áp dụng cho cả N phòng"; thứ tự tiện nghi/ảnh lưu theo `tn_sothutu`/`pha_sothutu`.
 - Cần chốt sau (không chặn): có cho phép sửa `mode`/tách nhóm sau khi tạo không.
 - Chốt 15/12/2026: tách **tên hiển thị** (`phong_ten`) khỏi **số phòng vật lý** (`phong_so`) — migration `010_phong_so.sql`; duy nhất theo `phong_so` trong khách sạn (kiểm ở service vì `phong` không có `ks_ma` để đặt unique index); sửa phòng cập nhật cả hai cột (`updateIdentity` cho phòng đại diện, `update` cho phòng độc lập).
+- Chốt 17/12/2026: phòng đại diện **luôn** `phong_so = NULL` (không phải phòng vật lý, không được chiếm số phòng thật). Client gửi kèm `phong_so` ở chế độ Đại diện hoặc khi sửa đại diện thì **bỏ qua, không báo lỗi**; CSDL siết bằng `chk_phong_so_dai_dien` (migration `032`). Chưa mở luồng sửa `phong_so` riêng cho từng phòng vật lý — tách UC riêng khi cần.
 - Cần chốt: CSDL còn trigger `trg_check_duplicate_room_name` buộc `phong_ten` duy nhất trong khách sạn. Muốn cho nhiều phòng cùng tên hiển thị (ví dụ nhiều "Phòng Standard") thì phải bỏ trigger bằng migration — chờ quyết định.
+- Chốt 17/12/2026 (diện tích phòng): lưu ở `phong.phong_dientich numeric(5,1)` (**không** đặt ở `danhmucphong`/`loaiphong`), đại diện giữ số chuẩn và phòng con copy; Hàng loạt dùng một giá trị cho cả dải; bỏ trống được (`NULL`); hiển thị ở cả 3 khu (công khai, khách sạn, sàn duyệt); **không** thêm bộ lọc theo diện tích ở `/phong`.

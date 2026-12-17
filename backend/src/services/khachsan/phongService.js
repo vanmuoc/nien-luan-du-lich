@@ -62,7 +62,8 @@ function isPhysicalRoom(room) {
  *
  * `ten` = tên hiển thị (`phong_ten`), `so` = số/mã phòng vật lý (`phong_so`).
  * Phòng độc lập và phòng con bắt buộc có số phòng ⇒ trống thì lấy tên hiển thị.
- * Phòng đại diện là phòng bán, được phép không có số phòng (CSDL cho phép).
+ * Phòng đại diện là phòng bán, **luôn không có** số phòng (UC-KS-PHONG-03 §4):
+ * client có gửi `phong_so` cũng bị bỏ qua.
  */
 function buildRoomPlans(payload) {
   const {
@@ -87,9 +88,10 @@ function buildRoomPlans(payload) {
     return plans;
   }
 
-  // representative: 1 phòng đại diện + các phòng con cùng nhóm
+  // representative: 1 phòng đại diện + các phòng con cùng nhóm.
+  // Đại diện là phòng bán, không phải phòng vật lý ⇒ `phong_so` luôn NULL.
   const nhomPhongMa = `GRP${Date.now()}`;
-  const plans = [{ ten: phongTen, so: phongSo || null, isDaiDien: true, nhomPhongMa }];
+  const plans = [{ ten: phongTen, so: null, isDaiDien: true, nhomPhongMa }];
   for (let index = tuPhong; index <= denPhong; index += 1) {
     const ten = formatRoomName(index, tienTo, hauTo);
     plans.push({ ten, so: ten, isDaiDien: false, nhomPhongMa });
@@ -234,6 +236,9 @@ const PhongService = {
             phong_ten: plan.ten,
             phong_so: plan.so,
             phong_succhua: payload.phong_succhua,
+            // Diện tích thuộc loại phòng: đại diện giữ số chuẩn, phòng con copy
+            // (UC-KS-PHONG-03 §4) — giống `phong_succhua`.
+            phong_dientich: payload.phong_dientich,
             tang_stt: payload.tang_stt,
             dmp_ma: payload.dmp_ma,
             lp_ma: payload.lp_ma,
@@ -350,8 +355,9 @@ const PhongService = {
 
     await assertUniqueNames(ksMa, [payload.phong_ten], id);
 
-    // Số phòng để trống ⇒ lấy tên hiển thị; phòng đại diện được phép không có số phòng.
-    const phongSo = payload.phong_so || (existing.is_dai_dien ? null : payload.phong_ten);
+    // Phòng đại diện không phải phòng vật lý ⇒ luôn không có số phòng, bỏ qua số client gửi.
+    // Phòng độc lập: số phòng để trống thì lấy tên hiển thị.
+    const phongSo = existing.is_dai_dien ? null : payload.phong_so || payload.phong_ten;
     await assertUniquePhongSo(ksMa, [phongSo], id);
 
     const client = await db.connect();

@@ -179,6 +179,31 @@ test('phong: đại diện nhận tên + dải phòng con', () => {
   assert.equal(result.den_phong, 4);
 });
 
+test('phong: đại diện gửi số phòng ⇒ bỏ qua, luôn null', () => {
+  const ketQua = validateCreateBody({
+    mode: 'representative',
+    tang_stt: 'TANG000002',
+    ndv_ma: 'NDV_4043',
+    phong_ten: 'Family 1',
+    phong_so: 'P.101',
+    tu_phong: 2,
+    den_phong: 4,
+  });
+  assert.equal(ketQua.phong_so, null);
+
+  // Số dài quá 50 ký tự cũng không sinh lỗi: chế độ đại diện bỏ qua hẳn trường này.
+  const soDai = validateCreateBody({
+    mode: 'representative',
+    tang_stt: 'TANG000002',
+    ndv_ma: 'NDV_4043',
+    phong_ten: 'Family 2',
+    phong_so: 'A'.repeat(51),
+    tu_phong: 1,
+    den_phong: 2,
+  });
+  assert.equal(soDai.phong_so, null);
+});
+
 test('phong: dải phòng sai hoặc quá 200 ⇒ 422', () => {
   assert.throws(
     () => validateCreateBody({ mode: 'bulk', tang_stt: 'T1', ndv_ma: 'NDV_1', tu_phong: 5, den_phong: 4 }),
@@ -332,4 +357,48 @@ test('phong: bulk-gia nhận body hợp lệ', () => {
   assert.deepEqual(result.phongMas, ['P1', 'P2']);
   assert.equal(result.dataArray[0].gp_giathue, 500000);
   assert.equal(result.ngayApDung, '2026-12-20');
+});
+
+test('phong: nhận diện tích, làm tròn 1 chữ số thập phân', () => {
+  const tao = validateCreateBody({
+    mode: 'single',
+    tang_stt: 'TANG000002',
+    ndv_ma: 'NDV_4043',
+    phong_ten: 'Phòng View Biển',
+    phong_dientich: '42.75',
+  });
+  assert.equal(tao.phong_dientich, 42.8);
+
+  const sua = validateUpdateBody({
+    phong_ten: 'Phòng View Biển',
+    ndv_ma: 'NDV_4043',
+    phong_dientich: 25,
+  });
+  assert.equal(sua.phong_dientich, 25);
+});
+
+test('phong: bỏ trống diện tích ⇒ null, ngoài 1..9999.9 ⇒ 422', () => {
+  const trong = validateCreateBody({
+    mode: 'single',
+    tang_stt: 'TANG000002',
+    ndv_ma: 'NDV_4043',
+    phong_ten: 'Phòng Không Diện Tích',
+    phong_dientich: '',
+  });
+  assert.equal(trong.phong_dientich, null);
+
+  for (const value of [0, 10000, 'abc']) {
+    assert.throws(
+      () =>
+        validateUpdateBody({
+          phong_ten: 'Phòng Sai Diện Tích',
+          ndv_ma: 'NDV_4043',
+          phong_dientich: value,
+        }),
+      (error) =>
+        error.status === 422 &&
+        error.code === 'VALIDATION_ERROR' &&
+        error.errors.some((item) => item.field === 'phong_dientich')
+    );
+  }
 });

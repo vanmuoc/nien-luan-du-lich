@@ -16,6 +16,7 @@ const SuaPhongPanel = ({ phong, ksMa, onSuccess, onCancel }) => {
     phong_ten: "",
     phong_so: "",
     phong_succhua: 2,
+    phong_dientich: "",
     dmp_ma: "",
     lp_ma: "",
     ndv_ma: "",
@@ -31,6 +32,11 @@ const SuaPhongPanel = ({ phong, ksMa, onSuccess, onCancel }) => {
         phong_ten: phong.phong_ten || "",
         phong_so: phong.phong_so || "",
         phong_succhua: phong.phong_succhua || 2,
+        // `numeric(5,1)` về từ `pg` dạng chuỗi ("42.0") ⇒ đổi sang số để ô nhập hiển thị gọn.
+        phong_dientich:
+          phong.phong_dientich === null || phong.phong_dientich === undefined
+            ? ""
+            : String(Number(phong.phong_dientich)),
         dmp_ma: phong.dmp_ma || "",
         lp_ma: phong.lp_ma || "",
         ndv_ma: phong.ndv_ma || "",
@@ -57,6 +63,16 @@ const SuaPhongPanel = ({ phong, ksMa, onSuccess, onCancel }) => {
 
   const set = (key) => (e) =>
     setFormData((prev) => ({ ...prev, [key]: e.target.value }));
+
+  /**
+   * Diện tích (m²): nhận dấu phẩy kiểu Việt Nam, giữ tối đa 1 chữ số thập phân;
+   * state luôn lưu dấu chấm để gửi API (`numeric(5,1)`).
+   */
+  const setDienTich = (e) => {
+    const raw = e.target.value.replace(",", ".");
+    if (!/^\d*\.?\d{0,1}$/.test(raw)) return;
+    setFormData((prev) => ({ ...prev, phong_dientich: raw }));
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -96,7 +112,7 @@ const SuaPhongPanel = ({ phong, ksMa, onSuccess, onCancel }) => {
         </div>
       )}
 
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className={phong?.is_dai_dien ? "" : "grid gap-3 sm:grid-cols-2"}>
         <div>
           <label className={labelCls}>
             Tên phòng <span className="text-red-500">*</span>
@@ -109,31 +125,50 @@ const SuaPhongPanel = ({ phong, ksMa, onSuccess, onCancel }) => {
             placeholder="VD: Phòng VIP 1"
           />
         </div>
-        <div>
-          <label className={labelCls}>Số phòng</label>
-          <input
-            type="text"
-            maxLength={50}
-            value={formData.phong_so}
-            onChange={set("phong_so")}
-            className={inputCls}
-            placeholder="VD: AA.110"
-          />
-          <p className={noteCls}>
-            Số/mã phòng vật lý. Bỏ trống thì lấy bằng tên phòng; phòng đại diện được để trống.
-          </p>
-        </div>
+        {/* Phòng đại diện là phòng bán, không có số phòng vật lý (UC-KS-PHONG-03 §4). */}
+        {!phong?.is_dai_dien && (
+          <div>
+            <label className={labelCls}>Số phòng</label>
+            <input
+              type="text"
+              maxLength={50}
+              value={formData.phong_so}
+              onChange={set("phong_so")}
+              className={inputCls}
+              placeholder="VD: AA.110"
+            />
+            <p className={noteCls}>
+              Số/mã phòng vật lý. Bỏ trống thì lấy bằng tên phòng.
+            </p>
+          </div>
+        )}
       </div>
 
-      <div>
-        <label className={labelCls}>Sức chứa (người)</label>
-        <input
-          type="number"
-          min="1"
-          value={formData.phong_succhua}
-          onChange={set("phong_succhua")}
-          className={inputCls}
-        />
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div>
+          <label className={labelCls}>Sức chứa (người)</label>
+          <input
+            type="number"
+            min="1"
+            value={formData.phong_succhua}
+            onChange={set("phong_succhua")}
+            className={inputCls}
+          />
+        </div>
+        <div>
+          <label className={labelCls}>Diện tích (m²)</label>
+          <input
+            type="text"
+            inputMode="decimal"
+            value={String(formData.phong_dientich ?? "").replace(".", ",")}
+            onChange={setDienTich}
+            className={inputCls}
+            placeholder="VD: 42.5"
+          />
+          <p className={noteCls}>
+            Bỏ trống nếu chưa có số đo. Ảnh hưởng cả phòng vật lý trong nhóm.
+          </p>
+        </div>
       </div>
 
       <div>

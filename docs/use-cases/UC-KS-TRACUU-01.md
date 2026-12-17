@@ -84,6 +84,7 @@ Lễ tân / tư vấn viên của khách sạn mở **một** màn và trả l�
       "phong_so": "AA.105",
       "phong_ten": "AA.105",
       "phong_succhua": 2,
+      "phong_dientich": 42.5,
       "tang_stt": "TANG000016",
       "tang_ten": "AA-1",
       "khu_ma": "KHU0000002",

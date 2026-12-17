@@ -72,6 +72,7 @@ Danh sách — `200`:
       "phong_ten": "Phòng Phổ Thông",
       "phong_so": "Phòng Phổ Thông",
       "phong_succhua": 2,
+      "phong_dientich": 42.5,
       "ks_ma": "KS00000002",
       "ks_ten": "Khách Sạn Châu Á",
       "dia_chi": null,
@@ -99,6 +100,9 @@ Danh sách — `200`:
 có giá** của phòng (khung có ít nhất một dòng `gia_phong` `MẶC ĐỊNH` với `gp_giathue > 0`), không
 phải tổng số khung của khách sạn — khớp đúng số cột bảng giá ở trang chi tiết; bằng 0 thì thẻ không
 hiện dòng “x khung giờ”.
+
+`phong_dientich` = diện tích phòng (m², cột `numeric(5,1)`, migration `033`) đã đổi sang number;
+`null` (chưa khai báo) thì thẻ phòng và trang chi tiết **không** hiện chip "42,7 m²".
 
 `ks_ma` + `ks_ten` dùng để **tên khách sạn trên thẻ phòng là link** sang trang khách sạn
 (`/khachsan/:ksMa`, UC-KH-KHACHSAN-01); `dmp_ma` + `dmp_ten` để trang danh sách hiện chip lọc khi mở

@@ -2,6 +2,7 @@
 const db = require('../../config/db');
 const { likePattern } = require('../../shared/utils/search');
 const { WHERE_PHONG_DAI_DIEN_HOAC_DOC_LAP } = require('../../shared/utils/phongCongKhai');
+const { mapPhongDienTich } = require('../../shared/utils/phongDienTich');
 
 const TABLE = 'phong';
 
@@ -43,7 +44,7 @@ const PhongModel = {
         LIMIT 1000`,
       [tangStt]
     );
-    return rows;
+    return rows.map(mapPhongDienTich);
   },
 
   /** Danh sách phòng của khách sạn, phân trang phía server (PERF-07). */
@@ -82,7 +83,7 @@ const PhongModel = {
 
     const [items, count] = await Promise.all([
       db.query(
-        `SELECT p.phong_ma, p.phong_ten, p.phong_so, p.phong_succhua, p.phong_danhgia,
+        `SELECT p.phong_ma, p.phong_ten, p.phong_so, p.phong_succhua, p.phong_dientich, p.phong_danhgia,
                 p.phong_luotthich, p.phong_luotxem, p.phong_luotmua,
                 p.tang_stt, p.dmp_ma, p.lp_ma, p.ndv_ma, p.is_dai_dien, p.nhom_phong_ma,
                 t.tang_ten, k.khu_ten, k.khu_ma, dmp.dmp_ten,
@@ -126,7 +127,7 @@ const PhongModel = {
       ),
     ]);
 
-    return { items: items.rows, total: count.rows[0].total };
+    return { items: items.rows.map(mapPhongDienTich), total: count.rows[0].total };
   },
 
   /** Đếm phòng của tầng theo trạng thái duyệt hiệu lực (gồm cả phòng vật lý). */
@@ -214,13 +215,13 @@ const PhongModel = {
         WHERE p.phong_ma = $1`,
       [id]
     );
-    return rows[0] || null;
+    return mapPhongDienTich(rows[0] || null);
   },
 
   /** Các phòng cùng nhóm (đại diện + phòng vật lý), đại diện đứng đầu. */
   getGroupRooms: async (nhomPhongMa) => {
     const { rows } = await db.query(
-      `SELECT p.phong_ma, p.phong_ten, p.phong_so, p.phong_succhua, p.tang_stt,
+      `SELECT p.phong_ma, p.phong_ten, p.phong_so, p.phong_succhua, p.phong_dientich, p.tang_stt,
               p.dmp_ma, p.lp_ma, p.ndv_ma, p.is_dai_dien, p.nhom_phong_ma,
               dmp.dmp_ten, tt.ttdp_ma, tt.ttdp_ten
          FROM ${TABLE} p
@@ -230,7 +231,7 @@ const PhongModel = {
         ORDER BY p.is_dai_dien DESC, p.phong_so ASC NULLS LAST, p.phong_ten ASC`,
       [nhomPhongMa]
     );
-    return rows;
+    return rows.map(mapPhongDienTich);
   },
 
   /** Phòng thuộc khách sạn đang đăng nhập (BE-AUTH-10). */
@@ -248,7 +249,7 @@ const PhongModel = {
         WHERE p.phong_ma = $1 AND k.ks_ma = $2`,
       [id, ksMa]
     );
-    return rows[0] || null;
+    return mapPhongDienTich(rows[0] || null);
   },
 
   /** Tầng thuộc khách sạn đang đăng nhập. */
@@ -355,14 +356,15 @@ const PhongModel = {
   insert: async (data, client = db) => {
     const { rows } = await client.query(
       `INSERT INTO ${TABLE}
-         (phong_ma, phong_ten, phong_so, phong_succhua, tang_stt, dmp_ma, lp_ma, ndv_ma, is_dai_dien, nhom_phong_ma)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+         (phong_ma, phong_ten, phong_so, phong_succhua, phong_dientich, tang_stt, dmp_ma, lp_ma, ndv_ma, is_dai_dien, nhom_phong_ma)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
        RETURNING *`,
       [
         data.phong_ma,
         data.phong_ten,
         data.phong_so ?? null,
         data.phong_succhua ?? null,
+        data.phong_dientich ?? null,
         data.tang_stt,
         data.dmp_ma ?? null,
         data.lp_ma ?? null,
@@ -371,38 +373,47 @@ const PhongModel = {
         data.nhom_phong_ma ?? null,
       ]
     );
-    return rows[0];
+    return mapPhongDienTich(rows[0]);
   },
 
   update: async (id, data, client = db) => {
     const { rows } = await client.query(
       `UPDATE ${TABLE}
-          SET phong_ten = $1, phong_so = $2, phong_succhua = $3, dmp_ma = $4, lp_ma = $5, ndv_ma = $6
-        WHERE phong_ma = $7
+          SET phong_ten = $1, phong_so = $2, phong_succhua = $3, phong_dientich = $4,
+              dmp_ma = $5, lp_ma = $6, ndv_ma = $7
+        WHERE phong_ma = $8
         RETURNING *`,
       [
         data.phong_ten,
         data.phong_so ?? null,
         data.phong_succhua ?? null,
+        data.phong_dientich ?? null,
         data.dmp_ma ?? null,
         data.lp_ma ?? null,
         data.ndv_ma,
         id,
       ]
     );
-    return rows[0] || null;
+    return mapPhongDienTich(rows[0] || null);
   },
 
   /** Cập nhật thuộc tính chung cho cả nhóm phòng (dùng khi sửa phòng đại diện). */
   updateGroup: async (nhomPhongMa, data, client = db) => {
     const { rows } = await client.query(
       `UPDATE ${TABLE}
-          SET phong_succhua = $1, dmp_ma = $2, lp_ma = $3, ndv_ma = $4
-        WHERE nhom_phong_ma = $5
+          SET phong_succhua = $1, phong_dientich = $2, dmp_ma = $3, lp_ma = $4, ndv_ma = $5
+        WHERE nhom_phong_ma = $6
         RETURNING *`,
-      [data.phong_succhua ?? null, data.dmp_ma ?? null, data.lp_ma ?? null, data.ndv_ma, nhomPhongMa]
+      [
+        data.phong_succhua ?? null,
+        data.phong_dientich ?? null,
+        data.dmp_ma ?? null,
+        data.lp_ma ?? null,
+        data.ndv_ma,
+        nhomPhongMa,
+      ]
     );
-    return rows;
+    return rows.map(mapPhongDienTich);
   },
 
   /** Tên hiển thị + số phòng riêng của một phòng (phòng đại diện sửa riêng, không lan sang phòng con). */

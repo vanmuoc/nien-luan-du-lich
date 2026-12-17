@@ -2,6 +2,7 @@
 const db = require('../../config/db');
 const { likePattern } = require('../../shared/utils/search');
 const { WHERE_PHONG_DAI_DIEN_HOAC_DOC_LAP } = require('../../shared/utils/phongCongKhai');
+const { mapPhongDienTich } = require('../../shared/utils/phongDienTich');
 
 const STATUS_APPROVED = 'TTDP03';
 const STATUS_REJECTED = 'TTDP04';
@@ -82,7 +83,7 @@ const DuyetPhongModel = {
 
     const [items, count] = await Promise.all([
       db.query(
-        `SELECT p.phong_ma, p.phong_ten, p.phong_so, p.phong_succhua, p.tang_stt, k.khu_ma,
+        `SELECT p.phong_ma, p.phong_ten, p.phong_so, p.phong_succhua, p.phong_dientich, p.tang_stt, k.khu_ma,
                 p.nhom_phong_ma, p.is_dai_dien,
                 ks.ks_ten AS ten_khach_san, ks.ks_ma,
                 ndv.ndv_ten, dmp.dmp_ten, lp.lp_ten,
@@ -117,7 +118,7 @@ const DuyetPhongModel = {
       ),
     ]);
 
-    return { items: items.rows, total: count.rows[0].total };
+    return { items: items.rows.map(mapPhongDienTich), total: count.rows[0].total };
   },
 
   /**
@@ -126,7 +127,7 @@ const DuyetPhongModel = {
    */
   getDetail: async (phongMa) => {
     const { rows } = await db.query(
-      `SELECT p.phong_ma, p.phong_ten, p.phong_so, p.phong_succhua, p.tang_stt,
+      `SELECT p.phong_ma, p.phong_ten, p.phong_so, p.phong_succhua, p.phong_dientich, p.tang_stt,
               p.nhom_phong_ma, p.is_dai_dien, p.ndv_ma,
               k.khu_ma, k.khu_ten, t.tang_ten,
               ks.ks_ma, ks.ks_ten AS ten_khach_san,
@@ -161,7 +162,7 @@ const DuyetPhongModel = {
         WHERE p.phong_ma = $1`,
       [phongMa]
     );
-    return rows[0] || null;
+    return mapPhongDienTich(rows[0] || null);
   },
 
   /** Khung giờ của khách sạn, dùng để hiện tên khung giờ trong bảng giá. */

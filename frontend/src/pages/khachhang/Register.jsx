@@ -72,7 +72,7 @@ const Register = () => {
     <div className="flex min-h-dvh flex-col items-center justify-center bg-background px-4 py-10 sm:px-6">
       <div className="w-full max-w-xl">
         <div className="mb-5 flex items-center justify-between">
-          <Link to="/phong" className="flex items-center gap-2">
+          <Link to="/" className="flex items-center gap-2">
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-on-primary">
               <span className="material-symbols-outlined text-[20px]">travel_explore</span>
             </span>

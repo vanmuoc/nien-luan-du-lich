@@ -14,6 +14,7 @@ import {
   fmtTimeShort,
   formatVnd,
 } from "../../components/hotel/phong/phongShared";
+import { formatDienTich } from "../../components/hotel/phong/phongText";
 
 const SO_NGAY_CHON = [7, 14, 30];
 
@@ -419,6 +420,14 @@ const ChiTietPhongNoiDung = ({ phongMa, soNgay, onDoiSoNgay }) => {
                 <span className="inline-flex items-center gap-1 rounded-full bg-surface-container px-3 py-1 text-xs font-medium text-on-surface-variant">
                   <span className="material-symbols-outlined text-[16px]">group</span>
                   Tối đa {phong.phong_succhua} khách
+                </span>
+              ) : null}
+              {formatDienTich(phong.phong_dientich) ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-surface-container px-3 py-1 text-xs font-medium text-on-surface-variant">
+                  <span className="material-symbols-outlined text-[16px]">
+                    square_foot
+                  </span>
+                  {formatDienTich(phong.phong_dientich)}
                 </span>
               ) : null}
             </div>
