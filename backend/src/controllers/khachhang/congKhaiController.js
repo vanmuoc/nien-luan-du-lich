@@ -1,5 +1,6 @@
 // src/controllers/khachhang/congKhaiController.js
 const PhongCongKhaiService = require('../../services/khachhang/phongCongKhaiService');
+const DiemDenService = require('../../services/khachhang/diemDenService');
 const { ok, paginated } = require('../../shared/http/respond');
 
 const CongKhaiController = {
@@ -10,6 +11,17 @@ const CongKhaiController = {
         req.validatedQuery || {}
       );
       return paginated(res, data, meta);
+    } catch (error) {
+      return next(error);
+    }
+  },
+
+  /** GET /api/cong-khai/diem-den?q= — gợi ý tỉnh/thành + khách sạn cho thanh tìm kiếm. */
+  getDiemDen: async (req, res, next) => {
+    try {
+      const { q } = req.validatedQuery || {};
+      const data = await DiemDenService.getGoiY(q);
+      return ok(res, data);
     } catch (error) {
       return next(error);
     }

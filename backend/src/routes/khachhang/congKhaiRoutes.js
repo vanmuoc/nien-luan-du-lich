@@ -11,6 +11,7 @@ const {
   validateKsMaParam,
   validateChiTietPhongQuery,
   validateDichVuKhachSanQuery,
+  validateDiemDenQuery,
 } = require('../../validators/khachhang/congKhaiValidator');
 const { validateDanhGiaCongKhaiQuery } = require('../../validators/khachhang/danhGiaValidator');
 
@@ -19,6 +20,12 @@ router.get(
   '/phong',
   validateQuery(validatePhongCongKhaiListQuery),
   CongKhaiController.getDanhSachPhong
+);
+// Gợi ý điểm đến cho thanh tìm kiếm phòng (UC-KH-TIMKIEM-01)
+router.get(
+  '/diem-den',
+  validateQuery(validateDiemDenQuery),
+  CongKhaiController.getDiemDen
 );
 router.get(
   '/phong/:phongMa',

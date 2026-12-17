@@ -49,9 +49,17 @@ mà không cần tài khoản — giống trang chi tiết phòng của localhom
 | `tinh` | chuỗi | Không | ≤ 10 ký tự, mã tỉnh (`tinh.th_ma`) |
 | `ks` | chuỗi | Không | ≤ 10 ký tự, mã khách sạn (`ks.ks_ma`) — dùng cho nút “Xem tất cả” của trang khách sạn (UC-KH-KHACHSAN-01) |
 | `dmp` | chuỗi | Không | ≤ 10 ký tự, mã danh mục phòng (`p.dmp_ma`) — lọc phòng thuộc một danh mục |
+| `nhan` | `YYYY-MM-DD` | Không | Đi cùng `tra`; không trước hôm nay; ngày có thật trong lịch |
+| `tra` | `YYYY-MM-DD` | Không | Đi cùng `nhan`; `>= nhan`; khoảng ≤ 30 ngày |
+| `soNguoi` | số nguyên | Không | 1–50 |
+| `soPhong` | số nguyên | Không | 1–10 |
 
 `ks`/`dmp` kết hợp được với nhau và với `q`, `tinh` (AND). Mã sai định dạng ⇒ `422 VALIDATION_ERROR`;
 mã hợp lệ nhưng không có phòng ⇒ `200` với `total = 0`.
+
+`nhan`/`tra`/`soNguoi`/`soPhong` là bộ lọc của thanh tìm kiếm — chi tiết nghĩa và luồng ở
+`UC-KH-TIMKIEM-01`. Tóm tắt: mỗi ngày trong `[nhan, tra)` phải còn ít nhất `soPhong` suất của **một**
+khung giờ (quy tắc `chonDongGia` + `conLaiPhong`), và `phong_succhua × soPhong >= soNguoi`.
 
 `GET /api/cong-khai/phong/:phongMa`:
 
@@ -284,6 +292,7 @@ Quy tắc chọn giá:
 | A2 | Lọc theo `tinh` mà khách sạn chưa có `dc_ma` | Khách sạn đó bị loại khỏi kết quả (hiện `KS00000002` đang `dc_ma = NULL`) |
 | A3 | Phòng chưa duyệt, hoặc phòng vật lý của một nhóm còn phòng đại diện | Chi tiết trả `404` như phòng không tồn tại (không lộ phòng chưa duyệt) |
 | A4 | Phòng chưa có dòng giá nào | Vẫn trả chi tiết, `gia_tu = null`, `lichGia` toàn `null` |
+| A5 | Có `nhan`/`tra` mà một ngày trong khoảng không còn suất nào | Phòng bị loại khỏi danh sách (`total` giảm); xem `UC-KH-TIMKIEM-01` §5 |
 
 ## §8. Luồng lỗi
 
@@ -293,6 +302,7 @@ Quy tắc chọn giá:
 | E2 | 422 | `VALIDATION_ERROR` | `soNgay` ngoài 1–30 | `Số ngày xem lịch phải từ 1 đến 30` |
 | E3 | 422 | `VALIDATION_ERROR` | `phongMa` sai định dạng/quá 10 ký tự | `Mã phòng không hợp lệ` |
 | E4 | 404 | `NOT_FOUND` | Phòng không tồn tại hoặc không công khai | `Không tìm thấy phòng` |
+| E5 | 422 | `VALIDATION_ERROR` | Ngày/số người/số phòng sai (chi tiết ở `UC-KH-TIMKIEM-01` §8) | `Ngày trả phòng phải sau hoặc bằng ngày nhận` · `Khoảng ngày tối đa 30 ngày` · … |
 
 ## §9. Ánh xạ code
 

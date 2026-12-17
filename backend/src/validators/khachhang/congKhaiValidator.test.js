@@ -7,12 +7,21 @@ const {
   validateKsMaParam,
   validateChiTietPhongQuery,
   validateDichVuKhachSanQuery,
+  validateDiemDenQuery,
 } = require('./congKhaiValidator');
+const { formatDateOnly, nextDateOnly, previousDateOnly } = require('../../shared/utils/dateOnly');
 
 const laLoi422 = (field) => (error) =>
   error.status === 422 &&
   error.code === 'VALIDATION_ERROR' &&
   error.errors.some((item) => item.field === field);
+
+/** Hôm nay + `n` ngày, dạng `YYYY-MM-DD` (giờ địa phương, không qua UTC). */
+const themNgay = (n) => {
+  let ngay = formatDateOnly(new Date());
+  for (let i = 0; i < n; i += 1) ngay = nextDateOnly(ngay);
+  return ngay;
+};
 
 test('danh sách: mặc định page 1, pageSize 20 (parsePaging)', () => {
   const result = validatePhongCongKhaiListQuery({});
@@ -139,4 +148,91 @@ test('dịch vụ khách sạn: mã danh mục sai định dạng ⇒ 422', () =
     () => validateDichVuKhachSanQuery({ dmdvks: 'DVKS0000011' }),
     laLoi422('dmdvks')
   );
+});
+
+test('tìm phòng: không gửi ngày/số lượng ⇒ không lọc, soNgay = 0', () => {
+  const result = validatePhongCongKhaiListQuery({});
+  assert.equal(result.nhan, null);
+  assert.equal(result.tra, null);
+  assert.equal(result.soNgay, 0);
+  assert.equal(result.soNguoi, null);
+  assert.equal(result.soPhong, null);
+});
+
+test('tìm phòng: khoảng ngày hợp lệ ⇒ soNgay = tra − nhan', () => {
+  const nhan = themNgay(1);
+  const tra = themNgay(4);
+  const result = validatePhongCongKhaiListQuery({ nhan, tra });
+  assert.equal(result.nhan, nhan);
+  assert.equal(result.tra, tra);
+  assert.equal(result.soNgay, 3);
+});
+
+test('tìm phòng: nhận = trả ⇒ 1 ngày, tra được đẩy sang ngày kế', () => {
+  const nhan = themNgay(2);
+  const result = validatePhongCongKhaiListQuery({ nhan, tra: nhan });
+  assert.equal(result.nhan, nhan);
+  assert.equal(result.tra, nextDateOnly(nhan));
+  assert.equal(result.soNgay, 1);
+});
+
+test('tìm phòng: chỉ gửi một trong hai ngày ⇒ 422 ở ngày còn thiếu', () => {
+  const nhan = themNgay(1);
+  assert.throws(() => validatePhongCongKhaiListQuery({ nhan }), laLoi422('tra'));
+  assert.throws(() => validatePhongCongKhaiListQuery({ tra: nhan }), laLoi422('nhan'));
+});
+
+test('tìm phòng: ngày trả trước ngày nhận ⇒ 422', () => {
+  assert.throws(
+    () => validatePhongCongKhaiListQuery({ nhan: themNgay(3), tra: themNgay(1) }),
+    laLoi422('tra')
+  );
+});
+
+test('tìm phòng: ngày nhận trước hôm nay ⇒ 422', () => {
+  assert.throws(
+    () =>
+      validatePhongCongKhaiListQuery({
+        nhan: previousDateOnly(new Date()),
+        tra: themNgay(1),
+      }),
+    laLoi422('nhan')
+  );
+});
+
+test('tìm phòng: khoảng quá 30 ngày ⇒ 422', () => {
+  assert.throws(
+    () => validatePhongCongKhaiListQuery({ nhan: themNgay(1), tra: themNgay(32) }),
+    laLoi422('tra')
+  );
+});
+
+test('tìm phòng: ngày không có trong lịch (31/02) ⇒ 422', () => {
+  assert.throws(
+    () => validatePhongCongKhaiListQuery({ nhan: '2026-02-31', tra: '2026-02-31' }),
+    laLoi422('nhan')
+  );
+});
+
+test('tìm phòng: số người/số phòng hợp lệ trả về number', () => {
+  const result = validatePhongCongKhaiListQuery({ soNguoi: '4', soPhong: '2' });
+  assert.equal(result.soNguoi, 4);
+  assert.equal(result.soPhong, 2);
+});
+
+test('tìm phòng: số người/số phòng ngoài khoảng hoặc không nguyên ⇒ 422', () => {
+  assert.throws(() => validatePhongCongKhaiListQuery({ soNguoi: '0' }), laLoi422('soNguoi'));
+  assert.throws(() => validatePhongCongKhaiListQuery({ soNguoi: '51' }), laLoi422('soNguoi'));
+  assert.throws(() => validatePhongCongKhaiListQuery({ soPhong: '0' }), laLoi422('soPhong'));
+  assert.throws(() => validatePhongCongKhaiListQuery({ soPhong: '11' }), laLoi422('soPhong'));
+  assert.throws(() => validatePhongCongKhaiListQuery({ soPhong: '1.5' }), laLoi422('soPhong'));
+});
+
+test('gợi ý điểm đến: mặc định từ khoá rỗng', () => {
+  assert.deepEqual(validateDiemDenQuery({}), { q: '' });
+  assert.deepEqual(validateDiemDenQuery({ q: '  nha trang ' }), { q: 'nha trang' });
+});
+
+test('gợi ý điểm đến: từ khoá > 50 ký tự ⇒ 422', () => {
+  assert.throws(() => validateDiemDenQuery({ q: 'a'.repeat(51) }), laLoi422('q'));
 });

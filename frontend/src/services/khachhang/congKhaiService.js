@@ -8,6 +8,13 @@ export const phongCongKhaiService = {
   getDanhSach: (params) =>
     axiosClient.get("/cong-khai/phong", { params }).then(unwrapPage),
 
+  /**
+   * GET /cong-khai/diem-den?q= — gợi ý tỉnh/thành + khách sạn đang có phòng công khai
+   * cho ô “Điểm đến” (UC-KH-TIMKIEM-01). Trả `{ q, items }`.
+   */
+  getDiemDen: (params) =>
+    axiosClient.get("/cong-khai/diem-den", { params }).then(unwrap),
+
   /** GET /cong-khai/phong/:phongMa?soNgay=14 */
   getChiTiet: (phongMa, params) =>
     axiosClient

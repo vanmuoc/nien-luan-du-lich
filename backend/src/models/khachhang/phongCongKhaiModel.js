@@ -63,6 +63,65 @@ const COT_CONG_KHAI = `
 const SELECT_CONG_KHAI = `SELECT ${COT_CONG_KHAI} ${FROM_CONG_KHAI}`;
 
 /**
+ * Số phòng **vật lý** của nhóm mà phòng bán được đang đại diện — cùng luật với
+ * `PhongDaDatModel.getPhongVatLyTheoPhongBan` (TON-01) nên trần bán ở danh sách không lệch
+ * trần bán ở trang chi tiết và lúc tạo đơn.
+ */
+const SO_PHONG_VAT_LY = `(SELECT COUNT(*)::int
+           FROM phong v
+          WHERE (p.is_dai_dien IS TRUE
+                 AND p.nhom_phong_ma IS NOT NULL
+                 AND v.nhom_phong_ma = p.nhom_phong_ma
+                 AND v.is_dai_dien IS NOT TRUE)
+             OR (p.is_dai_dien IS NOT TRUE AND v.phong_ma = p.phong_ma))`;
+
+/**
+ * Điều kiện “phòng còn bán được **mỗi ngày** trong `[nhan, tra)` ít nhất `soPhong` suất”.
+ *
+ * Dùng đúng quy tắc của luồng đặt phòng, không tạo nguồn số liệu thứ hai
+ * (UC-KH-TIMKIEM-01 §5):
+ * - mỗi (khung giờ, ngày) lấy **một** dòng giá `MẶC ĐỊNH` có `gp_giathue > 0` phủ ngày đó,
+ *   chọn `gp_ngaybatdau` lớn nhất rồi `gp_id` lớn nhất — giống `chonDongGia`;
+ * - trần bán = `min(so_luong, số phòng vật lý)` — giống `tranBanThucTe`;
+ * - còn lại = `GREATEST(trần − ptn_daban, 0)` — giống `conLaiPhong`;
+ * - ngày không có dòng giá ⇒ không đạt (không hứa bán được).
+ *
+ * @param {number} pNhan chỉ số tham số `$` của ngày nhận
+ * @param {number} pTra chỉ số tham số `$` của ngày trả (không tính ngày này)
+ * @param {number} pPhong chỉ số tham số `$` của số phòng cần
+ */
+function whereConPhong(pNhan, pTra, pPhong) {
+  return `NOT EXISTS (
+           SELECT 1
+             FROM generate_series($${pNhan}::date, $${pTra}::date - 1, INTERVAL '1 day') AS d(ngay)
+            WHERE NOT EXISTS (
+              SELECT 1
+                FROM (
+                  SELECT DISTINCT ON (g.kg_ma) g.kg_ma, g.so_luong
+                    FROM gia_phong g
+                   WHERE g.phong_ma = p.phong_ma
+                     AND g.gp_ten_dot = 'MẶC ĐỊNH'
+                     AND g.gp_giathue > 0
+                     AND (g.gp_ngaybatdau IS NULL OR g.gp_ngaybatdau <= d.ngay)
+                     AND (g.gp_ngayketthuc IS NULL OR g.gp_ngayketthuc >= d.ngay)
+                   ORDER BY g.kg_ma, g.gp_ngaybatdau DESC NULLS LAST, g.gp_id DESC
+                ) g
+                LEFT JOIN phong_ton_ngay tn
+                  ON tn.phong_ma = p.phong_ma
+                 AND tn.kg_ma = g.kg_ma
+                 AND tn.ptn_ngay = d.ngay
+                LEFT JOIN LATERAL (SELECT ${SO_PHONG_VAT_LY} AS so_phong) vl ON TRUE
+               WHERE GREATEST(
+                       (CASE WHEN vl.so_phong > 0
+                             THEN LEAST(COALESCE(g.so_luong, 1), vl.so_phong)
+                             ELSE COALESCE(g.so_luong, 1) END)
+                       - COALESCE(tn.ptn_daban, 0), 0) >= $${pPhong}
+            )
+         )`;
+}
+
+
+/**
  * `dichvuks` không có cột `ks_ma`: dịch vụ thuộc một khách sạn khi nó đang phục vụ **ít nhất một khu**
  * của khách sạn đó (`dichvuks_khu → khu.ks_ma`). Một dịch vụ phục vụ nhiều khu vẫn chỉ là **một**
  * dòng ở danh sách công khai (dùng `EXISTS`, không `JOIN` để không nhân dòng).
@@ -104,11 +163,15 @@ const PhongCongKhaiModel = {
    * Danh sách phòng công khai, phân trang phía server (PERF-07).
    *
    * `ks`/`dmp` là filter của trang khách sạn (UC-KH-KHACHSAN-01 §4) — kết hợp AND với `q` và `tinh`.
+   * `nhan`/`tra`/`soPhong`/`soNguoi` là bộ lọc thanh tìm kiếm (UC-KH-TIMKIEM-01 §5):
+   * - `nhan`+`tra`: mỗi ngày trong `[nhan, tra)` phải còn ít nhất `soPhong` suất của **một** khung giờ;
+   * - `soNguoi`: `phong_succhua × soPhong >= soNguoi` (soPhong mặc định 1).
    *
    * @param {{limit:number, offset:number, q?:string|null, tinh?:string|null,
-   *          ks?:string|null, dmp?:string|null}} paging
+   *          ks?:string|null, dmp?:string|null, nhan?:string|null, tra?:string|null,
+   *          soPhong?:number|null, soNguoi?:number|null}} paging
    */
-  listCongKhai: async ({ limit, offset, q, tinh, ks, dmp }) => {
+  listCongKhai: async ({ limit, offset, q, tinh, ks, dmp, nhan, tra, soPhong, soNguoi }) => {
     const params = [];
     const clauses = [WHERE_CONG_KHAI];
 
@@ -130,6 +193,24 @@ const PhongCongKhaiModel = {
     if (dmp) {
       params.push(dmp);
       clauses.push(`p.dmp_ma = $${params.length}`);
+    }
+
+    const soPhongCan = Math.max(1, Number(soPhong) || 1);
+
+    if (nhan && tra) {
+      params.push(nhan);
+      const pNhan = params.length;
+      params.push(tra);
+      const pTra = params.length;
+      params.push(soPhongCan);
+      clauses.push(whereConPhong(pNhan, pTra, params.length));
+    }
+
+    if (soNguoi) {
+      params.push(soNguoi);
+      const pNguoi = params.length;
+      params.push(soPhongCan);
+      clauses.push(`p.phong_succhua * $${params.length} >= $${pNguoi}`);
     }
 
     const where = `WHERE ${clauses.join(' AND ')}`;

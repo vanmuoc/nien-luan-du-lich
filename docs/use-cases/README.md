@@ -38,6 +38,7 @@ Mỗi UC có đủ 13 mục §0–§12, theo `_TEMPLATE.md`. Mục không áp d�
 | `KIENNGHI` | `kiennghi`, `trang_thai_kien_nghi`, `kiennghi_traodoi`, `kiennghi_hinhanh`, `kiennghi_tepdinhkem` - `/admin/kien-nghi`, `/hotel/kien-nghi` |
 | `KHUNGGIO` | `phong_khung_gio`, `gia_phong` - `/hotel/khung-gio` |
 | `DATPHONG` | `gia_phong`, `phong_ton_ngay`, `dichvuks`, `dichvutonngay`, `gia_dich_vu`, `hoadonkhachsan`, `chitiethd_phong`, `chitiethd_dvks`, `chitiettrangthai_hdks` — `/phong/:phongMa`, `/hotel/dat-phong` |
+| `TIMKIEM` | `phong`, `gia_phong`, `phong_ton_ngay`, `khachsan`, `xa`, `tinh` — `/phong` |
 | `TRACUU` | `phong_da_dat`, `phong`, `phong_khung_gio`, `gia_phong`, `phong_ton_ngay`, `hoadonkhachsan`, `chitiethd_phong`, `dichvuks`, `dichvutonngay` — `/hotel/tra-cuu-phong` |
 | `DANHGIA` | `danhgiaphong`, `danhgiadichvuks`, `danhgiakhachsan`, `hinhanhdanhgiaphong`, `hinhanhdanhgiadichvuks`, `hinhanhdanhgiakhachsan`, `hoadonkhachsan`, `phong`, `dichvuks` — `/tai-khoan/don-hang/:hdksMa`, `/hotel/danh-gia`, `/phong/:phongMa`, `/khachsan/:ksMa` |
 | `TAIKHOAN` | `khachhang`, `dia_chi`, `xa`, `tinh` — `/login`, `/register`, `/tai-khoan/*` |
@@ -75,6 +76,7 @@ Mỗi UC có đủ 13 mục §0–§12, theo `_TEMPLATE.md`. Mục không áp d�
 | `UC-KH-PHONG-01` | Danh sách + chi tiết phòng công khai (chỉ phòng `TTDP03`) | `GET /api/cong-khai/phong`, `GET /api/cong-khai/phong/:ma` | `/phong`, `/phong/:phongMa` | `implemented` |
 | `UC-KH-PHONG-02` | Dịch vụ của khu hiển thị khi khách xem chi tiết phòng | `GET /api/cong-khai/phong/:ma` (thêm `khu`, `dichVu`) | `/phong/:phongMa` | `implemented` |
 | `UC-KH-KHACHSAN-01` | Trang khách sạn công khai: tab Phòng (lưới phòng phân trang server + chip lọc danh mục phòng, tìm theo tên/số phòng) và tab Dịch vụ (lưới dịch vụ phân trang + chip lọc danh mục dịch vụ, popup chi tiết); ảnh bìa lấy ảnh giới thiệu khách sạn | `GET /api/cong-khai/khachsan/:ksMa`, `GET /api/cong-khai/khachsan/:ksMa/dich-vu`, `GET /api/cong-khai/phong?ks=&dmp=&q=&page=&pageSize=` | `/khachsan/:ksMa`, `/phong?ks=&dmp=` | `implemented` |
+| `UC-KH-TIMKIEM-01` | Tìm phòng theo điểm đến (tỉnh/thành hoặc khách sạn), ngày nhận–trả và số phòng/số người; gợi ý điểm đến không dấu | `GET /api/cong-khai/phong?q=&ks=&tinh=&nhan=&tra=&soPhong=&soNguoi=`, `GET /api/cong-khai/diem-den?q=` | `/phong` (hero + thanh tìm kiếm) | `implemented` |
 | `UC-KH-DATPHONG-01` | Chọn khung giờ + chọn dịch vụ kèm số lượng, tạm tính = tiền phòng + tiền dịch vụ | Không có API mới (dùng `GET /api/cong-khai/phong/:ma`) | `/phong/:phongMa` | `implemented` |
 | `UC-KH-DATPHONG-02` | Tồn dịch vụ theo (dịch vụ, ngày): chip ngày còn chỗ, chặn vượt tồn | `GET /api/cong-khai/phong/:ma` (thêm `ton_theo_ngay`) | `/phong/:phongMa`, `/hotel/dich-vu` | `implemented` |
 | `UC-KH-DATPHONG-03` | Đặt phòng + dịch vụ trong một đơn, trừ tồn theo (phòng, khung giờ, ngày); tạo đơn xong hiện QR ngay | `POST /api/auth/customer/orders`, `GET /api/auth/customer/orders/:hdksMa` | `/phong/:phongMa` (popup xác nhận → QR) | `implemented` |

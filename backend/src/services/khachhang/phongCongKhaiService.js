@@ -86,8 +86,13 @@ function gomAnhTheoDichVu(rows = []) {
 const PhongCongKhaiService = {
   /**
    * Danh sách phòng công khai (phân trang phía server).
+   *
+   * `nhan`/`tra`/`soPhong`/`soNguoi` là bộ lọc thanh tìm kiếm (UC-KH-TIMKIEM-01);
+   * service chỉ chuyển tiếp — điều kiện SQL nằm ở model để `total` và `data` cùng một nguồn.
+   *
    * @param {{page?:number, pageSize?:number, limit:number, offset:number, q?:string|null,
-   *          tinh?:string|null, ks?:string|null, dmp?:string|null}} query
+   *          tinh?:string|null, ks?:string|null, dmp?:string|null, nhan?:string|null,
+   *          tra?:string|null, soPhong?:number|null, soNguoi?:number|null}} query
    */
   getDanhSachPhong: async (query) => {
     const { items, total } = await PhongCongKhaiModel.listCongKhai({
@@ -97,6 +102,10 @@ const PhongCongKhaiService = {
       tinh: query.tinh,
       ks: query.ks,
       dmp: query.dmp,
+      nhan: query.nhan,
+      tra: query.tra,
+      soPhong: query.soPhong,
+      soNguoi: query.soNguoi,
     });
 
     const maPhong = items.map((row) => row.phong_ma);
