@@ -1,5 +1,6 @@
 // src/components/san/DuyetPhongStatusModal.jsx
 import { moTaPhong } from "../../utils/nhanPhong";
+import { useEffect } from "react";
 /**
  * Hộp thoại xác nhận duyệt / đình chỉ một phòng.
  * Component chỉ nhận props, không gọi API (FE-AR-01..03).
@@ -22,13 +23,26 @@ const DuyetPhongStatusModal = ({
   onFeedbackChange,
   onSubmit,
 }) => {
+  // A11Y-04: đóng hộp thoại bằng `Esc`.
+  useEffect(() => {
+    if (!phong) return undefined;
+    const onKey = (event) => {
+      if (event.key === "Escape") onClose?.();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [phong, onClose]);
+
   if (!phong) return null;
 
   const isApprove = actionType === "TTDP03";
 
   return (
-    <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
-      <div className="bg-surface-container-lowest rounded-xl p-6 w-full max-w-md max-h-[90dvh] overflow-y-auto shadow-2xl animate-fade-in">
+    <div
+      className="fixed inset-y-0 right-0 z-[110] flex items-center justify-center bg-black/40 backdrop-blur-sm p-4"
+      style={{ left: "var(--sidebar-offset, 0px)" }}
+    >
+      <div className="bg-surface-container-lowest rounded-xl p-6 w-full max-w-md max-h-[80dvh] overflow-y-auto shadow-2xl animate-fade-in">
         <h3 className="font-bold text-lg mb-2">
           {isApprove ? "Phê duyệt" : "Đình chỉ"}:{" "}
           <span className="text-blue-600">{moTaPhong(phong)}</span>

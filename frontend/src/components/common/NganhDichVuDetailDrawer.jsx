@@ -1,6 +1,16 @@
 import ImageThumb from "./ImageThumb";
+import { useEffect } from "react";
 
 const NganhDichVuDetailDrawer = ({ isOpen, onClose, category }) => {
+  useEffect(() => {
+    if (!isOpen || !category) return undefined;
+    const onKey = (event) => {
+      if (event.key === "Escape") onClose?.();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [isOpen, category, onClose]);
+
   if (!category) return null;
 
   const formatFee = (fee) => {
@@ -9,10 +19,16 @@ const NganhDichVuDetailDrawer = ({ isOpen, onClose, category }) => {
   };
 
   return (
-    <>
+    <div
+      className={`fixed inset-y-0 right-0 z-40 flex items-center justify-center ${
+        isOpen ? "" : "pointer-events-none"
+      }`}
+      style={{ left: "var(--sidebar-offset, 0px)" }}
+      inert={!isOpen}
+    >
       {/* Backdrop */}
       <div
-        className={`fixed inset-0 bg-[#0F172A]/40 backdrop-blur-[2px] z-40 transition-opacity duration-300 ${
+        className={`absolute inset-0 bg-[#0F172A]/40 backdrop-blur-[2px] transition-opacity duration-300 ${
           isOpen
             ? "opacity-100 pointer-events-auto"
             : "opacity-0 pointer-events-none"
@@ -20,11 +36,14 @@ const NganhDichVuDetailDrawer = ({ isOpen, onClose, category }) => {
         onClick={onClose}
       ></div>
 
-      {/* Panel */}
+      {/* Popup giữa vùng nội dung, cao theo nội dung (trần 80dvh) */}
       <aside
-        className={`fixed top-0 right-0 h-dvh w-full max-w-[90vw] sm:max-w-[400px] bg-surface-container-lowest border-l border-outline-variant shadow-2xl z-50 flex flex-col transition-transform duration-300 transform ${
-          isOpen ? "translate-x-0" : "translate-x-full"
+        className={`relative z-10 flex max-h-[80dvh] w-full max-w-[min(92vw,400px)] flex-col overflow-hidden rounded-2xl border border-outline-variant bg-surface-container-lowest shadow-2xl transition-all duration-200 sm:max-w-[min(80%,400px)] ${
+          isOpen ? "scale-100 opacity-100" : "pointer-events-none scale-95 opacity-0"
         }`}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Chi tiết ngành hàng"
       >
         {/* Header */}
         <div className="p-6 border-b border-outline-variant/60 flex items-center justify-between bg-surface-container-low">
@@ -46,7 +65,7 @@ const NganhDichVuDetailDrawer = ({ isOpen, onClose, category }) => {
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-6">
+        <div className="min-h-0 flex-auto overflow-y-auto p-6 space-y-6">
           <div className="flex flex-col items-center justify-center p-6 bg-surface-container-low rounded-xl border border-outline-variant/50 text-center">
             <div className="w-16 h-16 bg-primary/10 text-primary rounded-2xl flex items-center justify-center mb-4">
               <ImageThumb
@@ -121,7 +140,7 @@ const NganhDichVuDetailDrawer = ({ isOpen, onClose, category }) => {
           </button>
         </div>
       </aside>
-    </>
+    </div>
   );
 };
 

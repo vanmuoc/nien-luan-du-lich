@@ -43,7 +43,8 @@ const ConfirmDialog = ({
 
   return (
     <div
-      className="fixed inset-0 z-[70] flex items-center justify-center p-4"
+      className="fixed inset-y-0 right-0 z-[70] flex items-center justify-center p-4"
+      style={{ left: "var(--sidebar-offset, 0px)" }}
       role="dialog"
       aria-modal="true"
       aria-labelledby="confirm-dialog-title"
@@ -53,7 +54,7 @@ const ConfirmDialog = ({
         onClick={onCancel}
       />
 
-      <div className="relative w-full max-w-[90vw] max-h-[90dvh] overflow-y-auto rounded-2xl border border-outline-variant bg-surface-container-lowest p-5 shadow-2xl sm:max-w-md sm:p-6">
+      <div className="relative w-full max-w-[92vw] max-h-[80dvh] overflow-y-auto rounded-2xl border border-outline-variant bg-surface-container-lowest p-5 shadow-2xl sm:max-w-md sm:p-6">
         <div className="flex items-start gap-3">
           <span
             className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${

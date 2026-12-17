@@ -325,6 +325,7 @@ const MaGiamGiaSanCRUD = () => {
         onSubmit={handleSave}
         error={formError}
         submitting={submitting}
+        size="xl"
       >
         <VoucherForm
           formData={formData}

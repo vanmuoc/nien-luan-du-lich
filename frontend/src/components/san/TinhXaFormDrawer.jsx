@@ -32,6 +32,7 @@ const TinhXaFormDrawer = ({
       isEditing={isEditing}
       error={error}
       submitting={submitting}
+      size={isTinh ? "md" : "xl"}
     >
       {isTinh ? (
         <>

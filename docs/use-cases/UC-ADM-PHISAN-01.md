@@ -117,6 +117,7 @@ Khách sạn có **15 ngày** kể từ lúc khách thanh toán xong một đơn
 6. Muốn lập ngay không chờ lượt quét: bấm **Lập phiếu đến hạn** ⇒ `POST /api/phi-san/chot` (kèm hộp xác nhận).
 7. Bấm một phiếu ⇒ `/admin/phi-san/:ttpsMa`: xem hạn trả, QR, số tiền, nội dung, tài khoản snapshot và danh sách đơn trong phiếu (phân trang server, có hạn + số ngày trễ từng đơn).
 8. Khách sạn mở “Phí sàn phải trả”, quét QR (hoặc bấm **Trả ngay** nếu muốn trả sớm) và chuyển đúng số tiền/nội dung; SePay gọi `POST /api/webhook/sepay/stmdt/:stmdtlMa/:nhgMa` ⇒ phiếu sang `DA_THANH_TOAN` + `ttps_thoidiemtt`, `ttps_ma_giaodich`, `ttps_congtt = 'SEPAY'`.
+9. **Tài khoản dùng chung** (dev: khách sạn `KS0000001` và sàn `ST00000002` cùng dùng `0798239093`): SePay chỉ có một webhook cho tài khoản đó nên đặt URL về **webhook khách sạn** `…/api/webhook/sepay/ks/KS0000001/NHG10`; luồng nhận `PT########` vẫn chạy — ghi nhận khi tiền vào đúng `ttps_sotaikhoan` và đủ `ttps_sotien` (`PHISAN-09`).
 
 ## §7. Luồng thay thế
 
@@ -127,10 +128,11 @@ Khách sạn có **15 ngày** kể từ lúc khách thanh toán xong một đơn
 | A3 | Sàn chưa cấu hình tài khoản | Phiếu vẫn lập (`ttps_nhg_ma = NULL`), chưa có QR; khi cấu hình xong, lần xem chi tiết đầu **bù** snapshot một lần |
 | A4 | Webhook báo thiếu tiền | Giữ `CHUA_THANH_TOAN`, ghi log `THIEU_TIEN`; không ghi nhận một phần |
 | A5 | Chuyển thừa tiền | Ghi nhận `DA_THANH_TOAN` (không hoàn lại tự động — người chuyển dư liên hệ sàn) |
-| A6 | SePay gửi lại cùng một giao dịch | `whl_sepay_id` UNIQUE ⇒ trả `200 { success: true }`, không cộng tiền lần hai |
+| A6 | SePay gửi lại cùng một giao dịch | Lần trước **đã thu** (`THANH_CONG`/`TRUNG`/`DA_HUY_HOAN_TIEN`) ⇒ trả `200`, không cộng tiền lần hai. Lần trước **chưa thu** (`KHONG_TIM_THAY`, `THIEU_TIEN`, `SAI_TAIKHOAN`, `THIEU_CAU_HINH`, `LOI`…) ⇒ **xử lý lại** trên dòng log cũ (`nenXuLyLai`) — sửa cấu hình/xong URL rồi gửi lại là phiếu tự tất toán |
 | A7 | Admin của sàn khác mở sổ | `GET /` trả danh sách rỗng + `duoc_thu: false`; `POST /chot`, xem chi tiết trả `403` |
 | A8 | Đơn bị huỷ/hoàn tiền **sau** khi khách đã trả | Chưa xử lý: phiếu giữ nguyên số đã chốt (xem §11, `PHISAN-12`) |
 | A9 | Khách sạn trả trước hạn | Phiếu gom mọi đơn chưa trả; hạn phiếu = hạn sớm nhất; không có đơn trễ |
+| A10 | Sàn và khách sạn **dùng chung một tài khoản** nhận tiền | Webhook khách sạn `…/sepay/ks/:ksMa/:nhgMa` cũng nhận `PT########`: ghi nhận khi `payload.accountNumber` = `ttps_sotaikhoan` của phiếu và đủ tiền; sai tài khoản ⇒ `SAI_TAIKHOAN`, thiếu ⇒ `THIEU_TIEN` |
 
 ## §8. Luồng lỗi
 
@@ -155,10 +157,10 @@ Webhook **luôn** trả `200 { success: true }` cho các trường hợp đã x�
 |---|---|
 | Route | `src/routes/san/phiSanThuRoutes.js`, `src/routes/san/taiKhoanNhanTienSanRoutes.js`, `src/routes/webhookSepayRoutes.js`; mount `app.use('/api/phi-san' …)`, `app.use('/api/tai-khoan-nhan-tien-san' …)` trong `server.js` |
 | Controller | `src/controllers/san/phiSanThuController.js` (`chotDenHan`), `src/controllers/san/taiKhoanNhanTienSanController.js`, `src/controllers/webhookSepayController.js` (`nhanPhiSan`) |
-| Service | `src/services/san/phiSanThuService.js` (`lapPhieuDenHan`, `quetDenHan`, `lapPhieuNgay`, `layDonCuaPhieu`, `chuanBiThanhToan`, `kemQr`), `src/services/san/taiKhoanNhanTienSanService.js`, `src/services/shared/webhookSepayService.js` (`nhanWebhookPhiSan`) |
-| Model | `src/models/shared/phieuThuPhiSanModel.js` (`khoaDonChuaThu`, `ganDonVaoPhieu`, `nhomDonDenHan`, `donChuaLapPhieu`), `src/models/shared/thanhToanModel.js` (`capNhatDonDaThanhToan` đặt `hdks_phisan_han`), `src/models/san/taiKhoanNhanTienSanModel.js` |
+| Service | `src/services/san/phiSanThuService.js` (`lapPhieuDenHan`, `quetDenHan`, `lapPhieuNgay`, `layDonCuaPhieu`, `chuanBiThanhToan`, `kemQr`), `src/services/san/taiKhoanNhanTienSanService.js`, `src/services/shared/webhookSepayService.js` (`nhanWebhookPhiSan`, `xuLyPhieuThuChungTaiKhoan` — nhận `PT…` trên webhook khách sạn) |
+| Model | `src/models/shared/phieuThuPhiSanModel.js` (`khoaDonChuaThu`, `ganDonVaoPhieu`, `nhomDonDenHan`, `donChuaLapPhieu`), `src/models/shared/thanhToanModel.js` (`capNhatDonDaThanhToan` đặt `hdks_phisan_han`, `getLogTheoSePayId`), `src/models/san/taiKhoanNhanTienSanModel.js` |
 | Validator | `src/validators/san/phiSanValidator.js` (lọc `han`), `src/validators/san/taiKhoanNhanTienSanValidator.js` |
-| Hàm thuần | `src/shared/constants/phiSan.js` (`SO_NGAY_HAN_PHI_SAN`, `HAN_*`), `src/shared/utils/vietqr.js` (`timMaPhieuThu`, `buildQrUrl`), `src/shared/utils/codeGenerator.js` (`PT########`) |
+| Hàm thuần | `src/shared/constants/phiSan.js` (`SO_NGAY_HAN_PHI_SAN`, `HAN_*`), `src/shared/constants/webhook.js` (`KET_QUA`, `nenXuLyLai` — gửi lại thì xử lý lại hay bỏ qua), `src/shared/utils/vietqr.js` (`timMaPhieuThu`, `buildQrUrl`), `src/shared/utils/codeGenerator.js` (`PT########`) |
 | Frontend | `src/pages/admin/PhiSanThu.jsx`, `src/pages/admin/ChiTietPhieuThu.jsx`, `src/pages/admin/TaiKhoanNhanTienSan.jsx`, `src/hooks/usePhiSanThu.js`, `src/hooks/useChiTietPhieuThu.js`, `src/hooks/useTaiKhoanNhanTienSan.js`, `src/services/san/phiSanThuService.js`, `src/services/san/taiKhoanNhanTienSanService.js`, `src/components/common/TaiKhoanNhanTienSection.jsx`, `src/routes/AdminRoutes.jsx`, `src/pages/admin/Dashboard.jsx` |
 | CSDL | `db/migrations/017_phi_san_thu.sql`, `db/migrations/018_phi_san_han_tra.sql`, `db/migrations/020_phi_san_han_qr.sql` (+ `.down.sql`) |
 
@@ -171,7 +173,9 @@ Webhook **luôn** trả `200 { success: true }` cho các trường hợp đã x�
 - [ ] Given sàn chưa cấu hình tài khoản, when lập phiếu, then phiếu có `ttps_nhg_ma = NULL` và chi tiết trả `qr_url = null`; sau khi thêm tài khoản mặc định, mở lại chi tiết ⇒ `qr_url` có và `ttps_sotaikhoan` được ghi đúng một lần.
 - [ ] Given webhook hợp lệ chuyển đủ tiền với nội dung `PT00000001 KS00000002`, then phiếu sang `DA_THANH_TOAN`, `ttps_thoidiemtt` có giá trị, log `THANH_CONG`.
 - [ ] Given webhook chuyển **thiếu** tiền, then phiếu vẫn `CHUA_THANH_TOAN` và log `THIEU_TIEN`.
-- [ ] Given gửi lại cùng `id` giao dịch SePay, then HTTP `200` và không cộng tiền lần hai.
+- [ ] Given gửi lại cùng `id` giao dịch SePay **đã thu** (`THANH_CONG`), then HTTP `200` và không cộng tiền lần hai.
+- [ ] Given giao dịch phí sàn rơi vào webhook khách sạn khi lần trước log `KHONG_TIM_THAY`, when SePay gửi lại (sau khi xong URL), then xử lý lại trên dòng log cũ và phiếu sang `DA_THANH_TOAN`.
+- [ ] Given webhook khách sạn nhận nội dung `PT00000001 KS0000001` với `accountNumber` = `ttps_sotaikhoan` và đủ tiền, then phiếu `DA_THANH_TOAN`; sai số tài khoản ⇒ `SAI_TAIKHOAN`, thiếu tiền ⇒ `THIEU_TIEN`.
 - [ ] Given phiếu quá hạn chưa trả, when lọc `han=QUA_HAN`, then thấy đúng phiếu đó với `tre: true` và `so_ngay_tre > 0`.
 - [ ] Given admin của `ST00000001`, when mở `/admin/phi-san`, then thấy thông báo “không phải sàn gốc” và danh sách rỗng (không 500); `POST /chot` trả `403`.
 - [ ] Không endpoint nào trả `ttnt_stmdtl_webhook_secret`; URL webhook dựng từ `getBaseUrl(req)` (đúng domain tunnel).

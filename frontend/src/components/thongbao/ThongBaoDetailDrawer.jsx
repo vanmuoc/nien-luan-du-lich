@@ -1,4 +1,5 @@
 // src/components/thongbao/ThongBaoDetailDrawer.jsx
+import { useEffect } from 'react';
 import { assetUrl } from '../../config/assets';
 import ImageThumb from '../common/ImageThumb';
 import { formatBytes } from '../../utils/fileSize';
@@ -44,13 +45,25 @@ const ThongBaoDetailDrawer = ({
   onRetry,
   showRecipients = false,
 }) => {
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const onKey = (event) => {
+      if (event.key === 'Escape') onClose?.();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen, onClose]);
+
   const hinhAnh = data?.hinh_anh || [];
   const tepDinhKem = data?.tep_dinh_kem || [];
   const khachSan = data?.khach_san || [];
 
   return (
     <div
-      className={`fixed inset-0 z-40 overflow-hidden ${isOpen ? '' : 'pointer-events-none'}`}
+      className={`fixed inset-y-0 right-0 z-40 flex items-center justify-center overflow-hidden ${
+        isOpen ? '' : 'pointer-events-none'
+      }`}
+      style={{ left: 'var(--sidebar-offset, 0px)' }}
       inert={!isOpen}
     >
       <div
@@ -61,8 +74,8 @@ const ThongBaoDetailDrawer = ({
       />
 
       <aside
-        className={`absolute top-0 right-0 flex h-dvh w-full max-w-[90vw] flex-col border-l border-outline-variant bg-surface-container-lowest shadow-2xl transition-transform duration-300 sm:max-w-[720px] ${
-          isOpen ? 'translate-x-0' : 'translate-x-full'
+        className={`relative flex max-h-[80dvh] w-full max-w-[min(92vw,720px)] flex-col overflow-hidden rounded-2xl border border-outline-variant bg-surface-container-lowest shadow-2xl transition-all duration-200 sm:max-w-[min(80%,720px)] ${
+          isOpen ? 'scale-100 opacity-100' : 'scale-95 opacity-0'
         }`}
         role="dialog"
         aria-modal="true"
@@ -87,7 +100,7 @@ const ThongBaoDetailDrawer = ({
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6">
+        <div className="min-h-0 flex-auto overflow-y-auto p-4 sm:p-6">
           {loading ? (
             <div className="space-y-3" aria-live="polite">
               <div className="h-6 w-2/3 animate-pulse rounded bg-surface-container" />

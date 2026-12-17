@@ -381,6 +381,7 @@ const PhiChiecKhauCRUD = () => {
         onSubmit={handleSaveCategory}
         error={formError}
         submitting={submitting}
+        size="lg"
       >
         <div className="space-y-4">
           <div>

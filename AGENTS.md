@@ -107,7 +107,10 @@ Giao diện phải dùng được từ **320px đến 3440px**, gồm 27" (2560�
 - Ô lọc luôn chiếm trọn cột và co giãn theo màn hình; **không** đặt trần px cho ô lọc (kể cả 448px).
 - Ô tìm kiếm co giãn theo hàng (`w-full`, `flex-1 min-w-0`); **không** đặt `max-w-md`/trần px cho ô tìm kiếm.
 - Dùng `min-h-dvh`, không `h-screen`/`100vh` cho layout chính.
-- Modal/Drawer: `max-w-[90vw] max-h-[90dvh]`.
+- Modal/Drawer: **nổi giữa vùng nội dung** ở mọi bề rộng (cấm drawer trượt ngang, cấm dính đáy),
+  **cao theo nội dung**, chỉ đặt **trần 80%** vùng nội dung (`max-h-[80dvh]`,
+  `max-w-[min(80%, bậc)]`); mobile `92vw × 88dvh`; cấm `h-dvh`/`h-full`/`h-4/5` cho hộp thoại
+  (`FE-RSP-12`, `FE-RSP-23`).
 - Test ở **100% / 125% / 150% OS scaling**, không chỉ zoom trình duyệt.
 
 Chi tiết đầy đủ: §8.14 (`FE-RSP-01..18`).
@@ -153,22 +156,29 @@ Mỗi task chức năng là **một mạch từ API tới giao diện**, không 
 
 Chi tiết: §10.5 (`E2E-01..07`).
 
-### 3.7. CSDL chỉ đọc — `DB-RO-01..07`
+### 3.7. CSDL: được ghi dữ liệu, cấm đổi cấu trúc — `DB-RO-01..07`
 
-**Mặc định: AI chỉ được ĐỌC CSDL.** Mọi thay đổi CSDL do con người chạy.
+> Chốt 16/12/2026: người dùng cấp quyền cho AI ghi **dữ liệu** (DML), vẫn cấm **DDL**.
 
-- **Được**: `SELECT`, xem schema/`\d`, đếm dòng, `EXPLAIN`, đọc log lỗi.
-- **Cấm** chạy lệnh ghi: `INSERT`, `UPDATE`, `DELETE`, `TRUNCATE`, `CREATE`, `ALTER`, `DROP`, `GRANT`, `REVOKE`, chạy file migration/seed, tạo dữ liệu mồi.
-- Cần đổi CSDL (bảng, cột, index, migration, sửa/xoá dữ liệu) → **đưa cho người dùng**:
+- **Được đọc**: `SELECT`, xem schema/`\d`, đếm dòng, `EXPLAIN`, đọc log lỗi.
+- **Được ghi dữ liệu nghiệp vụ**: `INSERT`, `UPDATE`, `DELETE` — để tạo dữ liệu kiểm thử
+  và dọn sạch sau khi kiểm, kể cả trên DB dev.
+- **Cấm DDL**: `CREATE`, `ALTER`, `DROP`, `TRUNCATE`, `GRANT`, `REVOKE`; cấm thêm/xoá
+  bảng - cột - index, đổi kiểu cột, đổi khoá chính. Cấm đổi `.env`.
+- Cần đổi **cấu trúc** CSDL (bảng, cột, index, migration) → **đưa cho người dùng**:
   1. File SQL/migration đầy đủ trong `backend/db/migrations/` (kèm `.down.sql` nếu schema).
   2. Đúng lệnh cần chạy + lệnh kiểm tra kết quả.
   3. **Dừng, chờ** người dùng báo "đã chạy" (kèm output) rồi mới code/kiểm tiếp.
-- **Cấm** giả định migration đã chạy, cấm báo "đã tạo bảng/đã sửa dữ liệu" khi người dùng chưa chạy.
-- **Cấm** đổi `.env`, xin mật khẩu, dùng tài khoản khác để lấy quyền ghi — kể cả DB dev, kể cả bảng mới.
-- Đọc tối thiểu: chỉ bảng/cột cần cho task; không dump dữ liệu cá nhân, không log mật khẩu/hash/token.
-- Phát hiện dữ liệu sai → báo cáo + đề xuất câu SQL sửa; **không tự sửa**.
-
-Kiểm thử chức năng qua API/UI có thể tạo dữ liệu nghiệp vụ trong phạm vi UC đã duyệt, nhưng phải dọn sạch sau khi kiểm; nếu cần xoá dữ liệu thật hoặc seed hàng loạt → đưa SQL cho người dùng chạy.
+- **Cấm** giả định migration cấu trúc đã chạy, cấm báo "đã tạo bảng/đã thêm cột" khi
+  người dùng chưa chạy.
+- **Cấm** đổi `.env`, xin mật khẩu, mượn tài khoản khác để lấy quyền DDL — kể cả DB dev.
+- Đọc/ghi tối thiểu: chỉ bảng/cột cần cho task; không dump dữ liệu cá nhân, không log
+  mật khẩu/hash/token.
+- Mỗi lần ghi để kiểm thử MUST: trong phạm vi UC đã duyệt, có file SQL trong
+  `backend/db/migrations/` (đánh số, ghi rõ mục đích kiểm thử + file dọn), **dọn sạch
+  sau khi kiểm**.
+- Phát hiện dữ liệu sai → báo cáo + đề xuất câu SQL sửa; sửa/xoá **hàng loạt dữ liệu
+  thật** (seed lại, xoá > ~20 dòng) → đưa SQL cho người dùng chạy.
 
 Chi tiết: §7.5 (`BE-SQL-*`, `DB-RO-01..07`).
 
@@ -331,4 +341,4 @@ Script tự đọc `docs/use-cases/*.md` (bỏ `README.md` và `_TEMPLATE.md`) v
 
 Thiếu mục "Cách kiểm" có output thật = task chưa xong.
 
-**Nếu task cần đổi CSDL:** báo cáo phải có file SQL/migration + đúng lệnh chạy + lệnh kiểm, và ghi rõ **"chờ người dùng chạy"**; không tự chạy, không báo "đã tạo bảng/đã sửa dữ liệu" trước khi người dùng xác nhận (`DB-RO-01..07`).
+**Nếu task cần đổi CẤU TRÚC CSDL (DDL):** báo cáo phải có file SQL/migration + đúng lệnh chạy + lệnh kiểm, và ghi rõ **"chờ người dùng chạy"**; không tự chạy, không báo "đã tạo bảng/đã thêm cột" trước khi người dùng xác nhận (`DB-RO-03..05`). Dữ liệu nghiệp vụ thì AI được tự `INSERT`/`UPDATE`/`DELETE` để kiểm thử, nhưng phải dọn sạch (`DB-RO-02`, `DB-RO-07`).

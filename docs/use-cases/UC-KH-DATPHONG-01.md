@@ -164,7 +164,7 @@ Không có request ghi nào từ khối này nên không có lỗi 4xx/5xx của
 - [ ] Given popup mở khi dịch vụ chưa chọn, When bấm **Chọn ngày còn chỗ**, Then chip ngày đầu tiên còn
   chỗ thành `×1`, dòng số lượng của ngày đó hiện ra, dòng tạm tính cộng đúng 1 suất; **Bỏ chọn** trong
   popup xoá mọi ngày của dịch vụ; **Xong** chỉ đóng popup.
-- [ ] Given bề rộng 320px (iframe), Then popup rộng **90vw**, cao ≤ 90dvh, dính đáy màn hình, thân
+- [ ] Given bề rộng 320px (iframe), Then popup rộng **92vw**, cao theo nội dung (trần 88dvh), **nổi giữa màn hình**, thân
   `overflow-y: auto`, không phần tử nào tràn ngang.
 
 ## §11. Chênh lệch với code hiện tại

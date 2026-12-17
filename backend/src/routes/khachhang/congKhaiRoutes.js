@@ -3,6 +3,7 @@ const express = require('express');
 const router = express.Router();
 
 const CongKhaiController = require('../../controllers/khachhang/congKhaiController');
+const DanhGiaController = require('../../controllers/khachhang/danhGiaController');
 const { validateQuery, validateParam } = require('../../middlewares/validate');
 const {
   validatePhongCongKhaiListQuery,
@@ -10,6 +11,7 @@ const {
   validateKsMaParam,
   validateChiTietPhongQuery,
 } = require('../../validators/khachhang/congKhaiValidator');
+const { validateDanhGiaCongKhaiQuery } = require('../../validators/khachhang/danhGiaValidator');
 
 // Công khai — không cần đăng nhập (UC-KH-PHONG-01, UC-KH-KHACHSAN-01)
 router.get(
@@ -27,6 +29,20 @@ router.get(
   '/khachsan/:ksMa',
   validateParam('ksMa', validateKsMaParam),
   CongKhaiController.getChiTietKhachSan
+);
+
+// Nhận xét công khai của phòng / khách sạn (UC-KH-DANHGIA-02)
+router.get(
+  '/phong/:phongMa/danh-gia',
+  validateParam('phongMa', validatePhongMaParam),
+  validateQuery(validateDanhGiaCongKhaiQuery),
+  DanhGiaController.getPhongCongKhai
+);
+router.get(
+  '/khachsan/:ksMa/danh-gia',
+  validateParam('ksMa', validateKsMaParam),
+  validateQuery(validateDanhGiaCongKhaiQuery),
+  DanhGiaController.getKhachSanCongKhai
 );
 
 module.exports = router;

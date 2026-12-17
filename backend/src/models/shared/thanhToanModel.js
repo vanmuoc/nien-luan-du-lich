@@ -1,5 +1,6 @@
 // src/models/shared/thanhToanModel.js
 const db = require('../../config/db');
+const PhongDaDatModel = require('./phongDaDatModel');
 const { SO_NGAY_HAN_PHI_SAN } = require('../../shared/constants/phiSan');
 
 /**
@@ -227,8 +228,11 @@ const ThanhToanModel = {
   },
 
   /**
-   * Hoàn tồn phòng đã trừ của đơn. Số lượng tính từ bảng chi tiết nên dùng lại được
-   * cho cả luồng huỷ đơn sau này.
+   * Hoàn tồn phòng đã trừ của đơn **và** nhả phòng vật lý đã gán (TON-09).
+   * Số lượng tính từ bảng chi tiết nên dùng lại được cho cả luồng huỷ đơn sau này.
+   *
+   * Xoá dòng `phong_da_dat` trong **cùng** transaction hoàn `phong_ton_ngay`: huỷ đơn,
+   * quá hạn 15 phút, hoàn tiền đều đi qua đây nên không còn đơn nào giữ ô ảo.
    */
   hoanTonPhong: async (client, hdksMa) => {
     await client.query(
@@ -247,6 +251,8 @@ const ThanhToanModel = {
           AND t.ptn_ngay = d.ngay`,
       [hdksMa]
     );
+
+    await PhongDaDatModel.xoaTheoDon(client, hdksMa);
   },
 
   hoanTonDichVu: async (client, hdksMa) => {
@@ -347,6 +353,25 @@ const ThanhToanModel = {
     await client.query(`UPDATE webhook_sepay_log SET whl_sepay_id = NULL WHERE whl_id = $1`, [
       whlId,
     ]);
+  },
+
+  /**
+   * Dòng log của một giao dịch SePay (theo `whl_sepay_id`).
+   *
+   * Dùng khi insert bị `23505`: kết quả lần trước quyết định **bỏ qua** hay **xử lý lại**
+   * (`nenXuLyLai`) — giao dịch phí sàn về lúc webhook còn trỏ nhầm URL vẫn tất toán được
+   * khi SePay gửi lại.
+   */
+  getLogTheoSePayId: async (client, sepayId) => {
+    const { rows } = await client.query(
+      `SELECT whl_id, whl_ketqua, whl_ks_ma, whl_stmdtl_ma
+         FROM webhook_sepay_log
+        WHERE whl_sepay_id = $1
+        ORDER BY whl_id DESC
+        LIMIT 1`,
+      [sepayId]
+    );
+    return rows[0] || null;
   },
 
   capNhatKetQuaLog: async (client, { whlId, ketqua }) => {

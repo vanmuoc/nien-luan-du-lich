@@ -159,7 +159,7 @@ Bắt buộc gửi ít nhất một trong hai trường; `:id` ≤ 10 ký tự.
 | Test | `backend/src/validators/khachsan/hinhAnhPhongValidator.test.js`, `backend/src/validators/khachsan/phongValidator.test.js` (ca `images[]`) |
 | FE Service | `frontend/src/services/khachsan/hinhAnhPhongService.js` — `getByPhong`, `upload`, `add`, `update`, `updateOrder`, `remove` |
 | FE Hook | `frontend/src/hooks/usePhongHinhAnh.js` — `{ data, loading, error, reload }` (state có `key`, không setState đồng bộ trong effect; giữ dữ liệu phòng đang xem khi tải lại để không nháy skeleton) |
-| FE Component | `frontend/src/components/hotel/phong/PhongHinhAnhSection.jsx` (thư viện ảnh + kéo-thả Pointer Events + modal thêm/sửa + trạng thái tải/rỗng/lỗi), `frontend/src/components/hotel/phong/phongShared.jsx` (`buildGalleryImages` gộp ảnh phòng + tiện nghi, `Modal` dùng `max-h-[90dvh]`) |
+| FE Component | `frontend/src/components/hotel/phong/PhongHinhAnhSection.jsx` (thư viện ảnh + kéo-thả Pointer Events + modal thêm/sửa + trạng thái tải/rỗng/lỗi), `frontend/src/components/hotel/phong/phongShared.jsx` (`buildGalleryImages` gộp ảnh phòng + tiện nghi, `Modal` ôm nội dung với trần `max-h-[80dvh]`, nền `p-[4vw] sm:px-[10vw] sm:py-[10dvh]`) |
 | FE Page | `frontend/src/pages/hotel/PhongTangPage.jsx` (`draftImages`, `hinhAnh`, gallery gộp, `handleCreate` gửi `images`) |
 
 ## §10. Tiêu chí nghiệm thu
@@ -180,7 +180,7 @@ Bắt buộc gửi ít nhất một trong hai trường; `:id` ≤ 10 ký tự.
 - [ ] Given đổi thứ tự 3 ảnh trong hộp thoại **Thêm ảnh** rồi lưu, Then ảnh mới lưu theo đúng thứ tự vừa sắp (`haphong_sothutu` tăng dần), ảnh `#1` hiện đầu thư viện.
 - [ ] Given gallery đầu trang, Then ảnh phòng và ảnh tiện nghi cùng hiện, ảnh chính đứng đầu, URL trùng chỉ hiện một lần; checklist “Có ảnh phòng” đạt khi có một trong hai loại.
 - [ ] Given drawer duyệt phòng admin, Then gallery gộp `hinhAnh` + ảnh tiện nghi và không có nút sửa/xoá.
-- [ ] Given màn hình 320 / 375 / 768 / 1024 / 1280 / 1920 / 2560 / 3440px, Then lưới ảnh tăng cột theo mốc, không cuộn ngang; modal `max-w-[90vw] max-h-[90dvh]`.
+- [ ] Given màn hình 320 / 375 / 768 / 1024 / 1280 / 1920 / 2560 / 3440px, Then lưới ảnh tăng cột theo mốc, không cuộn ngang; modal cao theo nội dung, trần `80dvh` và `80%` vùng nội dung.
 - [ ] Given mở trang, Then ảnh dùng `loading="lazy"`; route `/hotel/khu-tang/tang/:tangStt` vẫn lazy + Suspense.
 - [ ] `npm test` (backend), eslint các file đã sửa, `npm run build` (frontend) đều qua.
 

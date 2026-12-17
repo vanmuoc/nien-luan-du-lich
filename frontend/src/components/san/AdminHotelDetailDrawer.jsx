@@ -14,6 +14,16 @@ const AdminHotelDetailDrawer = ({ isOpen, onClose, hotel }) => {
   const [selectedRoom, setSelectedRoom] = useState(null);
   const [isRoomDetailOpen, setIsRoomDetailOpen] = useState(false);
 
+  // A11Y-04: đóng drawer bằng `Esc` (trừ khi đang mở drawer phòng con).
+  useEffect(() => {
+    if (!isOpen || isRoomDetailOpen) return undefined;
+    const onKey = (event) => {
+      if (event.key === "Escape") onClose?.();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [isOpen, isRoomDetailOpen, onClose]);
+
   // Danh sách phòng của khách sạn: phân trang phía server (FE-PAG-01)
   const fetchRooms = useCallback(
     (query) => phongService.getByKhachSan(hotel?.ks_ma, query),
@@ -40,13 +50,16 @@ const AdminHotelDetailDrawer = ({ isOpen, onClose, hotel }) => {
   if (!isOpen || !hotel) return null;
 
   return (
-    <div className="fixed inset-0 z-[100] flex justify-end">
+    <div
+      className="fixed inset-y-0 right-0 z-[100] flex items-center justify-center"
+      style={{ left: "var(--sidebar-offset, 0px)" }}
+    >
       <div
         className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm"
         onClick={onClose}
       />
 
-      <aside className="relative flex h-full w-full max-w-[1000px] flex-col bg-slate-50 shadow-2xl animate-slide-in">
+      <aside className="relative flex max-h-[80dvh] w-full max-w-[min(92vw,900px)] flex-col overflow-hidden rounded-2xl bg-slate-50 shadow-2xl sm:max-w-[min(80%,900px)]">
         <header className="shrink-0 border-b border-slate-200 bg-white px-6 py-4 flex items-center justify-between">
           <div>
             <h2 className="text-2xl font-bold text-slate-900">
@@ -82,7 +95,7 @@ const AdminHotelDetailDrawer = ({ isOpen, onClose, hotel }) => {
         </div>
 
         {/* BODY */}
-        <div className="flex-1 overflow-y-auto">
+        <div className="min-h-0 flex-auto overflow-y-auto">
           {activeTab === "thong-tin" && (
             <HotelProfile isReadOnly={true} ksId={hotel.ks_ma} />
           )}

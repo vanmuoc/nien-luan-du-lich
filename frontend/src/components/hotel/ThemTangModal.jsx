@@ -31,6 +31,16 @@ const ThemTangModal = ({ isOpen, onClose, onSubmit, khuTen }) => {
     }
   }, [isOpen]);
 
+  // A11Y-04: đóng hộp thoại bằng `Esc`.
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const onKey = (event) => {
+      if (event.key === "Escape") onClose?.();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   const soTangSeTao =
@@ -84,12 +94,15 @@ const ThemTangModal = ({ isOpen, onClose, onSubmit, khuTen }) => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div
+      className="fixed inset-y-0 right-0 z-50 flex items-center justify-center p-4"
+      style={{ left: "var(--sidebar-offset, 0px)" }}
+    >
       <div
         className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm"
         onClick={onClose}
       />
-      <div className="relative w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl">
+      <div className="relative max-h-[80dvh] w-full max-w-md overflow-y-auto rounded-2xl bg-white shadow-2xl">
         <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-600">

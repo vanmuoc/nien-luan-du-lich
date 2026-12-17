@@ -1,0 +1,229 @@
+// src/services/khachsan/tonPhongKSService.js
+const TonPhongKSModel = require('../../models/khachsan/tonPhongKSModel');
+const TonDichVuModel = require('../../models/shared/tonDichVuModel');
+const ThanhToanService = require('../khachhang/thanhToanService');
+const { AppError } = require('../../shared/errors/AppError');
+const { buildMeta } = require('../../shared/utils/paging');
+const { dsNgay } = require('../../shared/utils/lichGiaCongKhai');
+const { formatDateOnly } = require('../../shared/utils/dateOnly');
+const { buildTonTheoNgay, gomTonTheoDichVu } = require('../../shared/utils/tonDichVu');
+const { trangThaiO } = require('../../shared/utils/tonPhong');
+const {
+  TT_DA_THANH_TOAN,
+} = require('../../shared/constants/traCuuPhong');
+
+/**
+ * Màn "Tra cứu phòng trống" của khách sạn (UC-KS-TRACUU-01).
+ * Chỉ **đọc**: không đặt hộ, không sửa đơn/bảng giá (TON-19). Việc ghi duy nhất là dòng
+ * gán phòng do luồng đặt/huỷ đơn hiện có tạo và xoá.
+ */
+
+/** Khung giờ → payload hiển thị cột lưới. */
+function moTaKhungGio(kg) {
+  const vao = String(kg.kg_checkin || '');
+  const ra = String(kg.kg_checkout || '');
+  return {
+    kg_ma: kg.kg_ma,
+    kg_ten: kg.kg_ten,
+    gio: `${kg.gio_vao}–${kg.gio_ra}`,
+    // Qua đêm = giờ trả ≤ giờ nhận, hoặc bằng nhau (24 giờ) — cùng quy ước `khungGioChongNhau`.
+    qua_dem: Boolean(vao && ra) && ra <= vao,
+  };
+}
+
+const TonPhongKSService = {
+  /**
+   * Lưới phòng vật lý × khung giờ của **một** ngày + thẻ tổng quan + phân trang server.
+   *
+   * @param {string} ksMa mã khách sạn từ token (`getHotelId`) — BE-AUTH-10
+   * @param {object} query kết quả `validateLuoiQuery`
+   */
+  getLuoi: async (ksMa, query) => {
+    // Đơn quá hạn phải nhả phòng trước khi đọc (TON-11); lỗi quét không làm hỏng trang.
+    await ThanhToanService.quetDonQuaHan();
+
+    const ngay = query.ngay || formatDateOnly(new Date());
+    const boLoc = { ...query, ngay };
+
+    const [khungGioRows, phongList, tongQuan, total, canhBao] = await Promise.all([
+      TonPhongKSModel.getKhungGio(ksMa),
+      TonPhongKSModel.getPhongPage(ksMa, boLoc),
+      TonPhongKSModel.getTongQuan(ksMa, boLoc),
+      TonPhongKSModel.countPhong(ksMa, boLoc),
+      TonPhongKSModel.getCanhBao(ksMa, ngay),
+    ]);
+
+    const banMaList = [...new Set(phongList.map((phong) => phong.ban_ma))];
+    const [ganRows, giaRows] = await Promise.all([
+      TonPhongKSModel.getGanTheoNgay(
+        phongList.map((phong) => phong.phong_ma),
+        ngay
+      ),
+      TonPhongKSModel.getGiaChonTheoNgay(banMaList, ngay),
+    ]);
+
+    // Khoá ô = "phong_ma|kg_ma" / "ban_ma|kg_ma" để tra cứu O(1), không N+1.
+    const ganTheoO = new Map();
+    for (const row of ganRows) ganTheoO.set(`${row.phong_ma}|${row.kg_ma}`, row);
+
+    const tranTheoO = new Map();
+    for (const row of giaRows) tranTheoO.set(`${row.ban_ma}|${row.kg_ma}`, Number(row.tran));
+
+    const items = phongList.map((phong) => {
+      const o = khungGioRows.map((kg) => {
+        const gan = ganTheoO.get(`${phong.phong_ma}|${kg.kg_ma}`) || null;
+        const khoaTran = `${phong.ban_ma}|${kg.kg_ma}`;
+        const tran = tranTheoO.has(khoaTran) ? tranTheoO.get(khoaTran) : null;
+
+        return {
+          kg_ma: kg.kg_ma,
+          trang_thai: trangThaiO({
+            coDon: Boolean(gan),
+            daThanhToan: gan?.hdks_trangthai_tt === TT_DA_THANH_TOAN,
+            daDuyet: phong.da_duyet !== false,
+            tran,
+            soPhongVatLy: phong.so_phong_vat_ly,
+          }),
+          tran,
+          hdks_ma: gan?.hdks_ma ?? null,
+          ten_khach: gan?.hdks_tenkhach ?? null,
+          han_thanh_toan: gan?.hdks_hanthanhtoan ?? null,
+        };
+      });
+
+      return {
+        phong_ma: phong.phong_ma,
+        phong_so: phong.phong_so,
+        phong_ten: phong.phong_ten,
+        phong_succhua: phong.phong_succhua,
+        tang_stt: phong.tang_stt,
+        tang_ten: phong.tang_ten,
+        khu_ma: phong.khu_ma,
+        khu_ten: phong.khu_ten,
+        phong_ban_ma: phong.ban_ma,
+        phong_ban_ten: phong.ban_ten,
+        la_phong_con: phong.ban_ma !== phong.phong_ma,
+        so_phong_vat_ly: phong.so_phong_vat_ly,
+        da_duyet: phong.da_duyet !== false,
+        o,
+      };
+    });
+
+    const mauSo =
+      tongQuan.phong_da_ban + tongQuan.phong_giu_cho + tongQuan.phong_trong;
+    const congSuat =
+      mauSo > 0
+        ? Math.round(
+            ((tongQuan.phong_da_ban + tongQuan.phong_giu_cho) / mauSo) * 1000
+          ) / 10
+        : 0;
+
+    return {
+      items,
+      meta: {
+        ...buildMeta(query, total),
+        ngay,
+        khung_gio: khungGioRows.map(moTaKhungGio),
+        tong_quan: { ...tongQuan, cong_suat: congSuat },
+        canh_bao: canhBao,
+      },
+    };
+  },
+
+  /**
+   * Chi tiết **một** ô (phòng vật lý × khung giờ × ngày) — §5.2.
+   * Phòng/khung giờ không thuộc khách sạn ⇒ `404` (TON-12).
+   */
+  getChiTietO: async (ksMa, query) => {
+    await ThanhToanService.quetDonQuaHan();
+
+    const phong = await TonPhongKSModel.getChiTietPhong(ksMa, query.phong_ma, query.ngay);
+    if (!phong) throw AppError.notFound('Không tìm thấy phòng');
+
+    const kg = await TonPhongKSModel.getKhungGioTheoMa(ksMa, query.kg_ma);
+    if (!kg) throw AppError.notFound('Không tìm thấy khung giờ');
+
+    const [giaRows, don] = await Promise.all([
+      TonPhongKSModel.getGiaChonTheoNgay([phong.ban_ma], query.ngay),
+      TonPhongKSModel.getDonCuaO(query.phong_ma, query.kg_ma, query.ngay),
+    ]);
+
+    const tranRow = giaRows.find((row) => row.kg_ma === kg.kg_ma);
+    const tran = tranRow ? Number(tranRow.tran) : null;
+
+    return {
+      phong: {
+        phong_ma: phong.phong_ma,
+        phong_so: phong.phong_so,
+        phong_ten: phong.phong_ten,
+        khu_ten: phong.khu_ten,
+        tang_ten: phong.tang_ten,
+        phong_ban_ma: phong.ban_ma,
+        phong_ban_ten: phong.ban_ten,
+      },
+      kg: moTaKhungGio(kg),
+      ngay: query.ngay,
+      trang_thai: trangThaiO({
+        coDon: Boolean(don),
+        daThanhToan: don?.hdks_trangthai_tt === TT_DA_THANH_TOAN,
+        daDuyet: phong.da_duyet !== false,
+        tran,
+        soPhongVatLy: phong.so_phong_vat_ly,
+      }),
+      tran,
+      so_phong_vat_ly: phong.so_phong_vat_ly,
+      don: don
+        ? {
+            hdks_ma: don.hdks_ma,
+            hdks_tenkhach: don.hdks_tenkhach,
+            hdks_sdt: don.hdks_sdt,
+            hdks_trangthai_tt: don.hdks_trangthai_tt,
+            hdks_hanthanhtoan: don.hdks_hanthanhtoan,
+            hdks_thoidiemlaphd: don.hdks_thoidiemlaphd,
+            so_phong_vat_ly_cua_don: don.so_phong_vat_ly_cua_don,
+            so_phong_cua_don: don.so_phong_cua_don,
+          }
+        : null,
+    };
+  },
+
+  /**
+   * Bảng dịch vụ × N ngày (mặc định 7) — TON-17.
+   * Dùng đúng `buildTonTheoNgay` + `gomTonTheoDichVu` của màn tồn dịch vụ hiện có để
+   * hai màn không lệch số.
+   */
+  getTonDichVu: async (ksMa, query) => {
+    const tuNgay = query.tu_ngay || formatDateOnly(new Date());
+    const soNgay = query.so_ngay;
+    const ngayList = dsNgay(tuNgay, soNgay);
+    const denNgay = ngayList[ngayList.length - 1];
+
+    const dichVuRows = await TonPhongKSModel.getDichVu(ksMa, query.khu_ma || null);
+    const tonRows = await TonDichVuModel.getTheoKhoang(
+      dichVuRows.map((dv) => dv.dvks_ma),
+      tuNgay,
+      denNgay
+    );
+    const tonTheoDichVu = gomTonTheoDichVu(tonRows);
+
+    const items = dichVuRows.map((dv) => ({
+      dvks_ma: dv.dvks_ma,
+      dvks_ten: dv.dvks_ten,
+      gio_phucvu:
+        dv.gio_bat_dau && dv.gio_ket_thuc ? `${dv.gio_bat_dau}–${dv.gio_ket_thuc}` : null,
+      toi_da: Number(dv.cap) || 0,
+      ton_theo_ngay: buildTonTheoNgay({
+        cap: dv.cap,
+        ngayList,
+        conLaiTheoNgay: tonTheoDichVu.get(dv.dvks_ma),
+      }),
+    }));
+
+    return {
+      items,
+      meta: { tu_ngay: tuNgay, den_ngay: denNgay, so_ngay: soNgay },
+    };
+  },
+};
+
+module.exports = TonPhongKSService;

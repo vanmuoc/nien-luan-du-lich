@@ -3,7 +3,9 @@ import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import ChiTietDon from "../../components/datphong/ChiTietDon";
 import ThanhToanQR from "../../components/datphong/ThanhToanQR";
+import KhoiDanhGiaDon from "../../components/danhgia/KhoiDanhGiaDon";
 import { useChiTietDonDatPhong } from "../../hooks/useChiTietDonDatPhong";
+import { useDanhGiaDon } from "../../hooks/useDanhGiaDon";
 import { coTheThanhToan, formatThoiDiem } from "../../utils/donDatPhong";
 
 /**
@@ -16,6 +18,7 @@ import { coTheThanhToan, formatThoiDiem } from "../../utils/donDatPhong";
 const ChiTietDonHang = () => {
   const { hdksMa } = useParams();
   const { data, loading, error, reload } = useChiTietDonDatPhong(hdksMa);
+  const danhGia = useDanhGiaDon(hdksMa);
   const [moThanhToan, setMoThanhToan] = useState(false);
 
   const quayLai = (
@@ -115,6 +118,18 @@ const ChiTietDonHang = () => {
     <div className="space-y-4">
       {quayLai}
       <ChiTietDon don={data} thanhToanSlot={thanhToanSlot} />
+      <KhoiDanhGiaDon
+        duLieu={danhGia.data}
+        loading={danhGia.loading}
+        error={danhGia.error}
+        gui={danhGia.gui}
+        guiTieuChi={danhGia.guiTieuChi}
+        guiAnhPhong={danhGia.guiAnhPhong}
+        guiAnhDichVu={danhGia.guiAnhDichVu}
+        guiAnhTieuChi={danhGia.guiAnhTieuChi}
+        dangGui={danhGia.dangGui}
+        onRetry={danhGia.reload}
+      />
       <ThanhToanQR
         don={data}
         open={moThanhToan}

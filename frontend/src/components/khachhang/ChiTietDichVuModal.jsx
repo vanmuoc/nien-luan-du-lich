@@ -125,7 +125,7 @@ const ChiTietDichVuModal = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center sm:p-4">
       <div
         className="absolute inset-0 bg-[#0F172A]/50 backdrop-blur-[2px]"
         onClick={onDong}
@@ -137,7 +137,7 @@ const ChiTietDichVuModal = ({
         aria-modal="true"
         aria-labelledby={idTieuDe}
         onKeyDown={onKeyDown}
-        className="relative flex max-h-[90dvh] w-full max-w-[90vw] flex-col overflow-hidden rounded-t-3xl border border-outline-variant/70 bg-surface-container-lowest shadow-2xl sm:max-w-xl sm:rounded-3xl"
+        className="relative flex max-h-[80dvh] w-full max-w-[92vw] flex-col overflow-hidden rounded-2xl border border-outline-variant/70 bg-surface-container-lowest shadow-2xl sm:max-w-[min(80%,36rem)] sm:rounded-3xl"
       >
         <header className="flex items-start justify-between gap-3 border-b border-outline-variant/60 px-4 py-3 sm:px-5">
           <div className="min-w-0">
@@ -158,7 +158,7 @@ const ChiTietDichVuModal = ({
           </button>
         </header>
 
-        <div className="flex-1 space-y-3 overflow-y-auto px-4 py-3 sm:px-5 sm:py-4">
+        <div className="min-h-0 flex-auto space-y-3 overflow-y-auto px-4 py-3 sm:px-5 sm:py-4">
           <div className="space-y-2">
             <div className="relative overflow-hidden rounded-2xl border border-outline-variant/70 bg-gradient-to-br from-surface-container-low to-surface-container">
               <div className="flex aspect-[16/10] w-full items-center justify-center">

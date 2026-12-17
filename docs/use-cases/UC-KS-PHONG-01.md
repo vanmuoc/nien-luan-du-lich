@@ -262,7 +262,7 @@ Cấu hình giá (`GET /api/gia-phong/cau-hinh`):
 - [ ] Given bảng có 2 khung giờ, When bỏ 1 khung giờ (hoặc để trống ô giá) rồi Lưu, Then khung giờ đó **không** bị đóng, giá đang áp dụng giữ nguyên và hiện lại khi mở hộp thoại.
 - [ ] Given lưu với ngày áp dụng không sau ngày bắt đầu của dòng đã hiệu lực từ quá khứ, Then `422`, message nêu ngày theo `dd/mm/yyyy` hiện ngay trong hộp thoại và không ghi phòng nào.
 - [ ] Given kéo vách ngăn/←/→/Home/End/double-click, Then bề rộng cột trái đổi trong 240–400px, tải lại trang vẫn giữ; dưới 1024px không cho kéo.
-- [ ] Given màn hình 320 / 375 / 768 / 1024 / 1280 / 1920 / 2560 / 3440px, Then không cuộn ngang, không cắt chữ, drawer `max-w-[90vw]`.
+- [ ] Given màn hình 320 / 375 / 768 / 1024 / 1280 / 1920 / 2560 / 3440px, Then không cuộn ngang, không cắt chữ, popup chọn phòng **nổi giữa** `max-w-[min(92vw,400px)]` cao theo nội dung (trần 80dvh).
 - [ ] Given xoá phòng cuối của trang cuối, Then danh sách lùi 1 trang và chọn phòng đầu trang.
 - [ ] Given role `admin` gọi 2 API mới, Then `403`; phòng của khách sạn khác trả `404`.
 - [ ] Không đổi schema bảng `phong`/`chi_tiet_tt_duyet_phong` (ảnh phòng dùng bảng `hinhanhphong` + migration `005` của `UC-KS-PHONG-04`), không thêm thư viện; `npm test`, eslint, `npm run build` đều qua.

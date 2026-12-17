@@ -1,6 +1,7 @@
 // frontend/src/components/common/Voucher/VoucherDetailDrawer.jsx
 import ImageThumb from "../ImageThumb";
 import { SAN_VOUCHER_FIELDS, pickField } from "./voucherFields";
+import { useEffect } from "react";
 
 const VoucherDetailDrawer = ({
   isOpen,
@@ -8,6 +9,15 @@ const VoucherDetailDrawer = ({
   voucher,
   fields = SAN_VOUCHER_FIELDS,
 }) => {
+  useEffect(() => {
+    if (!isOpen || !voucher) return undefined;
+    const onKey = (event) => {
+      if (event.key === "Escape") onClose?.();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [isOpen, voucher, onClose]);
+
   if (!voucher) return null;
 
   const ma = pickField(voucher, fields, "ma") || "N/A";
@@ -36,9 +46,15 @@ const VoucherDetailDrawer = ({
   };
 
   return (
-    <>
+    <div
+      className={`fixed inset-y-0 right-0 z-40 flex items-center justify-center ${
+        isOpen ? "" : "pointer-events-none"
+      }`}
+      style={{ left: "var(--sidebar-offset, 0px)" }}
+      inert={!isOpen}
+    >
       <div
-        className={`fixed inset-0 bg-[#0F172A]/40 backdrop-blur-[2px] z-40 transition-opacity duration-300 ${
+        className={`absolute inset-0 bg-[#0F172A]/40 backdrop-blur-[2px] transition-opacity duration-300 ${
           isOpen
             ? "opacity-100 pointer-events-auto"
             : "opacity-0 pointer-events-none"
@@ -47,9 +63,12 @@ const VoucherDetailDrawer = ({
       ></div>
 
       <aside
-        className={`fixed top-0 right-0 h-full w-full max-w-[450px] bg-surface-container-lowest border-l border-outline-variant shadow-2xl z-50 flex flex-col transition-transform duration-300 transform ${
-          isOpen ? "translate-x-0" : "translate-x-full"
+        className={`relative z-10 flex max-h-[80dvh] w-full max-w-[min(92vw,450px)] flex-col overflow-hidden rounded-2xl border border-outline-variant bg-surface-container-lowest shadow-2xl transition-all duration-200 sm:max-w-[min(80%,450px)] ${
+          isOpen ? "scale-100 opacity-100" : "pointer-events-none scale-95 opacity-0"
         }`}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Chi tiết mã giảm giá"
       >
         <div className="p-6 border-b border-outline-variant/60 flex items-center justify-between bg-surface-container-low">
           <div>
@@ -68,7 +87,7 @@ const VoucherDetailDrawer = ({
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-6 space-y-6">
+        <div className="min-h-0 flex-auto overflow-y-auto p-6 space-y-6">
           <div className="flex flex-col items-center justify-center p-6 bg-surface-container-low rounded-xl border border-outline-variant/50">
             <ImageThumb
               src={hinhAnh}
@@ -195,7 +214,7 @@ const VoucherDetailDrawer = ({
           </div>
         </div>
       </aside>
-    </>
+    </div>
   );
 };
 

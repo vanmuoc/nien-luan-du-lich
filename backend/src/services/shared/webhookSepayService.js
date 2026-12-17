@@ -8,41 +8,29 @@ const { verifySignature } = require('../../shared/utils/sepaySignature');
 const { timMaThanhToan, timMaPhieuThu } = require('../../shared/utils/vietqr');
 const { PTTT_CHUYEN_KHOAN, TTD_DA_HUY } = require('../../shared/constants/thanhToan');
 const { TTPS_CHUA_THANH_TOAN } = require('../../shared/constants/phiSan');
+const { KET_QUA, nenXuLyLai } = require('../../shared/constants/webhook');
 
 /**
  * Nhận webhook chuyển khoản của SePay và tự cập nhật trạng thái đã thanh toán
  * (UC-KH-THANHTOAN-01 §4, UC-ADM-PHISAN-01 §7).
  *
  * Hai loại chủ tài khoản dùng chung một luồng xác thực:
- * - `ks` — khách trả tiền đơn phòng cho **khách sạn** (mã `TT########`).
- * - `stmdt` — khách sạn trả **phí sàn** cho sàn (mã `PT########`).
+ * - `ks` — khách trả tiền đơn phòng cho **khách sạn** (mã `TT########`), và cả **phí sàn**
+ *   (`PT########`) khi sàn dùng chung tài khoản nhận tiền với khách sạn.
+ * - `stmdt` — khách sạn trả **phí sàn** cho sàn có tài khoản riêng (mã `PT########`).
  *
  * Nguyên tắc:
  * - **Idempotent**: mỗi `id` giao dịch của SePay ghi 1 dòng `webhook_sepay_log`
- *   (`whl_sepay_id` UNIQUE) nên gửi lại không cộng tiền lần hai.
+ *   (`whl_sepay_id` UNIQUE) nên gửi lại không cộng tiền lần hai. Ngoại lệ có chủ đích:
+ *   lần trước **chưa thu được tiền** (`KHONG_TIM_THAY`, `THIEU_TIEN`, `SAI_TAIKHOAN`…)
+ *   thì lần gửi sau **xử lý lại** trên dòng cũ — nhờ vậy sửa cấu hình/xong URL rồi gửi
+ *   lại là đơn/phiếu tự tất toán (`nenXuLyLai`).
  * - **Không tin payload**: mã phải khớp một dòng trong CSDL, đúng chủ tài khoản trên URL,
  *   đúng số tài khoản nhận, và đủ tiền mới ghi nhận.
  * - **Luôn trả 200 + `{ success: true }`** cho các trường hợp đã xử lý/không xử lý được
  *   (sai mã, thiếu tiền, trùng) để SePay ngừng gửi lại; chỉ trả `401` khi chữ ký sai và
  *   `500` khi lỗi hệ thống (để SePay gửi lại).
  */
-
-/** Mã kết quả ghi vào `webhook_sepay_log.whl_ketqua` (varchar(20) — giữ ≤ 20 ký tự). */
-const KET_QUA = {
-  THANH_CONG: 'THANH_CONG',
-  TRUNG: 'TRUNG',
-  KHONG_TIM_THAY: 'KHONG_TIM_THAY',
-  SAI_KHACH_SAN: 'SAI_KHACH_SAN',
-  SAI_SAN: 'SAI_SAN',
-  SAI_TAIKHOAN: 'SAI_TAIKHOAN',
-  SAI_SO_TIEN: 'SAI_SO_TIEN',
-  THIEU_TIEN: 'THIEU_TIEN',
-  DA_HUY_HOAN_TIEN: 'DA_HUY_HOAN_TIEN',
-  SAI_CHU_KY: 'SAI_CHU_KY',
-  THIEU_CAU_HINH: 'THIEU_CAU_HINH',
-  BODY_KHONG_HOP_LE: 'BODY_KHONG_HOP_LE',
-  LOI: 'LOI',
-};
 
 /** Số nguyên dương an toàn từ payload; `null` khi thiếu/sai. */
 function soNguyen(value) {
@@ -75,7 +63,11 @@ async function xuLyDonKhach(client, { ksMa, payload }) {
   const maGiaoDich = payload?.code ?? payload?.referenceCode ?? '';
   const ttMa = timMaThanhToan(noiDung, maGiaoDich, payload?.referenceCode, payload?.description);
 
-  if (!ttMa) return KET_QUA.KHONG_TIM_THAY;
+  // Không có mã `TT…`: có thể đây là khách sạn trả **phí sàn** (`PT…`) vào cùng tài khoản.
+  if (!ttMa) {
+    const ketQuaPhiSan = await xuLyPhieuThuChungTaiKhoan(client, { payload });
+    return ketQuaPhiSan ?? KET_QUA.KHONG_TIM_THAY;
+  }
 
   const thanhToan = await ThanhToanModel.khoaTheoMa(client, ttMa);
   if (!thanhToan) return KET_QUA.KHONG_TIM_THAY;
@@ -105,6 +97,52 @@ async function xuLyDonKhach(client, { ksMa, payload }) {
   // Tiền về sau khi đơn đã bị huỷ do quá hạn: vẫn ghi nhận đã thu, không hồi sinh đơn.
   const trangThai = await ThanhToanModel.getTrangThaiHienTai(client, thanhToan.hdks_ma);
   if (trangThai?.ttd_ma === TTD_DA_HUY) return KET_QUA.DA_HUY_HOAN_TIEN;
+
+  return KET_QUA.THANH_CONG;
+}
+
+/**
+ * Giao dịch vào tài khoản **khách sạn** nhưng nội dung là `PT########` — khách sạn trả
+ * **phí sàn** (UC-ADM-PHISAN-01 §7).
+ *
+ * Vì sao cần nhánh này: khi sàn và khách sạn dùng **chung một tài khoản nhận tiền**
+ * (dữ liệu dev: cả `KS0000001` và `ST00000002` đều là `0798239093`) thì SePay chỉ có
+ * **một** webhook cho cả tiền khách trả đơn và phí sàn khách sạn trả. Nếu chỉ nhận `TT…`
+ * ở đây, giao dịch phí sàn rơi vào `KHONG_TIM_THAY` và phiếu không bao giờ tất toán.
+ *
+ * Bằng chứng để ghi nhận (không tin nội dung suông): tiền vào **đúng số tài khoản đã in
+ * trên phiếu** (snapshot `ttps_sotaikhoan`) và **đủ** `ttps_sotien`; phiếu đã thanh toán
+ * thì trả `TRUNG` (không cộng hai lần).
+ *
+ * @returns {Promise<string|null>} `null` khi nội dung không chứa `PT…` (để nơi gọi trả
+ *   `KHONG_TIM_THAY`), ngược lại là mã kết quả
+ */
+async function xuLyPhieuThuChungTaiKhoan(client, { payload }) {
+  const noiDung = payload?.content ?? payload?.description ?? '';
+  const maGiaoDich = payload?.code ?? payload?.referenceCode ?? '';
+  const ttpsMa = timMaPhieuThu(noiDung, maGiaoDich, payload?.referenceCode, payload?.description);
+
+  if (!ttpsMa) return null;
+
+  const phieu = await PhieuThuPhiSanModel.khoaTheoMa(client, ttpsMa);
+  if (!phieu) return KET_QUA.KHONG_TIM_THAY;
+
+  const soTaiKhoan = String(payload?.accountNumber ?? '').trim();
+  if (!soTaiKhoan || !phieu.ttps_sotaikhoan) return KET_QUA.THIEU_CAU_HINH;
+  if (soTaiKhoan !== String(phieu.ttps_sotaikhoan).trim()) return KET_QUA.SAI_TAIKHOAN;
+
+  const soTien = Number(payload?.transferAmount);
+  if (!Number.isFinite(soTien) || soTien <= 0) return KET_QUA.SAI_SO_TIEN;
+  if (soTien + 0.01 < Number(phieu.ttps_sotien)) return KET_QUA.THIEU_TIEN;
+
+  if (phieu.ttps_trangthai !== TTPS_CHUA_THANH_TOAN) return KET_QUA.TRUNG;
+
+  await PhieuThuPhiSanModel.capNhatDaThanhToan(client, {
+    ttpsMa,
+    maGiaodich:
+      String(payload?.id ?? payload?.referenceCode ?? '').slice(0, 50) || null,
+    raw: payload,
+  });
 
   return KET_QUA.THANH_CONG;
 }
@@ -243,9 +281,13 @@ async function nhanWebhookChung({
       body: payload,
     });
   } catch (error) {
-    // `whl_sepay_id` UNIQUE: giao dịch đã được xử lý ở lần gửi trước.
-    if (error?.code === '23505') return { status: 200, body: { success: true } };
-    throw error;
+    if (error?.code !== '23505') throw error;
+
+    // Giao dịch đã có dòng log: chỉ bỏ qua khi lần trước đã xử lý xong; còn lại xử lý lại
+    // trên **dòng cũ** (SePay gửi lại sau khi sửa cấu hình/xong URL — `nenXuLyLai`).
+    const daCo = await ThanhToanModel.getLogTheoSePayId(db, sepayId);
+    if (!daCo || !nenXuLyLai(daCo.whl_ketqua)) return { status: 200, body: { success: true } };
+    whlId = daCo.whl_id;
   }
 
   const client = await db.connect();

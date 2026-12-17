@@ -13,7 +13,7 @@
 
 ## §1. Mục tiêu
 
-Khách sạn xem được điểm đánh giá sao của mình nhưng **không nhập/sửa được**; điểm do hệ thống tự tính từ dữ liệu thật, quy tắc tính sẽ bổ sung sau.
+Khách sạn xem được điểm đánh giá sao của mình nhưng **không nhập/sửa được**; điểm do hệ thống tự tính từ nhận xét thật của khách (trung bình sao đánh giá **phòng** — `DG-04`).
 
 ## §2. Tiền điều kiện
 
@@ -103,9 +103,11 @@ Khách sạn xem được điểm đánh giá sao của mình nhưng **không nh
 
 - Trước đây ô đánh giá chỉ hiện số, không nói rõ vì sao không sửa được; nay thêm icon khóa + ghi chú.
 - Trước đây validator đã whitelist nên `ks_danhgia` bị bỏ qua **âm thầm**, chưa có test; nay ghi rõ trong tài liệu và thêm test.
+- **16/12/2026**: đã có nguồn tính điểm — `DG-04`: `ks_danhgia = ROUND(AVG(danhgiaphong.dgp_sao), 2)` của đánh giá **phòng** thuộc khách sạn, app tự `UPDATE` trong transaction khi khách gửi nhận xét (`UC-KH-DANHGIA-01`). Khách sạn vẫn không nhập được trường này.
+- **16/12/2026 (đợt 2)**: `diem_vesinh`, `diem_phucvu`, `diem_dichvu` là điểm **tính lúc đọc**, **không** ghi vào `khachsan` và **không** trộn vào `ks_danhgia` (`DG-15`).
 - Không đổi schema, không đổi route, không đổi format response.
 
 ## §12. Câu hỏi mở
 
-- **Chờ quy tắc tính điểm** (người dùng sẽ nêu sau): nguồn dữ liệu (review phòng/dịch vụ), trọng số, làm tròn, thời điểm tính lại; khi có sẽ bổ sung vào §6 và §9.
+- Điểm `ks_danhgia` chỉ tính từ **đánh giá phòng**; đánh giá dịch vụ hiển thị trung bình riêng ở `/hotel/danh-gia` (`DG-06`) — có cần gộp cả dịch vụ vào điểm khách sạn không?
 - Dữ liệu seed cũ `KS0000002 = 4.50` chưa phải điểm thật; đã đề xuất SQL đưa về `0`, **chờ người dùng chạy**.

@@ -170,7 +170,12 @@ const FormDatPhong = ({
   }
 
   return (
-    <CenterModal isOpen={isOpen} onClose={handleClose} ariaLabel={tieuDe}>
+    <CenterModal
+      isOpen={isOpen}
+      onClose={handleClose}
+      ariaLabel={tieuDe}
+      size={ketQua ? "sm" : laKhach ? "lg" : "sm"}
+    >
       <header className="flex shrink-0 items-start justify-between gap-3 border-b border-outline-variant/60 bg-surface-container-low px-4 py-3 sm:px-5">
         <div className="min-w-0">
           <h2 className="truncate text-base font-semibold text-on-surface sm:text-lg">{tieuDe}</h2>
@@ -190,7 +195,7 @@ const FormDatPhong = ({
 
       {/* ===== Chưa đăng nhập: chỉ mời đăng nhập, không hiện form ===== */}
       {!laKhach ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-3 overflow-y-auto px-4 py-8 text-center sm:px-6">
+        <div className="flex flex-auto flex-col items-center justify-center gap-3 overflow-y-auto px-4 py-8 text-center sm:px-6">
           <span className="material-symbols-outlined text-4xl text-outline-variant">
             account_circle
           </span>
@@ -220,7 +225,7 @@ const FormDatPhong = ({
         </div>
       ) : ketQua ? (
         /* ===== Đã nhận tiền: đặt phòng mới thành công ===== */
-        <div className="flex flex-1 flex-col items-center justify-center gap-3 overflow-y-auto px-4 py-8 text-center sm:px-6">
+        <div className="flex flex-auto flex-col items-center justify-center gap-3 overflow-y-auto px-4 py-8 text-center sm:px-6">
           <span className="material-symbols-outlined text-4xl text-emerald-600">check_circle</span>
           <p className="text-base font-semibold text-on-surface">Đặt phòng thành công</p>
           <p className="text-sm text-on-surface-variant">
@@ -255,8 +260,8 @@ const FormDatPhong = ({
           </div>
         </div>
       ) : (
-        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
-          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-5">
+        <form onSubmit={handleSubmit} className="flex min-h-0 flex-auto flex-col">
+          <div className="min-h-0 flex-auto space-y-4 overflow-y-auto px-4 py-4 sm:px-5">
             <Alert msg={loi} />
 
             {/* ===== Tóm tắt lựa chọn ===== */}

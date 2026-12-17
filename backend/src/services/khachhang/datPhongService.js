@@ -2,11 +2,14 @@
 const db = require('../../config/db');
 const DatPhongModel = require('../../models/khachhang/datPhongModel');
 const PhiSanModel = require('../../models/shared/phiSanModel');
+const PhongDaDatModel = require('../../models/shared/phongDaDatModel');
 const { AppError } = require('../../shared/errors/AppError');
 const { nextCodeWithLock } = require('../../shared/utils/codeGenerator');
 const { chonDongGia } = require('../../shared/utils/lichGiaCongKhai');
 const { giaKhachTra } = require('../../shared/utils/giaKhachTra');
 const { tranPhong } = require('../../shared/utils/tonPhong');
+const { chonPhongVatLy } = require('../../shared/utils/chonPhongVatLy');
+const { chongNhau } = require('../../shared/utils/khungGioChongNhau');
 const { buildMeta } = require('../../shared/utils/paging');
 const ThanhToanService = require('./thanhToanService');
 const { GIU_CHO_PHUT, TTD_DA_DAT } = require('../../shared/constants/thanhToan');
@@ -19,6 +22,141 @@ const {
 
 const PREFIX_HOA_DON = 'HD';
 const PAD_HOA_DON = 8; // hoadonkhachsan.hdks_ma varchar(10) ⇒ "HD" + 8 chữ số
+
+/**
+ * Chọn **phòng vật lý** cho đơn (UC-KS-TRACUU-01, TON-03..TON-08).
+ *
+ * Gồm 3 bước, tất cả chỉ đọc trong transaction đang mở:
+ * 1. Kiểm cấu hình bảng giá: trần > số phòng vật lý thật ⇒ `409` (TON-05).
+ * 2. Chặn giao giờ giữa hai khung giờ của chính đơn (cùng phòng không phục vụ 2 khung
+ *    giao nhau) và dựng hàm `biChiem` cho các dòng gán đã có (TON-07, TON-08).
+ * 3. Gọi quy tắc thuần `chonPhongVatLy` (lâu chưa dùng + kề) — thiếu phòng ⇒ `409`.
+ *
+ * @param {object} client client trong transaction
+ * @param {object} input
+ * @param {{phong_ma:string, phong_ten:string, ks_ma:string}} input.phongBan phòng bán được
+ * @param {Array<{kg_ma:string, ngay:string, so_luong:number, tran:number}>} input.dongGoc
+ *   các dòng phòng của đơn (mỗi dòng = khung giờ × ngày × số suất)
+ * @returns {Promise<Array<{phong_ma:string, phong_so:string|null, tang_stt:string|null}>>}
+ */
+async function chonPhongChoDon(client, { phongBan, dongGoc }) {
+  const phongVatLy = await PhongDaDatModel.getPhongVatLyTheoPhongBan(client, [
+    phongBan.phong_ma,
+  ]);
+  const soPhongVatLy = phongVatLy.length;
+
+  // TON-05: cấu hình bảng giá vượt số phòng vật lý thật ⇒ chặn bán, nêu rõ cách sửa.
+  if (!soPhongVatLy) {
+    throw new AppError(
+      'CONFLICT',
+      409,
+      `Phòng ${phongBan.phong_ten} chưa có phòng vật lý nào. Vui lòng thêm phòng con cho nhóm phòng trước khi bán.`
+    );
+  }
+  for (const dong of dongGoc) {
+    if (dong.tran > soPhongVatLy) {
+      throw new AppError(
+        'CONFLICT',
+        409,
+        `Phòng ${phongBan.phong_ten} chưa cấu hình đúng: bảng giá khai ${dong.tran} suất nhưng chỉ có ${soPhongVatLy} phòng vật lý. Vui lòng sửa bảng giá.`
+      );
+    }
+  }
+
+  const khungGioRows = await DatPhongModel.getTatCaKhungGio(phongBan.ks_ma, client);
+  const kgTheoMa = new Map(khungGioRows.map((kg) => [kg.kg_ma, kg]));
+
+  // Một suất giữ cùng một phòng cho mọi ngày/khung giờ (TON-04) ⇒ hai khung giờ giao nhau
+  // trong cùng đơn không thể xếp cùng phòng.
+  for (let i = 0; i < dongGoc.length; i += 1) {
+    for (let j = i + 1; j < dongGoc.length; j += 1) {
+      if (dongGoc[i].ngay !== dongGoc[j].ngay) continue;
+      if (dongGoc[i].kg_ma === dongGoc[j].kg_ma) continue;
+
+      const mot = kgTheoMa.get(dongGoc[i].kg_ma);
+      const hai = kgTheoMa.get(dongGoc[j].kg_ma);
+      if (mot && hai && chongNhau(mot, hai)) {
+        throw new AppError(
+          'CONFLICT',
+          409,
+          `Ngày ${formatVnDate(dongGoc[i].ngay)} khung giờ ${mot.kg_ten} và ${hai.kg_ten} giao nhau nên không thể xếp cùng phòng.`
+        );
+      }
+    }
+  }
+
+  const danhSachPhong = phongVatLy.map((phong) => phong.phong_ma);
+  const ngayList = [...new Set(dongGoc.map((dong) => dong.ngay))];
+
+  const [daGanRows, lichSuRows] = await Promise.all([
+    PhongDaDatModel.getDaGanTheoNgay(client, { phongMaList: danhSachPhong, ngayList }),
+    PhongDaDatModel.getLichSuDung(client, danhSachPhong),
+  ]);
+
+  // "phong_ma|ngay" → các khung giờ đã bị chiếm trong ngày đó.
+  const daGanTheoNgay = new Map();
+  for (const row of daGanRows) {
+    const khoa = `${row.phong_ma}|${row.ngay}`;
+    const ds = daGanTheoNgay.get(khoa) || [];
+    ds.push(row.kg_ma);
+    daGanTheoNgay.set(khoa, ds);
+  }
+
+  const lichSu = new Map(lichSuRows.map((row) => [row.phong_ma, row.lan_cuoi]));
+
+  /** Phòng đã bị chiếm hoặc bị giao giờ với bất kỳ dòng nào của đơn. */
+  const biChiem = (phong) =>
+    dongGoc.some((dong) => {
+      const daCo = daGanTheoNgay.get(`${phong.phong_ma}|${dong.ngay}`) || [];
+      if (daCo.includes(dong.kg_ma)) return true;
+
+      const moi = kgTheoMa.get(dong.kg_ma);
+      return daCo.some((kgMaCu) => {
+        const cu = kgTheoMa.get(kgMaCu);
+        return Boolean(cu && moi && chongNhau(cu, moi));
+      });
+    });
+
+  const soLuongCan = Math.max(...dongGoc.map((dong) => dong.so_luong));
+  const chon = chonPhongVatLy({
+    danhSach: phongVatLy,
+    soLuong: soLuongCan,
+    lichSu,
+    biChiem,
+  });
+
+  if (!chon) {
+    const dau = dongGoc[0];
+    const kg = kgTheoMa.get(dau.kg_ma);
+    throw new AppError(
+      'CONFLICT',
+      409,
+      `Ngày ${formatVnDate(dau.ngay)} khung giờ ${kg?.kg_ten ?? dau.kg_ma} đã hết phòng`
+    );
+  }
+
+  return chon;
+}
+
+/**
+ * Dựng dòng gán `phong_da_dat`: mỗi dòng đơn cần `so_luong` suất, suất thứ `n` dùng đúng
+ * phòng thứ `n` ở **mọi** ngày/khung giờ (TON-04, TON-06).
+ */
+function dungDongGan({ dongGoc, chonPhong, hdksMa }) {
+  const dongGan = [];
+  for (const dong of dongGoc) {
+    for (let donVi = 1; donVi <= dong.so_luong; donVi += 1) {
+      dongGan.push({
+        phong_ma: chonPhong[donVi - 1].phong_ma,
+        kg_ma: dong.kg_ma,
+        pdd_ngay: dong.ngay,
+        hdks_ma: hdksMa,
+        pdd_donvi: donVi,
+      });
+    }
+  }
+  return dongGan;
+}
 
 const DatPhongService = {
   /**
@@ -75,6 +213,7 @@ const DatPhongService = {
 
       // ===== Phòng: trừ tồn theo (phòng, khung giờ, ngày) =====
       const dongPhong = [];
+      const dongPhongGoc = [];
       for (const item of body.phong) {
         const kg = kgTheoMa.get(item.kg_ma);
         if (!kg) {
@@ -116,6 +255,12 @@ const DatPhongService = {
         }
 
         const dongia = giaKhachTra(giaGoc, phiPhong) ?? giaGoc;
+        dongPhongGoc.push({
+          kg_ma: item.kg_ma,
+          ngay: item.ngay,
+          so_luong: item.soLuong,
+          tran: tranPhong(dongGia.so_luong),
+        });
         dongPhong.push({
           phong_ma: phong.phong_ma,
           kg_ma: item.kg_ma,
@@ -126,6 +271,12 @@ const DatPhongService = {
           thanh_tien: dongia * item.soLuong,
         });
       }
+
+      // ===== Gán phòng VẬT LÝ: phải đủ cho **cả** đơn, thiếu ⇒ 409 + rollback (TON-04) =====
+      const chonPhong = await chonPhongChoDon(client, {
+        phongBan: phong,
+        dongGoc: dongPhongGoc,
+      });
 
       // ===== Dịch vụ: trần 0 = không giới hạn (không ghi tồn) =====
       const dongDichVu = [];
@@ -204,6 +355,25 @@ const DatPhongService = {
       }
       for (const dong of dongDichVu) {
         await DatPhongModel.insertChiTietDichVu(client, { hdks_ma: hdksMa, ...dong });
+      }
+
+      // ===== Ghi dòng gán phòng vật lý trong **cùng** transaction (TON-06, TON-07) =====
+      // Trùng ô với đơn khác (PK `phong_da_dat`) ⇒ 23505: báo 409 thân thiện thay vì
+      // "Dữ liệu đã tồn tại" chung chung.
+      try {
+        await PhongDaDatModel.insertNhieu(
+          client,
+          dungDongGan({ dongGoc: dongPhongGoc, chonPhong, hdksMa })
+        );
+      } catch (error) {
+        if (error?.code === '23505') {
+          throw new AppError(
+            'CONFLICT',
+            409,
+            'Phòng vừa được đơn khác giữ, vui lòng chọn lại'
+          );
+        }
+        throw error;
       }
 
       await DatPhongModel.insertTrangThai(client, {

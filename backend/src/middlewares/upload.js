@@ -136,6 +136,27 @@ const cleanupUploadedFiles = (folder, req) => {
 };
 
 /**
+ * Nhận nhiều tệp trong field `images` và **dọn tệp đã ghi** nếu multer báo lỗi
+ * (sai MIME, quá dung lượng, quá số tệp) — không để rác trong `public/uploads`
+ * (BE-UP-05). Số ảnh nghiệp vụ (ví dụ 5 ảnh/nhận xét) do controller kiểm để trả
+ * đúng `VALIDATION_ERROR` của hợp đồng.
+ *
+ * @param {string} folder thư mục con của `public/uploads`
+ * @param {string} prefix tiền tố tên file
+ * @param {number} maxCount trần cứng của multer cho một request
+ */
+const createImageListHandler = (folder, prefix, maxCount) => {
+  const nhanAnh = createImageUpload(folder, prefix).array('images', maxCount);
+
+  return (req, res, next) =>
+    nhanAnh(req, res, (error) => {
+      if (!error) return next();
+      cleanupUploadedFiles(folder, req);
+      return next(error);
+    });
+};
+
+/**
  * Ghi URL ảnh vừa upload vào `req.body[bodyKey]` để validator/service xử lý
  * như một trường text bình thường (BE-MW-06). Không có file thì giữ nguyên.
  *
@@ -150,6 +171,7 @@ const attachUploadedFile = (folder, bodyKey) => (req, res, next) => {
 
 module.exports = {
   createImageUpload,
+  createImageListHandler,
   createAttachmentUpload,
   assertAttachmentSizes,
   publicUrl,

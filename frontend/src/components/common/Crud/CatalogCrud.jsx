@@ -237,6 +237,7 @@ const CatalogCrud = ({
         isEditing={drawer.editing}
         error={drawer.error}
         submitting={drawer.submitting}
+        size={fields.length <= 3 ? "sm" : "md"}
       >
         {drawer.editing && (
           <div className="space-y-1.5">

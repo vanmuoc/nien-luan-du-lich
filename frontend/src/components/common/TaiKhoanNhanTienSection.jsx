@@ -452,12 +452,15 @@ const TaiKhoanNhanTienSection = ({
 
       {/* ===== Hộp thoại thêm/sửa ===== */}
       {drawer.open && drawer.form && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-0 sm:items-center sm:p-4">
+        <div
+          className="fixed inset-y-0 right-0 z-50 flex items-center justify-center bg-black/40 p-0 sm:p-4"
+          style={{ left: "var(--sidebar-offset, 0px)" }}
+        >
           <div
             role="dialog"
             aria-modal="true"
             aria-labelledby="tai-khoan-form-tieu-de"
-            className="max-h-[90dvh] w-full max-w-[90vw] overflow-y-auto rounded-t-2xl bg-surface-container-lowest p-4 shadow-xl sm:max-w-lg sm:rounded-2xl sm:p-5"
+            className="max-h-[80dvh] w-full max-w-[92vw] overflow-y-auto rounded-2xl bg-surface-container-lowest p-4 shadow-xl sm:max-w-[min(80%,32rem)] sm:p-5"
           >
             <div className="flex items-start justify-between gap-3">
               <h4 id="tai-khoan-form-tieu-de" className="text-lg font-bold text-on-surface">

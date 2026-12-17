@@ -125,7 +125,7 @@ Không có UI trả lời/phản hồi — đúng quyết định một chiều.
 - [x] Given mã của khách sạn khác, When gọi `GET/PATCH`, Then `404` (không lộ nội dung, không đánh dấu hộ).
 - [x] Given role `admin` gọi API khách sạn, Then `403`.
 - [x] Danh sách phân trang server, thanh phân trang hiện cả khi rỗng (`0–0 / 0`); xoá/thay đổi dữ liệu không phá trang hiện tại.
-- [x] Không tràn ngang ở 320 / 375 / 768 / 1024 / 1440 / 2560 / 3440px (đo `scrollWidth = clientWidth` trong iframe cùng origin); drawer `max-w-[90vw]`, cuộn dọc.
+- [x] Không tràn ngang ở 320 / 375 / 768 / 1024 / 1440 / 2560 / 3440px (đo `scrollWidth = clientWidth` trong iframe cùng origin); popup chi tiết **nổi giữa** `max-w-[min(92vw,760px)]` cao theo nội dung (trần 80dvh), cuộn dọc.
 - [x] Route lazy + Suspense; header hiện đúng "Thông báo và kiến nghị".
 
 ## §11. Chênh lệch với code hiện tại

@@ -123,6 +123,22 @@ const DatPhongModel = {
   },
 
   /**
+   * **Toàn bộ** khung giờ của khách sạn kèm giờ nhận/trả — dùng khi gán phòng vật lý cần
+   * so giao giờ với các khung giờ đã có dòng gán (TON-08).
+   */
+  getTatCaKhungGio: async (ksMa, client = db) => {
+    const { rows } = await client.query(
+      `SELECT kg_ma, kg_ten, kg_checkin, kg_checkout
+         FROM phong_khung_gio
+        WHERE ks_ma = $1
+        ORDER BY kg_checkin NULLS LAST, kg_ma
+        LIMIT 50`,
+      [ksMa]
+    );
+    return rows;
+  },
+
+  /**
    * Dịch vụ của khu + giá mới nhất đã tới thời điểm + trần suất/ngày.
    * `cap = 0` là dữ liệu cũ ⇒ không giới hạn (không ghi tồn), giống `tonDichVu.js`.
    */

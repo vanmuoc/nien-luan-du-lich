@@ -9,7 +9,13 @@
  * - `còn lại = GREATEST(trần - đã bán, 0)`.
  *
  * Nhờ vậy khách sạn tăng/giảm `so_luong` thì tồn tự đúng, không phải sửa tay.
+ *
+ * `trangThaiO` (thêm 16/12/2026) là quy tắc trạng thái **một ô phòng vật lý × khung giờ**
+ * cho màn tra cứu của khách sạn (UC-KS-TRACUU-01, TON-13) — cùng nguồn với tồn ở trên
+ * để màn tra cứu và luồng đặt phòng không lệch nhau.
  */
+
+const { TRANG_THAI_O } = require('../constants/traCuuPhong');
 
 /** Trần mặc định khi dòng giá không khai báo `so_luong`. */
 const TRAN_MAC_DINH = 1;
@@ -41,4 +47,40 @@ function conLaiPhong({ tran, daBan } = {}) {
   return Math.max(toiDa - daBanSo, 0);
 }
 
-module.exports = { tranPhong, conLaiPhong, TRAN_MAC_DINH };
+/**
+ * Trạng thái một ô **phòng vật lý × khung giờ** của ngày đang xem — TON-13.
+ *
+ * Thứ tự ưu tiên:
+ * 1. Ô đã có dòng gán (`phong_da_dat`) ⇒ `DA_BAN` nếu đơn đã trả tiền, ngược lại `GIU_CHO`.
+ * 2. Phòng bán được chưa được duyệt ⇒ `KHONG_BAN` (lưới vẫn hiện để khách sạn thấy).
+ * 3. Ngày không có dòng giá / trần 0 ⇒ `KHONG_BAN`.
+ * 4. Trần **lớn hơn** số phòng vật lý thật ⇒ `LOI_CAU_HINH` (TON-05, chặn bán).
+ * 5. Còn lại ⇒ `TRONG`.
+ *
+ * @param {{coDon?:boolean, daThanhToan?:boolean, daDuyet?:boolean,
+ *   tran:number|string|null, soPhongVatLy?:number|null}} input
+ * @returns {string} một giá trị của `TRANG_THAI_O`
+ */
+function trangThaiO({
+  coDon = false,
+  daThanhToan = false,
+  daDuyet = true,
+  tran = null,
+  soPhongVatLy = 1,
+} = {}) {
+  if (coDon) return daThanhToan ? TRANG_THAI_O.DA_BAN : TRANG_THAI_O.GIU_CHO;
+  if (!daDuyet) return TRANG_THAI_O.KHONG_BAN;
+
+  // `null` = ngày đó không có dòng giá phủ (hoặc giá <= 0) ⇒ không bán được.
+  if (tran === null || tran === undefined) return TRANG_THAI_O.KHONG_BAN;
+
+  const toiDa = tranPhong(tran);
+  if (toiDa <= 0) return TRANG_THAI_O.KHONG_BAN;
+
+  const soPhong = Math.max(1, Math.trunc(Number(soPhongVatLy) || 1));
+  if (toiDa > soPhong) return TRANG_THAI_O.LOI_CAU_HINH;
+
+  return TRANG_THAI_O.TRONG;
+}
+
+module.exports = { tranPhong, conLaiPhong, trangThaiO, TRAN_MAC_DINH };

@@ -1,15 +1,43 @@
 // src/components/common/CenterModal.jsx
+import { useEffect } from "react";
+
 /**
- * Khung popup giữa màn hình dùng chung (FE-RSP-22).
- * - Canh giữa phần nội dung còn lại: chừa bề rộng sidebar qua biến CSS
- *   `--sidebar-offset` do DashboardLayout đặt (0 khi sidebar ẩn hoặc mobile).
- * - Kích thước 80% vùng còn lại từ `sm` (640px), mobile 92% × 88%.
+ * Khung popup giữa màn hình dùng chung (FE-RSP-22, FE-RSP-23).
+ * - Luôn **nổi giữa vùng nội dung**: khung phủ kín vùng nội dung (đã nằm sau
+ *   sidebar), không trượt ngang, không dính đáy.
+ * - **Ôm nội dung**: chiều cao tự co theo nội dung, chỉ chặn trần 80dvh;
+ *   chiều rộng chỉ chặn trần 80% vùng nội dung (mobile 92vw) theo bậc `size`.
+ * - `Esc` đóng popup (A11Y-04).
  * - Chỉ dựng khung + lớp phủ + hiệu ứng fade/scale; nội dung, form và logic
  *   do nơi gọi truyền vào nên không đổi hành vi nghiệp vụ.
  */
-const CenterModal = ({ isOpen, onClose, ariaLabel = "Hộp thoại", children }) => {
+
+/** Trần chiều rộng theo bậc — chỉ chặn trên, không đặt cứng (FE-RSP-23). */
+const BE_RONG = {
+  sm: "max-w-[min(92vw,26rem)] sm:max-w-[min(80%,26rem)]",
+  md: "max-w-[min(92vw,34rem)] sm:max-w-[min(80%,34rem)]",
+  lg: "max-w-[min(92vw,44rem)] sm:max-w-[min(80%,44rem)]",
+  xl: "max-w-[min(92vw,56rem)] sm:max-w-[min(80%,56rem)]",
+};
+
+const CenterModal = ({
+  isOpen,
+  onClose,
+  ariaLabel = "Hộp thoại",
+  size = "md",
+  children,
+}) => {
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") onClose?.();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isOpen, onClose]);
+
   return (
-    // Không đệm: panel đúng 80% vùng còn lại (mobile 92%) — FE-RSP-22.
+    // Không đệm: khung phủ kín vùng nội dung, panel tối đa 80% (mobile 92%) — FE-RSP-22/23.
     <div
       className={`fixed inset-y-0 right-0 z-40 flex items-center justify-center ${
         isOpen ? "" : "pointer-events-none"
@@ -28,14 +56,14 @@ const CenterModal = ({ isOpen, onClose, ariaLabel = "Hộp thoại", children })
         aria-hidden="true"
       />
 
-      {/* Popup: 80% chiều rộng/cao của phần còn lại */}
+      {/* Popup: cao theo nội dung (trần 80dvh), rộng theo bậc size (trần 80%) */}
       <section
         role="dialog"
         aria-modal="true"
         aria-label={ariaLabel}
-        className={`relative flex h-[88%] w-[92%] flex-col overflow-hidden rounded-2xl border border-outline-variant bg-surface-container-lowest shadow-2xl transition-all duration-200 sm:h-4/5 sm:w-4/5 ${
-          isOpen ? "scale-100 opacity-100" : "scale-95 opacity-0"
-        }`}
+        className={`relative flex max-h-[80dvh] w-full flex-col overflow-hidden rounded-2xl border border-outline-variant bg-surface-container-lowest shadow-2xl transition-all duration-200 ${
+          BE_RONG[size] || BE_RONG.md
+        } ${isOpen ? "scale-100 opacity-100" : "scale-95 opacity-0"}`}
       >
         {children}
       </section>

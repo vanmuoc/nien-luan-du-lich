@@ -56,6 +56,9 @@ const kienNghiKSRoutes = require('./src/routes/khachsan/kienNghiKSRoutes');
 const datPhongKSRoutes = require('./src/routes/khachsan/datPhongKSRoutes');
 const taiKhoanNhanTienRoutes = require('./src/routes/khachsan/taiKhoanNhanTienRoutes');
 const phiSanKhachSanRoutes = require('./src/routes/khachsan/phiSanKhachSanRoutes');
+const danhGiaKSRoutes = require('./src/routes/khachsan/danhGiaKSRoutes');
+const tonPhongKSRoutes = require('./src/routes/khachsan/tonPhongKSRoutes');
+const tonDichVuKSRoutes = require('./src/routes/khachsan/tonDichVuKSRoutes');
 
 const app = express();
 
@@ -130,6 +133,9 @@ app.use('/api/kien-nghi-ks', kienNghiKSRoutes);
 app.use('/api/dat-phong-ks', datPhongKSRoutes);
 app.use('/api/tai-khoan-nhan-tien', taiKhoanNhanTienRoutes);
 app.use('/api/phi-san-ks', phiSanKhachSanRoutes);
+app.use('/api/danh-gia-ks', danhGiaKSRoutes);
+app.use('/api/ton-phong-ks', tonPhongKSRoutes);
+app.use('/api/ton-dich-vu-ks', tonDichVuKSRoutes);
 
 // 404 + xử lý lỗi tập trung (đặt SAU tất cả route)
 app.use(notFound);

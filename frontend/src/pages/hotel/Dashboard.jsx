@@ -23,11 +23,13 @@ const HOTEL_MENU = [
   {
     title: "Quản lý kinh doanh",
     children: [
+      { title: "Tra cứu phòng trống", path: "/hotel/tra-cuu-phong" },
       {
         title: "Quản lý Tất cả phòng", // <-- Thêm mục này
         path: "/hotel/quan-ly-tat-ca-phong",
       },
       { title: "Đơn đặt phòng", path: "/hotel/dat-phong" },
+      { title: "Nhận xét của khách", path: "/hotel/danh-gia" },
       { title: "Phí sàn phải trả", path: "/hotel/phi-san" },
     ],
   },

@@ -1,5 +1,5 @@
 // src/components/kiennghi/KienNghiThreadDrawer.jsx
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { assetUrl } from '../../config/assets';
 import { toApiError } from '../../config/http';
 import ImageThumb from '../common/ImageThumb';
@@ -59,6 +59,16 @@ const KienNghiThreadDrawer = ({
   const [formError, setFormError] = useState('');
   const [wasOpen, setWasOpen] = useState(false);
 
+  // A11Y-04: đóng hội thoại bằng `Esc`.
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const onKey = (event) => {
+      if (event.key === 'Escape') onClose?.();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen, onClose]);
+
   // Mỗi lần mở hội thoại là một phiếu mới ⇒ xoá bản nháp trả lời cũ.
   // Điều chỉnh state khi props đổi thay vì dùng effect (tránh render lặp).
   if (isOpen !== wasOpen) {
@@ -99,7 +109,10 @@ const KienNghiThreadDrawer = ({
 
   return (
     <div
-      className={`fixed inset-0 z-40 overflow-hidden ${isOpen ? '' : 'pointer-events-none'}`}
+      className={`fixed inset-y-0 right-0 z-40 flex items-center justify-center overflow-hidden ${
+        isOpen ? '' : 'pointer-events-none'
+      }`}
+      style={{ left: 'var(--sidebar-offset, 0px)' }}
       inert={!isOpen}
     >
       <div
@@ -110,8 +123,8 @@ const KienNghiThreadDrawer = ({
       />
 
       <aside
-        className={`absolute top-0 right-0 flex h-dvh w-full max-w-[90vw] flex-col border-l border-outline-variant bg-surface-container-lowest shadow-2xl transition-transform duration-300 sm:max-w-[760px] ${
-          isOpen ? 'translate-x-0' : 'translate-x-full'
+        className={`relative flex h-[80dvh] max-h-[80dvh] w-full max-w-[min(92vw,760px)] flex-col overflow-hidden rounded-2xl border border-outline-variant bg-surface-container-lowest shadow-2xl transition-all duration-200 sm:max-w-[min(80%,760px)] ${
+          isOpen ? 'scale-100 opacity-100' : 'scale-95 opacity-0'
         }`}
         role="dialog"
         aria-modal="true"

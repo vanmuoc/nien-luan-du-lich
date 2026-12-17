@@ -138,12 +138,12 @@ const ThanhToanQR = ({
   ];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-0 sm:p-4">
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="thanh-toan-qr-tieu-de"
-        className="max-h-[90dvh] w-full max-w-[90vw] overflow-y-auto rounded-t-2xl bg-surface-container-lowest shadow-xl sm:max-w-2xl sm:rounded-2xl"
+        className="max-h-[80dvh] w-full max-w-[92vw] overflow-y-auto rounded-2xl bg-surface-container-lowest shadow-xl sm:max-w-[min(80%,42rem)]"
       >
         <div className="flex items-start justify-between gap-3 border-b border-outline-variant/60 p-4 sm:p-5">
           <div className="min-w-0">

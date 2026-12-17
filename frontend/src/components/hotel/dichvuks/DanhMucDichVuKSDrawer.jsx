@@ -27,7 +27,7 @@ const DanhMucDichVuKSDrawer = ({
     onSubmit={onSubmit}
     error={state.error}
     submitting={state.submitting}
-    wide
+    size="sm"
   >
     <Field id="field-dmdvks_ten" label="Tên danh mục" required>
       <input

@@ -21,6 +21,8 @@ const DatPhongKS = lazy(() => import("../pages/hotel/DatPhong"));
 const ChiTietDatPhongKS = lazy(() => import("../pages/hotel/ChiTietDatPhong"));
 const PhiSanKS = lazy(() => import("../pages/hotel/PhiSan"));
 const ChiTietPhieuThuKS = lazy(() => import("../pages/hotel/ChiTietPhieuThuKS"));
+const DanhGiaKhachSan = lazy(() => import("../pages/hotel/DanhGiaKhachSan"));
+const TraCuuPhong = lazy(() => import("../pages/hotel/TraCuuPhong"));
 
 const HotelRoutes = () => {
   return (
@@ -58,9 +60,13 @@ const HotelRoutes = () => {
         <Route path="quan-ly-tat-ca-phong" element={lazyPage(QuanLyTatCaPhong)} />
         <Route path="thong-bao" element={lazyPage(ThongBaoKS)} />
         <Route path="kien-nghi" element={lazyPage(KienNghiKS)} />
+        {/* Tra cứu phòng trống (UC-KS-TRACUU-01) — chỉ đọc */}
+        <Route path="tra-cuu-phong" element={lazyPage(TraCuuPhong)} />
         {/* Đơn khách đặt trực tuyến (UC-KS-DONHANG-01) — chỉ đọc */}
         <Route path="dat-phong" element={lazyPage(DatPhongKS)} />
         <Route path="dat-phong/:hdksMa" element={lazyPage(ChiTietDatPhongKS)} />
+        {/* Nhận xét của khách + phản hồi (UC-KS-DANHGIA-02) */}
+        <Route path="danh-gia" element={lazyPage(DanhGiaKhachSan)} />
         {/* Phí sàn phải trả (UC-KS-PHISAN-01) */}
         <Route path="phi-san" element={lazyPage(PhiSanKS)} />
         <Route path="phi-san/:ttpsMa" element={lazyPage(ChiTietPhieuThuKS)} />

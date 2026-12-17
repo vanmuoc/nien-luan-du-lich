@@ -13,6 +13,13 @@ const CrudDrawer = ({
   error,
   submitting = false,
   submitLabel,
+  /**
+   * Bậc bề rộng tối đa của hộp thoại (FE-RSP-23): `sm` 416px, `md` 544px,
+   * `lg` 704px, `xl` 896px — chỉ là trần, popup vẫn ôm nội dung theo chiều cao.
+   * `wide` giữ tương thích với các nơi gọi cũ (tương đương `lg`).
+   */
+  size = "md",
+  wide = false,
 }) => {
   const formRef = useRef(null);
 
@@ -27,9 +34,14 @@ const CrudDrawer = ({
   }, [error]);
 
   return (
-    // Popup giữa màn hình 80vw × 80dvh (mobile 92vw × 88dvh) — FE-RSP-22.
+    // Popup giữa, cao theo nội dung với trần 80dvh — FE-RSP-12/23.
     // Giữ nguyên toàn bộ form, nút bấm và logic của nơi gọi.
-    <CenterModal isOpen={isOpen} onClose={onClose} ariaLabel={title || "Biểu mẫu"}>
+    <CenterModal
+      isOpen={isOpen}
+      onClose={onClose}
+      ariaLabel={title || "Biểu mẫu"}
+      size={wide ? "lg" : size}
+    >
       <div className="flex items-center justify-between border-b border-outline-variant/60 bg-surface-container-lowest p-4 sm:p-6">
         <div className="min-w-0">
           <h2 className="text-headline-md font-headline-md font-bold text-on-surface">
@@ -51,7 +63,7 @@ const CrudDrawer = ({
 
       <form
         ref={formRef}
-        className="flex-1 space-y-5 overflow-y-auto p-4 sm:p-6"
+        className="min-h-0 flex-auto space-y-5 overflow-y-auto p-4 sm:p-6"
         onSubmit={onSubmit}
       >
         {error && (

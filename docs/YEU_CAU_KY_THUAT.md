@@ -107,19 +107,21 @@
 - **Cấm**: ghi file (kể cả `%TEMP%\opencode\stage\`), apply, chạy migration/seed, chạy build/test làm đổi repo, "tiện tay làm luôn", mở đầu công việc thật khi chưa được cho phép.
 - Trả lời lựa chọn xong **không** đồng nghĩa với "được làm": lượt đó chỉ ghi lại **phương án đã chốt + kế hoạch ngắn + file sẽ đụng**, rồi chờ câu cho phép.
 
-#### C. CSDL chỉ đọc — DB-READ-ONLY
+#### C. CSDL: được ghi dữ liệu, cấm đổi cấu trúc — `DB-RO-01..07`
 
-> AI **chỉ đọc** CSDL. Mọi lệnh ghi do con người chạy. Áp dụng cho **mọi** DB, kể cả DB dev và bảng mới.
+> Chốt 16/12/2026 (người dùng cấp quyền): AI **được ghi dữ liệu nghiệp vụ**
+> (`INSERT`/`UPDATE`/`DELETE`, kể cả DB dev) nhưng **cấm mọi DDL** — không đổi
+> cấu trúc bảng/cột/index.
 
 | Mã | Quy tắc |
 |---|---|
-| DB-RO-01 | Chỉ được chạy `SELECT`, xem schema (`\d`), đếm dòng, `EXPLAIN`, đọc log lỗi. |
-| DB-RO-02 | **Cấm** chạy `INSERT`, `UPDATE`, `DELETE`, `TRUNCATE`, `CREATE`, `ALTER`, `DROP`, `GRANT`, `REVOKE`; cấm chạy file migration/seed, tạo dữ liệu mồi. |
-| DB-RO-03 | Cần đổi CSDL → tạo file SQL/migration đầy đủ (kèm `.down.sql` nếu schema), đưa **đúng lệnh chạy + lệnh kiểm**, rồi **dừng chờ** người dùng tự chạy. |
-| DB-RO-04 | Chỉ code/kiểm tiếp sau khi người dùng xác nhận "đã chạy" (kèm output thật). Cấm giả định migration đã chạy. |
-| DB-RO-05 | Cấm đổi `.env`, xin mật khẩu, dùng tài khoản khác để lấy quyền ghi — kể cả DB dev. |
-| DB-RO-06 | Đọc tối thiểu: chỉ bảng/cột cần cho task; không dump dữ liệu cá nhân; không log mật khẩu/hash/token. |
-| DB-RO-07 | Phát hiện dữ liệu sai → báo cáo + đề xuất SQL sửa; **không tự sửa**. Kiểm thử qua API/UI được tạo dữ liệu nghiệp vụ trong phạm vi UC đã duyệt nhưng phải dọn sạch; xoá dữ liệu thật/seed hàng loạt → đưa SQL cho người dùng. |
+| DB-RO-01 | Chỉ đọc bằng `SELECT`, xem schema (`\d`), đếm dòng, `EXPLAIN`, đọc log lỗi. |
+| DB-RO-02 | **Được chạy `INSERT`, `UPDATE`, `DELETE`** trên **dữ liệu nghiệp vụ** để tạo dữ liệu kiểm thử và dọn sạch sau khi kiểm. |
+| DB-RO-03 | **Cấm DDL**: `CREATE`, `ALTER`, `DROP`, `TRUNCATE`, `GRANT`, `REVOKE`; cấm thêm/xoá bảng - cột - index, đổi kiểu cột, đổi khoá chính. |
+| DB-RO-04 | Cần đổi **cấu trúc** CSDL → tạo file SQL/migration đầy đủ (kèm `.down.sql` nếu schema), đưa **đúng lệnh chạy + lệnh kiểm**, rồi **dừng chờ** người dùng tự chạy. |
+| DB-RO-05 | Cấm đổi `.env`, xin mật khẩu, mượn tài khoản khác để lấy quyền DDL — kể cả DB dev. |
+| DB-RO-06 | Đọc/ghi tối thiểu: chỉ bảng/cột cần cho task; không dump dữ liệu cá nhân; không log mật khẩu/hash/token. |
+| DB-RO-07 | Mỗi lần ghi để kiểm thử MUST: nằm trong phạm vi UC đã duyệt, có file SQL trong `backend/db/migrations/` (đánh số, ghi rõ mục đích kiểm thử + file dọn), **dọn sạch sau khi kiểm**. Sửa/xoá **dữ liệu thật hàng loạt** (seed lại, xoá > ~20 dòng) → báo cáo + đưa SQL cho người dùng chạy kèm lệnh kiểm. |
 
 **MUST hỏi ngay khi gặp:**
 
@@ -131,7 +133,8 @@
 | Cần thêm thư viện | Muốn dùng `zod`, `helmet`, `react-query` |
 | Đổi hợp đồng API | Đổi response format của endpoint đang chạy |
 | Thiếu quyền truy cập | Không đọc được file/DB/service |
-| Ảnh hưởng dữ liệu thật | Chạy migration, xóa bản ghi — AI **chỉ đưa lệnh**, người dùng tự chạy (`DB-RO-03`) |
+| Đổi cấu trúc CSDL | Chạy migration, thêm/xoá bảng - cột, đổi kiểu — AI **chỉ đưa lệnh**, người dùng tự chạy (`DB-RO-03`, `DB-RO-04`) |
+| Xoá dữ liệu thật hàng loạt | Seed lại, xoá > ~20 dòng — đưa SQL, người dùng tự chạy (`DB-RO-07`) |
 | Yêu cầu UI mâu thuẫn | Vừa "full width" vừa "không giãn chữ" |
 
 **Mẫu câu hỏi chuẩn:**
@@ -908,7 +911,7 @@ module.exports = TinhModel;
 | BE-SQL-09 | `ILIKE '%x%'` chỉ trên tập nhỏ; tập lớn dùng full-text index. |
 | BE-SQL-10 | Không mở transaction trong lúc chờ I/O ngoài (upload, email). |
 
-**Quyền của AI:** chỉ đọc CSDL. Không chạy lệnh ghi/migration; tạo file SQL rồi đưa lệnh cho người dùng chạy (`DB-RO-01..07`, §0.4-C).
+**Quyền của AI:** được `SELECT` và được `INSERT`/`UPDATE`/`DELETE` **dữ liệu nghiệp vụ** để tạo/dọn dữ liệu kiểm thử; **cấm DDL** (`CREATE`/`ALTER`/`DROP`/`TRUNCATE`/`GRANT`/`REVOKE`) và cấm đổi `.env`. Đổi cấu trúc → tạo migration rồi đưa lệnh cho người dùng chạy (`DB-RO-01..07`, §0.4-C).
 
 ### 7.6. Transaction
 
@@ -1098,11 +1101,73 @@ Chốt 16/12/2026. Hợp đồng chi tiết: `docs/use-cases/UC-ADM-PHISAN-01.md
 | PHISAN-06 | Chỉ **sàn gốc** `ST00000002` (`STMDTL_MAC_DINH` — sàn đã dùng để tính `hdks_phisan`) được lập phiếu và xem chi tiết; admin sàn khác nhận `403 FORBIDDEN`, danh sách rỗng + `duoc_thu: false` (không 500). |
 | PHISAN-07 | `ttps_noidung = "PT######## KS########"` (≤30 ký tự) và **duy nhất** (`uq_ttps_noidung`); webhook tra phiếu bằng `timMaPhieuThu` rồi đối chiếu `phieu.stmdtl_ma === :stmdtlMa` trên URL. |
 | PHISAN-08 | **Trễ chỉ cảnh báo**, không phạt, không chặn bán phòng: phiếu chưa trả có `ttps_han < current_date` ⇒ trả `tre: true`, `so_ngay_tre`, `so_don_tre`; lọc `han=QUA_HAN` / `han=SAP_DEN_HAN` (≤3 ngày) ở cả màn sàn và khách sạn. Phiếu đã trả sau hạn vẫn giữ số ngày trễ để đối soát. |
-| PHISAN-09 | Chuyển **thiếu** ⇒ giữ `CHUA_THANH_TOAN` + log `THIEU_TIEN` (không ghi nhận một phần); chuyển **đúng/thừa** ⇒ `DA_THANH_TOAN` (không hoàn lại tự động); trả `200 { success: true }` cho mọi trường hợp đã/không xử lý được để SePay ngừng gửi lại. Chỉ `401` khi chữ ký sai, `500` khi lỗi hệ thống. |
+| PHISAN-09 | Chuyển **thiếu** ⇒ giữ `CHUA_THANH_TOAN` + log `THIEU_TIEN` (không ghi nhận một phần); chuyển **đúng/thừa** ⇒ `DA_THANH_TOAN` (không hoàn lại tự động); trả `200 { success: true }` cho mọi trường hợp đã/không xử lý được để SePay ngừng gửi lại. Chỉ `401` khi chữ ký sai, `500` khi lỗi hệ thống. **Gửi lại cùng giao dịch**: `whl_sepay_id` UNIQUE nên chỉ có một dòng log; nếu lần trước kết thúc ở trạng thái *chưa thu được tiền* (`KHONG_TIM_THAY`, `THIEU_TIEN`, `SAI_TAIKHOAN`, `THIEU_CAU_HINH`, `LOI`…) thì lần gửi sau **xử lý lại trên dòng cũ**, chỉ bỏ qua khi đã `THANH_CONG`/`TRUNG`/`DA_HUY_HOAN_TIEN` (`nenXuLyLai`). **Tài khoản dùng chung**: khi sàn và khách sạn dùng **cùng một tài khoản nhận tiền** (dữ liệu dev: `KS0000001` và `ST00000002` đều là `0798239093`) thì webhook khách sạn `…/sepay/ks/:ksMa/:nhgMa` **cũng** nhận nội dung `PT########`: ghi nhận khi tiền vào đúng `ttps_sotaikhoan` in trên phiếu và đủ `ttps_sotien`, nhờ vậy một webhook phục vụ cả tiền đơn và phí sàn. |
 | PHISAN-10 | QR dùng **snapshot** tài khoản mặc định của sàn tại lúc lập phiếu (`ttps_nhg_ma/ttps_sotaikhoan/ttps_chutaikhoan`). Phiếu lập khi sàn chưa cấu hình có các cột này `NULL`; khi sàn cấu hình xong, `chuanBiThanhToan` bù **đúng một lần** rồi QR cố định. |
 | PHISAN-11 | Secret webhook lưu theo dòng `(stmdtl_ma, nhg_ma)`, mã hoá AES-256-GCM; không endpoint nào trả lại secret (kể cả bản giải mã). Idempotent theo `webhook_sepay_log.whl_sepay_id` UNIQUE — gửi lại không cộng tiền lần hai. |
 | PHISAN-12 | Đơn bị **huỷ/hoàn tiền sau khi khách đã trả** chưa có luồng điều chỉnh: phiếu giữ nguyên số đã chốt, sàn xử lý tay. Cấm tự sửa `ttps_sotien`/`hdks_phisan_han` bằng tay trên CSDL (`DB-RO-01..07`). |
 | PHISAN-13 | **Mã QR tất toán chỉ hiện 15 phút** kể từ lần đầu khách sạn mở phiếu: `thanhtoan_phisan.ttps_han_qr = now() + 15 phút` (hằng `SO_PHUT_HAN_QR`), chỉ đặt khi `NULL` — hai tab mở cùng lúc không đẩy hạn hai lần. Hết hạn ⇒ màn khách sạn **ẩn ảnh QR**, trả `qr_url: null` + `qr_het_han: true`, hiện nút **Tạo mã mới** (`POST /api/phi-san-ks/:ttpsMa/ma-moi`) = gia hạn thêm 15 phút, **giữ nguyên** số tiền/nội dung/hạn trả nên tiền chuyển theo mã cũ vẫn khớp. Hạn mã chỉ là lớp giao diện: webhook **vẫn** ghi nhận tiền về muộn (`PHISAN-09`), phiếu đã trả thì không tạo lại mã (`409`). Màn sàn **không** có đồng hồ đếm ngược, vẫn hiện QR để đối soát. |
+
+### 7.15. Đánh giá phòng, dịch vụ, vệ sinh, phục vụ — `DG-01..DG-18`
+
+Chốt 16/12/2026, mở rộng cùng ngày: **4 mục đánh giá** (phòng, dịch vụ, vệ sinh, phục vụ),
+**ảnh tối đa 5/nhận xét** và **thời điểm phản hồi** cho cả 4 loại.
+Hợp đồng chi tiết: `docs/use-cases/UC-KH-DANHGIA-01.md`, `docs/use-cases/UC-KH-DANHGIA-02.md`,
+`docs/use-cases/UC-KS-DANHGIA-02.md`, `docs/use-cases/UC-KS-DANHGIA-01.md`.
+Đợt 1 dùng bảng có sẵn `danhgiaphong`, `danhgiadichvuks` (không migration); đợt 2 thêm
+`danhgiakhachsan` + 3 bảng ảnh + 2 cột thời điểm phản hồi bằng migration `028`
+(`028_tao_bang_danh_gia_khach_san_va_hinhanh.sql`), **chờ người dùng chạy**.
+
+| Mã | Quy tắc |
+|---|---|
+| DG-01 | Chỉ đánh giá khi đơn `hoadonkhachsan.hdks_trangthai_tt = 'DA_THANH_TOAN'` **và** ngày dùng đã qua hẳn: phòng dùng `MAX(chitiethd_phong.cthd_phong_ngay) < CURRENT_DATE`, dịch vụ dùng `MAX(chitiethd_dvks.cthd_dvks_ngay) < CURRENT_DATE`. Hôm nay **chưa** tính (khách còn đang ở). Không thêm trạng thái `trangthaidon` mới. |
+| DG-02 | Mỗi **phòng vật lý** (`danhgiaphong`) và mỗi **dịch vụ** (`danhgiadichvuks`) của một đơn có tối đa **một** nhận xét. Khoá chính hai bảng có cả cột thời điểm nên không chặn được trùng ở CSDL: service kiểm trùng trong transaction sau `SELECT … FROM hoadonkhachsan … FOR UPDATE` để hai lần gửi song song không tạo hai dòng. Lần hai ⇒ `409 DUPLICATE_RESOURCE`. |
+| DG-03 | `sao` là số nguyên `1..5` (`CHECK dgp_sao`/`dgdv_ks_sao`); `noi_dung` không bắt buộc, tối đa **1000** ký tự sau trim; mỗi lần gửi tối đa 30 mục. Không nhận giá/tiền/điểm trung bình từ client. |
+| DG-04 | Điểm khách sạn `khachsan.ks_danhgia` = `ROUND(AVG(danhgiaphong.dgp_sao), 2)` của **toàn bộ đánh giá phòng thuộc khách sạn** (đi qua `phong.dmp_ma → danhmucphong.ks_ma`), app tự `UPDATE` trong **cùng transaction** với lần ghi nhận xét. Đây là nguồn duy nhất của điểm; khách sạn/admin vẫn **không** gửi được trường này (`UC-KS-DANHGIA-01`). |
+| DG-05 | Điểm danh mục phòng `dmp_danhgia` **không ghi cột**: tính lúc đọc bằng `RATING_SQL` trong `models/khachsan/danhMucPhongModel.js` từ `danhgiaphong`; đổi nhận xét là đổi ngay lần đọc sau. |
+| DG-06 | Đánh giá **dịch vụ** chỉ hiển thị trung bình riêng (trang khách sạn, màn khách sạn); **không** ghi `dvks_danhgia`/`dmdvks_danhgia` (cột integer) và không trộn vào `ks_danhgia`. |
+| DG-07 | Nhận xét **công khai ngay**, không qua duyệt, không sửa/xoá. Khách sạn phản hồi **một lần** cho mỗi nhận xét qua `dgp_phanhoi`/`dgdv_ks_phanhoi`/`dgks_phanhoi` (`UPDATE … AND …phanhoi IS NULL`); lần hai ⇒ `409 CONFLICT`. Thời điểm phản hồi ghi kèm theo `DG-14`; ảnh theo `DG-11..DG-13`. |
+| DG-08 | Mọi endpoint **công khai** phải ẩn danh tính khách: chỉ trả tên đã che bằng `anTenKhach` (`"Nguyễn Văn An"` ⇒ `"Nguyễn V.A."`), không trả `kh_ma`, email, số điện thoại, mã đơn. |
+| DG-09 | Màn **khách** không trả `phong_ten`, `phong_so`, `giathue`, `phi_san` của phòng vật lý (kế thừa luật ẩn của `UC-KH-TAIKHOAN-03`); mục đánh giá phòng chỉ hiện nhãn **danh mục phòng** (`dmp_ten`). Màn khách sạn/sàn hiện đủ. |
+| DG-10 | Endpoint: khách `GET/POST /api/auth/customer/orders/:hdksMa/danh-gia` (phòng/dịch vụ), `POST /api/auth/customer/orders/:hdksMa/danh-gia/tieu-chi` (vệ sinh/phục vụ), `POST …/danh-gia/phong/:phongMa/hinh-anh`, `…/danh-gia/dichvu/:dvksMa/hinh-anh`, `…/danh-gia/tieu-chi/:loai/hinh-anh`; công khai `GET /api/cong-khai/phong/:phongMa/danh-gia`, `GET /api/cong-khai/khachsan/:ksMa/danh-gia`; khách sạn `GET /api/danh-gia-ks`, `GET /api/danh-gia-ks/tong-quan`, `PUT /api/danh-gia-ks/:loai/:hdksMa/:maDoiTuong/phan-hoi`, `PUT /api/danh-gia-ks/tieu-chi/:hdksMa/:loai/phan-hoi`. Mọi danh sách phân trang **phía server** (`FE-PAG-01..14`), mặc định 20, tối đa 100. |
+| DG-11 | **Bốn mục đánh giá** của một đơn: phòng (`danhgiaphong`), dịch vụ (`danhgiadichvuks`), vệ sinh và phục vụ (`danhgiakhachsan` với `dgks_loai IN ('VESINH','PHUCVU')`). Vệ sinh/phục vụ là **hai dòng độc lập**, mỗi dòng có sao, nội dung, phản hồi và ảnh riêng. Khoá chính `danhgiakhachsan (hdks_ma, dgks_loai)` chặn trùng ở CSDL; hai bảng cũ vẫn chống trùng ở service + `FOR UPDATE` (`DG-02`). Bốn mục gửi **độc lập**, không bắt gửi đủ. |
+| DG-12 | Ảnh đánh giá nằm ở 3 bảng: `hinhanhdanhgiaphong`, `hinhanhdanhgiadichvuks`, `hinhanhdanhgiakhachsan`. Mỗi bảng có PK mã riêng, `link` (bắt buộc), `mota` (≤ 200 ký tự), `sothutu`, và **FK tổng hợp** trỏ đúng PK của bảng nhận xét với `ON DELETE CASCADE`: phòng `(hdks_ma, phong_ma, dgp_thoidiem)`, dịch vụ `(hdks_ma, dvks_ma, dgdv_ks_thoidiem)`, tiêu chí `(hdks_ma, dgks_loai)`. Tối đa **5 ảnh/nhận xét**, mỗi ảnh ≤ 5MB, chỉ `jpeg/png/webp`, lưu `public/uploads/danh-gia`, phục vụ qua `/uploads/...` sẵn có. |
+| DG-13 | Ảnh được gắn **sau khi nhận xét tồn tại** bằng endpoint riêng (multipart, trường `images`); không sửa/xoá ảnh đã gửi, chỉ thêm tới khi đủ 5. Service khoá dòng nhận xét `SELECT … FOR UPDATE` rồi đếm ảnh hiện có: tổng vượt 5 ⇒ `422 VALIDATION_ERROR`; request lỗi phải xoá file vừa upload (`BE-UP-05`). Ảnh phải thuộc đúng đơn của khách trong token. |
+| DG-14 | Thời điểm phản hồi lưu ở cột riêng: `danhgiaphong.dgp_phanhoi_thoidiem`, `danhgiadichvuks.dgdv_ks_phanhoi_thoidiem`, `danhgiakhachsan.dgks_phanhoi_thoidiem` (timestamp, cho phép `NULL`). Ghi `now()` **cùng câu UPDATE** với nội dung phản hồi. Dữ liệu phản hồi có trước migration 028 không có thời điểm ⇒ giữ `NULL`, giao diện hiện **"Đã phản hồi"** không kèm giờ; **không** bịa/không lấy giờ nhận xét thay thế. Ràng buộc: có thời điểm thì phải có nội dung phản hồi. |
+| DG-15 | Điểm: `khachsan.ks_danhgia` **giữ nguyên** = `ROUND(AVG(danhgiaphong.dgp_sao), 2)` (`DG-04`); dịch vụ vẫn tính riêng (`DG-06`). Thêm `diem_vesinh` và `diem_phucvu` **tính lúc đọc** bằng `ROUND(AVG(dgks_sao) FILTER (WHERE dgks_loai = 'VESINH'/'PHUCVU'), 2)` của toàn khách sạn; **không** thêm cột điểm trên `khachsan`, không trộn vào `ks_danhgia`. |
+| DG-16 | Điều kiện đánh giá vệ sinh/phục vụ dùng chung `DG-01`: đơn `DA_THANH_TOAN` **và** mọi ngày dùng đã qua hẳn — `MAX(cthd_phong_ngay, ctdh_dvks_ngay) < CURRENT_DATE`. Đơn chỉ có phòng hoặc chỉ có dịch vụ vẫn đánh giá được tiêu chí. Gửi trùng tiêu chí ⇒ `409 DUPLICATE_RESOURCE`. |
+| DG-17 | Ảnh đánh giá **công khai** cùng nhận xét: trang phòng/khách sạn và màn khách sạn hiện thumbnail, bấm xem lớn; API công khai trả `hinh_anh: [{ link, mo_ta }]`. Không trả `kh_ma`, email, số điện thoại, mã đơn (`DG-08`); màn khách vẫn ẩn `phong_ten`/`phong_so`/`giathue`/`phi_san` (`DG-09`). |
+| DG-18 | Thay đổi cấu trúc của đợt 2 chỉ qua migration `028_tao_bang_danh_gia_khach_san_va_hinhanh.sql` + `028_…down.sql`: tạo `danhgiakhachsan`, 3 bảng ảnh, thêm 2 cột thời điểm phản hồi và 2 ràng buộc CHECK. AI **không** tự chạy DDL; phải giao file + lệnh và chờ người dùng xác nhận (`DB-RO-03..05`). |
+
+### 7.16. Tra cứu phòng vật lý trống & tồn dịch vụ theo ngày — `TON-01..TON-20`
+
+Chốt 16/12/2026: khách sạn cần **một màn** trả lời “ngày nào, khung giờ nào, đúng
+**phòng vật lý** nào còn trống, phòng nào đang bị đơn nào chiếm, dịch vụ nào còn chỗ”.
+Hợp đồng chi tiết: `docs/use-cases/UC-KS-TRACUU-01.md`. Giai đoạn 1 **chỉ tra cứu**
+(không đặt hộ, không đánh dấu bảo trì), dùng chung role `hotel`.
+Bảng gán phòng tạo bằng migration `029_phong_da_dat.sql` (**chờ người dùng chạy**).
+
+| Mã | Quy tắc |
+|---|---|
+| TON-01 | **Phòng vật lý** = `phong.is_dai_dien IS NOT TRUE`, gồm phòng con của nhóm (`nhom_phong_ma` khác `NULL`) và phòng độc lập (`nhom_phong_ma` là `NULL`). **Phòng đại diện không phải phòng vật lý**: nhóm 5 phòng con có **5 suất**, không phải 1 + 5. Lưới tra cứu và bảng gán chỉ dùng phòng vật lý; đơn vẫn trỏ `phong_ma` của đại diện/độc lập như hiện tại. |
+| TON-02 | Mỗi suất phòng của đơn được gán **một dòng** `phong_da_dat (phong_ma, kg_ma, pdd_ngay, hdks_ma, pdd_donvi)`, ghi trong **cùng transaction** với `phong_ton_ngay`; đặt lỗi/rollback thì không còn dòng gán nào. |
+| TON-03 | Chọn phòng: hạt nhân = phòng vật lý **lâu chưa dùng nhất**, đo bằng ngày trả phòng gần nhất trong **quá khứ** (`MAX(pdd_ngay)` của phòng; chưa từng có dòng = lâu nhất), hoà thì `phong_so` nhỏ trước. Sau hạt nhân mở rộng sang phòng **kề** (cùng tầng **và** số phòng liền nhau), hết phòng kề mới lấy phòng trống lâu nhất kế tiếp. Ví dụ 5 và 10 lâu nhất, đặt 3 ⇒ `4,5,6` / `5,6,7` / `2,3,5`. |
+| TON-04 | Một suất phòng giữ **cùng một phòng vật lý** cho **mọi ngày và mọi khung giờ** của đơn. Không đủ phòng cho cả đơn ⇒ `409` + rollback toàn bộ (không tạo hoá đơn). Không chấp nhận “ngày 1 phòng A, ngày 2 phòng B”. |
+| TON-05 | **Kiểm cấu hình bảng giá**: trần bán của phòng bán được (`gia_phong.so_luong` sau `tranPhong`) **lớn hơn** số phòng vật lý thật ⇒ **chặn bán**, ô `LOI_CAU_HINH`, `409` nêu “khai <n> suất nhưng chỉ có <m> phòng”. Trần **nhỏ hơn hoặc bằng** ⇒ hợp lệ, bán đúng trần. Phòng **độc lập** khai `so_luong > 1` ⇒ chặn như trên. |
+| TON-06 | `pdd_donvi` = số thứ tự suất trong **một dòng đơn** (`1..cthd_phong_soluong`). `UNIQUE (hdks_ma, pdd_donvi, kg_ma, pdd_ngay)` bảo đảm mỗi suất đúng một phòng cho mỗi khung giờ/ngày. |
+| TON-07 | PK `(phong_ma, kg_ma, pdd_ngay)` chặn hai đơn cùng chiếm một phòng ở cùng khung giờ/ngày — CSDL là chốt cuối; service vẫn kiểm trước để trả message tiếng Việt. |
+| TON-08 | Chặn **giao giờ** khi hai khung giờ khác nhau trong cùng ngày dùng chung một phòng: khoảng là **nửa mở** `[checkin, checkout)`, chạm mép **không** tính trùng (08:00–12:00 và 12:00–16:00 xếp được cùng phòng), giao thật thì `409`. Khung **qua đêm** (checkout ≤ checkin) tính theo **ngày nhận**; phần sau 24h thuộc ngày kế tiếp. |
+| TON-09 | Huỷ đơn, quá hạn giữ chỗ 15 phút, hoàn tiền ⇒ **xoá mọi dòng** `phong_da_dat` của đơn trong **cùng transaction** hoàn `phong_ton_ngay` (`hoanTonPhong`). Không đổi trạng thái dòng gán thành “đã huỷ” — xoá hẳn để PK nhả phòng. |
+| TON-10 | `phong_ton_ngay.ptn_daban` **vẫn là nguồn duy nhất** của “đã bán” theo (phòng bán được, khung giờ, ngày). Bảng gán là lớp chi tiết thêm (phòng vật lý + đơn), **không** thay thế tồn và **không** dùng để tính lại `ptn_daban`. |
+| TON-11 | Trước khi đọc lưới/chi tiết, service gọi `ThanhToanService.huyDonQuaHan()` (quét lazy) để đơn quá hạn nhả phòng. Lỗi ở bước quét chỉ `console.warn`, **không** làm hỏng trang tra cứu. |
+| TON-12 | Mọi endpoint tra cứu dùng `verifyToken` + `requireRole('hotel')`; `ks_ma` lấy từ token (`getHotelId`), **không** nhận từ query/body (`BE-AUTH-10`). Phòng/khung giờ không thuộc khách sạn ⇒ `404`. |
+| TON-13 | Trạng thái một ô (phòng vật lý × khung giờ) của ngày đang xem: `TRONG` (không có dòng gán), `DA_BAN` (đơn `DA_THANH_TOAN`), `GIU_CHO` (đơn chưa thanh toán còn hạn), `KHONG_BAN` (không có dòng giá phủ ngày / trần 0 / phòng chưa duyệt), `LOI_CAU_HINH` (`TON-05`). Một ô nhiều đơn: `DA_BAN` > `GIU_CHO` > `TRONG`. |
+| TON-14 | Cửa sổ ngày tra cứu = **hôm nay .. hôm nay + 59** (khớp `UC-KH-DATPHONG-03`); ngoài khoảng hoặc sai định dạng ⇒ `422`. Bảng dịch vụ cho chọn `tu_ngay` trong cùng cửa sổ, `so_ngay` 1..30, mặc định 7. |
+| TON-15 | `meta.tong_quan` tính trên **toàn bộ** phòng vật lý sau bộ lọc (không chỉ trang hiện tại); mỗi phòng xếp **một** nhóm theo thứ tự `DA_BAN` → `GIU_CHO` → `TRONG`; phòng chỉ có ô `KHONG_BAN` vào `phong_khong_ban`, phòng có `LOI_CAU_HINH` vào `phong_loi_cau_hinh` và **không** tính vào công suất. `cong_suat = round((da_ban + giu_cho) / (da_ban + giu_cho + trong) × 100, 1)`, mẫu 0 ⇒ `0`. |
+| TON-16 | API: `GET /api/ton-phong-ks` (lưới 1 ngày, phân trang **phía server** 20/50/100), `GET /api/ton-phong-ks/chi-tiet` (chi tiết một ô), `GET /api/ton-dich-vu-ks` (dịch vụ × N ngày). Danh sách phòng phân trang server (`FE-PAG-01..14`), không tải hết rồi chia trang. |
+| TON-17 | Tồn dịch vụ trả theo **ngày**, dựng bằng `buildTonTheoNgay` + `gomTonTheoDichVu` (`shared/utils/tonDichVu.js`) để khớp màn tồn dịch vụ đang có: `con_lai = null` = không giới hạn (trần 0 dữ liệu cũ), `0` = hết suất. Không thêm tồn dịch vụ theo khung giờ. |
+| TON-18 | Giao diện tự làm mới **20 giây** khi tab đang hiện (`document.visibilityState`), dừng khi tab ẩn, hiện lại làm mới ngay một lần; có nút **Cập nhật ngay** + nhãn giờ cập nhật; mất mạng thì **giữ số cũ** + nhãn “Mất kết nối, đang thử lại”. **Không** thêm thư viện realtime/socket (repo chưa có). |
+| TON-19 | Giai đoạn 1 **chỉ tra cứu**: không đặt hộ, không sửa/xoá đơn, không đánh dấu phòng bảo trì, không sửa bảng giá từ màn này. Mọi nút ghi dữ liệu trỏ về luồng sẵn có (`/hotel/dat-phong/:hdksMa`, `/hotel/khung-gio`, bảng giá phòng). |
+| TON-20 | Cấu trúc CSDL chỉ đổi qua `backend/db/migrations/029_phong_da_dat.sql` (+ `.down.sql`): bảng `phong_da_dat`, 1 PK, 1 UNIQUE, 3 FK, 1 index phụ, backfill đơn cũ. Dữ liệu bảng giá sai sửa bằng file DML riêng `030_sua_gia_phong_p0000140.sql`, **không** đổi cấu trúc. AI **không tự chạy** migration, phải giao file + lệnh và chờ xác nhận (`DB-RO-03..05`). |
 
 ## 8. Quy tắc Frontend
 
@@ -1394,7 +1459,7 @@ Mỗi màn hình danh sách/chi tiết MUST có:
 | FE-RSP-09 | Ảnh: `max-w-full h-auto`, có `aspect-ratio` để chống nhảy layout. |
 | FE-RSP-10 | Không scale font theo `vw`; chỉ dùng `clamp()` cho heading hero nếu thật cần. |
 | FE-RSP-11 | Cấm width cố định px cho khối layout chính (`w-[1920px]` → cấm). |
-| FE-RSP-12 | Modal/Drawer: `max-w-[90vw]`, `max-h-[90dvh]`, body cuộn được. |
+| FE-RSP-12 | Modal/Drawer: **nổi giữa vùng nội dung** ở mọi bề rộng (cấm trượt từ phải/trái, cấm dính đáy), **cao theo nội dung**, chỉ đặt **trần 80%** vùng nội dung (`max-h-[80dvh]`, `max-w-[80%]`); mobile `92vw × 88dvh`; thân cuộn dọc. **Cấm** chiều cao cố định (`h-full`, `h-dvh`, `h-4/5`, `h-[88%]`) cho hộp thoại. |
 | FE-RSP-13 | Form: 1 cột mobile, 2 cột từ `md`, không quá 2 cột kể cả ultrawide. |
 | FE-RSP-14 | Nút/ô nhập trên mobile có vùng chạm ≥ 44×44px. |
 | FE-RSP-15 | Ultrawide: tăng **số cột**, không tăng cỡ chữ hay chiều cao dòng. |
@@ -1404,7 +1469,8 @@ Mỗi màn hình danh sách/chi tiết MUST có:
 | FE-RSP-19 | Khung nội dung MUST dùng `w-full` + padding ngang, **co giãn liên tục 320 → 3440px**; **cấm** đặt trần px (`max-w-[1600px]`, `max-w-7xl`...) cho khung chính. Không được có khoảng trắng chết hai bên ở màn ≥ 1536px. |
 | FE-RSP-20 | Bộ lọc nhiều cấp: lưới từ `lg` có **đúng số cột bằng số cấp** (2 cấp → 2 cột, 3 cấp → 3 cột); **cấm** 4 cột khi chỉ có ≤ 3 cấp. Gợi ý dưới ô lọc chỉ hiện khi danh mục rỗng; hướng dẫn thường trực dùng `placeholder`. |
 | FE-RSP-21 | Ô lọc (tỉnh/xã/khách sạn, ô lọc của trang danh sách…) và **ô tìm kiếm** MUST chiếm trọn không gian còn lại của hàng (`w-full`, `flex-1 min-w-0`) và **co giãn liên tục theo màn hình**; **cấm** đặt trần px cho các ô này (kể cả `max-w-md` = 448px). Không có "mức chặn" cố định cho nhóm lọc / tìm kiếm ở bất kỳ bề rộng nào. |
-| FE-RSP-22 | Hộp thoại dùng chung `CrudDrawer` MUST là **popup giữa, canh theo phần nội dung còn lại** (trừ bề rộng sidebar đang hiện — `--sidebar-offset`): rộng/cao **80% vùng còn lại** từ `sm` (640px), mobile `92% × 88%`; header/footer cố định, thân cuộn dọc; hiệu ứng fade + scale nhẹ (95% → 100%). Lớp phủ **không che sidebar**. Các drawer chi tiết khác vẫn theo FE-RSP-12. |
+| FE-RSP-22 | Hộp thoại dùng chung `CrudDrawer` MUST là **popup giữa vùng nội dung** (khung phủ theo `--sidebar-offset` nên không đè lên sidebar): nhận prop `size` để chọn trần bề rộng (`sm` 416px · `md` 544px · `lg` 704px · `xl` 896px) theo số trường; cao theo nội dung (trần `80dvh`, mobile `88dvh`); header/footer cố định, thân cuộn dọc; hiệu ứng fade + scale nhẹ (95% → 100%). Lớp phủ **không che sidebar**. |
+| FE-RSP-23 | Trần bề rộng popup luôn là `min(80%, bậc)` — **không** đặt px cứng làm popup rộng quá 80% vùng nội dung ở laptop 1366px. **Cấm** drawer trượt ngang và bottom sheet cho hộp thoại; mọi hộp thoại **nổi giữa**, cao theo nội dung. Ngoại lệ được dùng trọn `80dvh`: lightbox ảnh (`AnhDanhGia`), khung hội thoại nhiều tin (`KienNghiThreadDrawer`), popup hai cột cuộn độc lập (`DuyetPhongDetailDrawer`). Ngoại lệ **không phải popup**: panel cạnh bảng của màn tra cứu phòng ở ≥ 2560px. |
 
 #### 8.14.3. Mẫu bố cục theo bề rộng
 
@@ -1460,7 +1526,8 @@ export default {
 | `w-screen` gây scroll ngang | Dùng `w-full` |
 | Đoạn văn giãn hết màn 34" | `max-w-reading` (60–80ch) |
 | Sidebar đè nội dung | `lg:ml-64` hoặc flex layout |
-| Modal cao hơn màn hình | `max-h-[90dvh] overflow-y-auto` |
+| Modal cao hơn màn hình | `max-h-[80dvh]` + thân `overflow-y-auto` (FE-RSP-12/23) |
+| Popup to mà rỗng (2 trường vẫn 1300×939) | Bỏ `h-dvh`/`h-full`/`w-4/5`; dùng `size` + trần `min(80%, bậc)` |
 | Ảnh méo | `object-cover` + `aspect-ratio` |
 | Font nhỏ trên 27" | Dùng rem cố định, không `vw` |
 | Layout vỡ khi zoom 150% | Test ở 150%, dùng `rem`/`%` thay px cứng |
@@ -2096,7 +2163,7 @@ TRƯỚC KHI VIẾT
 [ ] Mơ hồ → HỎI lại (CLARIFY-01..09); người dùng ghi "chỉ bàn phương án" → CHỈ chốt phương án, không ghi file (CLARIFY-09)
 [ ] Không bịa endpoint/bảng/cột/hàm/thư viện/kết quả test (NOFAB-01..07)
 [ ] Không tự git add/commit/push — chỉ đề xuất lệnh (GIT-07..12)
-[ ] CSDL chỉ đọc — không chạy lệnh ghi/migration; đưa lệnh cho người dùng (DB-RO-01..07)
+[ ] CSDL: được INSERT/UPDATE/DELETE dữ liệu nghiệp vụ để kiểm thử (phải dọn sạch); cấm DDL + cấm đổi .env; đổi cấu trúc thì đưa lệnh cho người dùng (DB-RO-01..07)
 
 KHI VIẾT BACKEND
 [ ] Đã đọc UC tương ứng — không có UC thì đã dừng và hỏi (UC-02)
@@ -2515,6 +2582,7 @@ Sơ đồ khái niệm (PowerDesigner 16): `TaiLieu/NienLuanNghanh.cdm` — **ng
 - Bản đánh dấu hiện có 126 entity, 185 quan hệ, 5 `TextSymbol` (1 khung chú giải + 4 nhãn `➕ … BẢNG MỚI`); không còn entity nào mang nhãn LỆCH hay bị tô đỏ; 4 bảng mới thêm tô nền xanh `13434828`.
 - Ngày 13/12/2026 thêm vào bản đánh dấu 4 entity mới theo migration `backend/db/migrations/002_create_thongbao_admin.sql`: `THONGBAO_ADMIN` (PK `TBA_MA`), `THONGBAO_ADMIN_KS` (PK `TBAKS_MA`, UNIQUE `(TBA_MA, KS_MA)` ghi ở Comment), `THONGBAO_ADMIN_HINHANH` (PK `TBAH_MA`), `THONGBAO_ADMIN_TEPDINHKEM` (PK `TBAT_MA`). Cột FK `STMDTL_MA`, `TBA_MA`, `KS_MA` do 5 quan hệ **thường** cấp (không cộng PK), đúng CDM-07/CDM-09.
 - Ngày 14/12/2026 migration `backend/db/migrations/003_create_kien_nghi.sql` thêm 5 bảng nghiệp vụ kiến nghị: `trang_thai_kien_nghi` (PK `ttkn_ma`), `kiennghi` (PK `kn_ma`), `kiennghi_traodoi` (PK `kntd_ma`), `kiennghi_hinhanh` (PK `knh_ma`), `kiennghi_tepdinhkem` (PK `knt_ma`) cùng 7 index nghiệp vụ. Các bảng này **chưa được vẽ** trong `TaiLieu/nienluannghanh_danh_dau.cdm`, nên số liệu 126 entity / 185 quan hệ ở trên giữ nguyên; khi vẽ cần 7 quan hệ **thường** (toàn bộ cột FK nằm ngoài PK con): `KIENNGHI–TRANG_THAI_KIEN_NGHI`, `KIENNGHI–KHACH_SAN`, `KIENNGHI_TRAODOI–KIENNGHI`, `KIENNGHI_TRAODOI–KHACH_SAN`, `KIENNGHI_TRAODOI–SAN_THUONG_MAI_DIEN_TU_DU_LICH`, `KIENNGHI_HINHANH–KIENNGHI_TRAODOI`, `KIENNGHI_TEPDINHKEM–KIENNGHI_TRAODOI`.
+- Ngày 16/12/2026 migration `backend/db/migrations/029_phong_da_dat.sql` thêm bảng gán phòng vật lý cho đơn `phong_da_dat`: PK `(phong_ma, kg_ma, pdd_ngay)`, UNIQUE `(hdks_ma, pdd_donvi, kg_ma, pdd_ngay)`, 3 FK (`phong_ma` → `phong`, `kg_ma` → `phong_khung_gio`, `hdks_ma` → `hoadonkhachsan`) và 1 index phụ `idx_phong_da_dat_kg_ma`. Bảng **chưa được vẽ** trong `TaiLieu/nienluannghanh_danh_dau.cdm`, nên số liệu 126 entity / 185 quan hệ giữ nguyên; khi vẽ cần 2 quan hệ **phụ thuộc** (`PHONG_DA_DAT–PHONG` cấp `phong_ma`, `PHONG_DA_DAT–PHONG_KHUNG_GIO` cấp `kg_ma`) và 1 quan hệ **thường** (`PHONG_DA_DAT–HOADONKHACHSAN`, cột `hdks_ma` nằm ngoài PK).
 
 ---
 

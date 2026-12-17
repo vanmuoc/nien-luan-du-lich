@@ -206,8 +206,9 @@ Khách sạn biết **còn nợ sàn bao nhiêu, hạn trả ngày nào và đơ
 
 ## §11. Chênh lệch với code hiện tại
 
-- Đã chạy migration `018` (xác minh 16/12/2026: `hdks_phisan_han`, `ttps_han`, `uq_ttps_ks_mo`). Migration `020_phi_san_han_qr.sql` (`ttps_han_qr`) **chờ người dùng chạy** — trước khi chạy, API chi tiết trả `500` (`column p.ttps_han_qr does not exist`).
+- Đã chạy migration `018` + `020` (xác minh 16/12/2026: `hdks_phisan_han`, `ttps_han`, `uq_ttps_ks_mo`, `ttps_han_qr`).
 - Hạn mã QR là lớp **giao diện**: hết hạn chỉ ẩn ảnh, không chặn webhook nhận tiền về muộn (`PHISAN-13`, `PHISAN-09`). Muốn chặn thật thì phải đổi hợp đồng webhook — chưa làm.
+- **Trỏ webhook SePay**: khi sàn và khách sạn dùng **chung một tài khoản nhận tiền** (dev: `0798239093`), phải để URL webhook là `…/api/webhook/sepay/ks/KS0000001/NHG10` (webhook khách sạn) — luồng đó nhận cả `PT########` (`PHISAN-09`); đổi sang URL `…/sepay/stmdt/…` thì tiền khách trả đơn phòng sẽ không được ghi nhận.
 - Chưa có nút “Tôi đã chuyển khoản” / tải ảnh biên lai: chỉ dựa vào webhook SePay; chuyển sai nội dung phải đối soát tay với sàn.
 - Chưa có nhắc nợ qua email/thông báo khi đến hạn hoặc khi trễ; khách sạn chỉ thấy khi mở trang.
 - Chưa có job nền tự lập phiếu: “đến hạn tự lập” là **quét lazy** khi mở trang (không thêm `node-cron`).

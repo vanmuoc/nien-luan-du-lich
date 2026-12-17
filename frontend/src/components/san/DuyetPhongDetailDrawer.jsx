@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import PhongGallery from "../hotel/phong/PhongGallery";
 import PhongTienNghiSection from "../hotel/phong/PhongTienNghiSection";
 import PhongBangGiaSection from "../hotel/phong/PhongBangGiaSection";
@@ -54,6 +54,16 @@ const DuyetPhongDetailDrawer = ({
 }) => {
   const room = detail?.phong || phong;
 
+  // A11Y-04: đóng drawer bằng `Esc`.
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const onKey = (event) => {
+      if (event.key === "Escape") onClose?.();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [isOpen, onClose]);
+
   const galleryImages = useMemo(
     () =>
       buildGalleryImages({
@@ -86,13 +96,16 @@ const DuyetPhongDetailDrawer = ({
   if (!isOpen || !phong) return null;
 
   return (
-    <div className="fixed inset-0 z-[150] flex justify-end">
+    <div
+      className="fixed inset-y-0 right-0 z-[150] flex items-center justify-center"
+      style={{ left: "var(--sidebar-offset, 0px)" }}
+    >
       <div
         className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm transition-opacity"
         onClick={onClose}
       />
 
-      <aside className="relative flex h-full w-full max-w-[1300px] flex-col bg-slate-50 shadow-2xl animate-slide-in">
+      <aside className="relative flex h-[80dvh] max-h-[80dvh] w-full max-w-[min(92vw,1100px)] flex-col overflow-hidden rounded-2xl bg-slate-50 shadow-2xl sm:max-w-[min(80%,1100px)]">
         {/* Header */}
         <header className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-4 sm:px-6">
           <div className="min-w-0">

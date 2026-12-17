@@ -172,7 +172,7 @@ export const Modal = ({
   children,
   footer,
   maxWidth = "max-w-lg",
-  maxHeight = "max-h-[90dvh]",
+  maxHeight = "max-h-[80dvh]",
 }) => {
   useEffect(() => {
     if (!isOpen) return;
@@ -183,7 +183,10 @@ export const Modal = ({
 
   if (!isOpen) return null;
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
+    <div
+      className="fixed inset-y-0 right-0 z-[60] flex items-center justify-center p-[4vw] sm:px-[10vw] sm:py-[10dvh]"
+      style={{ left: "var(--sidebar-offset, 0px)" }}
+    >
       <div
         className="absolute inset-0 bg-slate-900/50 backdrop-blur-[2px]"
         onClick={onClose}
@@ -206,7 +209,7 @@ export const Modal = ({
             <span className="material-symbols-outlined">close</span>
           </button>
         </div>
-        <div className="flex-1 overflow-y-auto px-6 py-5">{children}</div>
+        <div className="min-h-0 flex-auto overflow-y-auto px-6 py-5">{children}</div>
         {footer && (
           <div className="flex items-center justify-end gap-3 border-t border-slate-100 bg-slate-50 px-6 py-3">
             {footer}

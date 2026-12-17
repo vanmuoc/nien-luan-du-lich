@@ -1,8 +1,10 @@
 // src/pages/khachhang/ChiTietKhachSan.jsx
 import { Link, useParams } from "react-router-dom";
 import PhongCard from "../../components/khachhang/PhongCard";
+import DanhSachDanhGia from "../../components/danhgia/DanhSachDanhGia";
 import { assetUrl } from "../../config/assets";
 import useChiTietKhachSan from "../../hooks/useChiTietKhachSan";
+import { useDanhGiaCongKhai } from "../../hooks/useDanhGiaCongKhai";
 
 /** Lưới thẻ phòng: tăng số cột theo bề rộng, không đổi cỡ chữ (FE-RSP-04). */
 const gridCls =
@@ -64,6 +66,7 @@ const HopRong = ({ icon, children }) => (
 const ChiTietKhachSan = () => {
   const { ksMa } = useParams();
   const { data, loading, error, reload } = useChiTietKhachSan(ksMa);
+  const danhGia = useDanhGiaCongKhai("khachsan", ksMa);
 
   const quayLai = (
     <nav aria-label="Đường dẫn" className="flex flex-wrap items-center gap-1 text-sm text-on-surface-variant">
@@ -302,6 +305,22 @@ const ChiTietKhachSan = () => {
       <p className="text-xs text-outline">
         Chưa có chức năng đặt phòng trực tuyến. Vui lòng liên hệ khách sạn để đặt phòng.
       </p>
+
+      {/* ===== Nhận xét của khách về khách sạn (phòng, dịch vụ, vệ sinh, phục vụ) ===== */}
+      <DanhSachDanhGia
+        tieuDe="Nhận xét khách sạn"
+        moTa="Cảm nhận của khách đã lưu trú về phòng, dịch vụ, vệ sinh và phục vụ tại khách sạn này."
+        tomTat={danhGia.tomTat}
+        danhSach={danhGia.duLieu}
+        hienDoiTuong
+        loading={danhGia.loading}
+        error={danhGia.error}
+        meta={danhGia.meta}
+        page={danhGia.page}
+        onPageChange={danhGia.setPage}
+        onPageSizeChange={danhGia.setPageSize}
+        onRetry={danhGia.reload}
+      />
     </div>
   );
 };
