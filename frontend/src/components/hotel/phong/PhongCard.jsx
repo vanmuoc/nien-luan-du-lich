@@ -10,12 +10,28 @@ import { soPhongRieng } from "../../../utils/nhanPhong";
 const PhongCard = ({
   phong,
   isChild = false,
-  isPinned = false,
   groupLabel = null,
   isSelected = false,
+  scopeKhuMa = "",
+  scopeTangStt = "",
   onToggle,
   onOpen,
 }) => {
+  // Nhóm luôn được API trả trọn (`gomNhom`) nên chỉ còn trường hợp đại diện
+  // thuộc khu/tầng khác phạm vi đang xem; cùng phạm vi thì không gắn nhãn
+  // (UC-KS-PHONG-02 §3).
+  const khacKhu = Boolean(scopeKhuMa && phong.khu_ma && phong.khu_ma !== scopeKhuMa);
+  const khacTang = Boolean(
+    scopeTangStt && phong.tang_stt && phong.tang_stt !== scopeTangStt,
+  );
+  const ngoaiPhamVi = Boolean(phong.is_dai_dien) && (khacKhu || khacTang);
+  const nhanNgoaiPhamVi = [
+    khacKhu ? phong.khu_ten : "",
+    khacTang ? floorLabel(phong.tang_ten) : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
   return (
     <div
       className={`flex flex-col justify-between overflow-hidden rounded-2xl border p-5 shadow-sm transition-all group relative
@@ -94,15 +110,13 @@ const PhongCard = ({
               </span>
             </span>
           )}
-          {isPinned && (
+          {ngoaiPhamVi && (
             <span className="inline-flex max-w-full items-start gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-700">
               <span className="material-symbols-outlined shrink-0 text-[14px]">
                 push_pin
               </span>
               <span className="min-w-0 break-words">
-                {phong.tang_ten
-                  ? `Đại diện ở ${floorLabel(phong.tang_ten)}`
-                  : "Đại diện ở tầng khác"}
+                Đại diện ở {nhanNgoaiPhamVi}
               </span>
             </span>
           )}

@@ -14,6 +14,7 @@ const { buildBulkGiaPlan } = require('../../shared/utils/bulkGia');
 const { formatDateOnly, previousDateOnly } = require('../../shared/utils/dateOnly');
 const { removeUploadedFile } = require('../../shared/utils/fileStorage');
 const { missingRoomInfo } = require('../../shared/utils/phongCompleteness');
+const { phaiDuyetLai } = require('../../shared/utils/duyetPhongTrangThai');
 
 const TABLE = 'phong';
 const COLUMN = 'phong_ma';
@@ -25,6 +26,7 @@ const TTDP_CHO_DUYET = 'TTDP02';
 const TTDP_DINH_CHI = 'TTDP04';
 
 const LY_DO_DOI_THONG_TIN = 'Tự động chuyển sang chờ duyệt do có thay đổi thông tin.';
+const LY_DO_DOI_TIEN_NGHI = 'Tự động chuyển sang chờ duyệt do có cập nhật tiện nghi.';
 
 /** Mã ảnh ngẫu nhiên 10 ký tự (cột pha_ma varchar(10)). */
 const newImageCode = () => `PHA${crypto.randomBytes(4).toString('hex').slice(0, 7).toUpperCase()}`;
@@ -130,15 +132,18 @@ async function assertUniquePhongSo(ksMa, soPhongs, excludePhongMa = null) {
   }
 }
 
-/** Ghi trạng thái chờ duyệt cho phòng đại diện nếu chưa ở trạng thái đó (BE-BR-05). */
+/**
+ * Ghi trạng thái chờ duyệt cho phòng đại diện khi sửa dữ liệu bán (`BE-BR-05`).
+ * Chỉ phòng đang **Đã duyệt** mới phải duyệt lại; `TTDP01`/`TTDP02`/`TTDP04`
+ * hoặc chưa có dòng trạng thái giữ nguyên (chốt 17/12/2026).
+ */
 async function requestReapproval(client, phongMas, lyDo) {
   // Phòng vật lý kế thừa trạng thái của đại diện → chỉ ghi cho đại diện.
   const targets = await PhongModel.resolveRepresentatives(phongMas, client);
   for (const phongMa of targets) {
     const current = await PhongModel.getLatestStatus(phongMa, client);
-    if (current !== TTDP_CHO_DUYET) {
-      await PhongModel.insertStatus({ phong_ma: phongMa, ttdp_ma: TTDP_CHO_DUYET, yeu_cau_ks: lyDo }, client);
-    }
+    if (!phaiDuyetLai(current)) continue;
+    await PhongModel.insertStatus({ phong_ma: phongMa, ttdp_ma: TTDP_CHO_DUYET, yeu_cau_ks: lyDo }, client);
   }
 }
 
@@ -175,7 +180,7 @@ const PhongService = {
     };
   },
 
-  /** Đếm phòng theo khu + tầng cho cây chọn Khu → Tầng (UC-KS-PHONG-02). */
+  /** Đếm phòng theo khu + tầng cho cây chọn Khu → Tầng (UC-KS-PHONG-02, UC-KS-KHUTANG-01). */
   getTreeStats: async (ksMa) => {
     const rows = await PhongModel.countByKhuTang(ksMa);
     return rows.map((row) => ({
@@ -185,8 +190,10 @@ const PhongService = {
       tangTen: row.tang_ten,
       thuTu: row.thu_tu,
       tong: row.tong,
+      chuaGui: row.chua_gui,
       choDuyet: row.cho_duyet,
       daDuyet: row.da_duyet,
+      dinhChi: row.dinh_chi,
     }));
   },
 
@@ -660,10 +667,13 @@ const PhongService = {
           );
           inserted += 1;
 
-          // Có thay đổi tiện nghi ⇒ phòng đại diện phải được duyệt lại (BE-BR-05).
+          // Có thay đổi tiện nghi ⇒ chỉ phòng Đã duyệt mới phải duyệt lại (`BE-BR-05`).
           const current = await PhongModel.getLatestStatus(phongMa, client);
-          if (current !== 'TTDP02') {
-            await PhongModel.insertStatus({ phong_ma: phongMa, ttdp_ma: 'TTDP02' }, client);
+          if (phaiDuyetLai(current)) {
+            await PhongModel.insertStatus(
+              { phong_ma: phongMa, ttdp_ma: TTDP_CHO_DUYET, yeu_cau_ks: LY_DO_DOI_TIEN_NGHI },
+              client
+            );
           }
         }
       }

@@ -70,6 +70,10 @@ function validatePageQuery(query = {}) {
   // `chiChon=true`: chỉ phòng đại diện hoặc phòng độc lập (cột chọn phòng).
   const chiChon = query.chiChon === true || query.chiChon === 'true';
 
+  // `gomNhom=true`: phân trang theo **mục** (nhóm đại diện + phòng con, hoặc
+  // phòng độc lập) để một nhóm không bị cắt ngang trang (UC-KS-PHONG-02).
+  const gomNhom = query.gomNhom === true || query.gomNhom === 'true';
+
   // page/pageSize do `parsePaging` kẹp về khoảng hợp lệ (API-07)
   return {
     ...parsePaging(query),
@@ -78,6 +82,7 @@ function validatePageQuery(query = {}) {
     tangStt,
     dmpMa,
     chiChon,
+    gomNhom,
   };
 }
 

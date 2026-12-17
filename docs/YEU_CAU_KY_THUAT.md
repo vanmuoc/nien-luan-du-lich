@@ -1169,6 +1169,21 @@ Bảng gán phòng tạo bằng migration `029_phong_da_dat.sql` (**chờ ngư�
 | TON-19 | Giai đoạn 1 **chỉ tra cứu**: không đặt hộ, không sửa/xoá đơn, không đánh dấu phòng bảo trì, không sửa bảng giá từ màn này. Mọi nút ghi dữ liệu trỏ về luồng sẵn có (`/hotel/dat-phong/:hdksMa`, `/hotel/khung-gio`, bảng giá phòng). |
 | TON-20 | Cấu trúc CSDL chỉ đổi qua `backend/db/migrations/029_phong_da_dat.sql` (+ `.down.sql`): bảng `phong_da_dat`, 1 PK, 1 UNIQUE, 3 FK, 1 index phụ, backfill đơn cũ. Dữ liệu bảng giá sai sửa bằng file DML riêng `030_sua_gia_phong_p0000140.sql`, **không** đổi cấu trúc. AI **không tự chạy** migration, phải giao file + lệnh và chờ xác nhận (`DB-RO-03..05`). |
 
+### 7.17. Tự chuyển trạng thái duyệt khi sửa dữ liệu bán — `BE-BR-05`
+
+Chốt 17/12/2026: khách sạn sửa dữ liệu bán của phòng thì **chỉ phòng đang Đã duyệt**
+mới phải duyệt lại. Quy tắc áp dụng **thống nhất** cho mọi đường ghi dữ liệu bán:
+`PUT /api/phong/:id` (thông tin phòng), tiện nghi phòng, ảnh phòng. Hàm thuần:
+`backend/src/shared/utils/duyetPhongTrangThai.js` → `phaiDuyetLai(current)`.
+
+| Mã | Quy tắc |
+|---|---|
+| BE-BR-05 | Trạng thái phòng là `trang_thai_duyet_phong` (`TTDP01` Chưa gửi duyệt, `TTDP02` Chờ duyệt, `TTDP03` Đã duyệt, `TTDP04` Đình chỉ); trạng thái **hiệu lực** của phòng vật lý là trạng thái của phòng đại diện cùng `nhom_phong_ma`, ghi tối đa **một** dòng cho phòng đại diện. |
+| BE-BR-05a | Sửa dữ liệu bán khi phòng đang `TTDP03` ⇒ ghi **một** dòng `TTDP02` kèm lý do tự động (`yeu_cau_ks`), để sàn duyệt lại. |
+| BE-BR-05b | Phòng đang `TTDP01`, `TTDP02`, `TTDP04` hoặc **chưa có dòng trạng thái** ⇒ **giữ nguyên**, không sinh dòng trạng thái. `TTDP01` chỉ chuyển khi khách sạn tự bấm **Gửi duyệt**; `TTDP04` muốn bán lại cũng phải tự bấm **Gửi duyệt** (`TTDP04 → TTDP02`). |
+| BE-BR-05c | Đường ghi phải kiểm tra trạng thái **trong cùng transaction** với dữ liệu vừa sửa; lỗi giữa chừng ⇒ rollback cả dữ liệu và trạng thái. |
+| BE-BR-05d | Không dùng điều kiện “khác `TTDP02`” để quyết định ghi trạng thái — điều kiện đó đẩy `TTDP01`/`TTDP04` sang Chờ duyệt ngoài ý muốn. Mọi nơi phải gọi `phaiDuyetLai(current)`. |
+
 ## 8. Quy tắc Frontend
 
 ### 8.1. `axiosClient`
@@ -1558,6 +1573,7 @@ Nguyên tắc gốc: **phân trang ở server, không phân trang ở client.** 
 | FE-PAG-14 | Backend tương ứng MUST có `LIMIT/OFFSET` + `meta` (§6.5) — thiếu thì bổ sung trước khi làm UI. |
 | FE-PAG-15 | Ô chọn `pageSize` MUST đủ rộng cho cả số và caret: `min-w-[4.5rem] pl-2 pr-8` (plugin forms vẽ caret 24px); **cấm** `px-2` làm caret đè lên chữ số. |
 | FE-PAG-16 | Thanh phân trang và ô `pageSize` luôn hiển thị, kể cả khi danh sách rỗng (`0–0 / 0`); nút không dùng được chỉ `disabled`, không ẩn thanh. |
+| FE-PAG-17 | Danh sách mà **một nhóm phải hiện trọn** (nhóm đại diện + phòng con) được phép phân trang theo **mục** thay vì theo dòng: API nhận cờ riêng (ví dụ `gomNhom=true`), `meta.total` đếm **mục**, mỗi trang trả đủ phòng trong mục. Vẫn là phân trang phía server (`FE-PAG-01`, `FE-PAG-14`); FE MUST ghi rõ đơn vị cạnh số đếm (ví dụ `1–2 / 2 nhóm/phòng`) để không nhầm với số phòng. |
 
 Mẫu hook chuẩn:
 

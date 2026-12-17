@@ -1,12 +1,14 @@
-import { useState, useEffect, useContext } from "react";
+import { useState, useEffect, useContext, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { AuthContext } from "../../contexts/AuthContext";
 import { khuService } from "../../services/khachsan/khuService";
 import { tangService } from "../../services/khachsan/tangService";
+import { phongService } from "../../services/khachsan/phongService";
 import CrudDrawer from "../../components/common/Crud/CrudDrawer";
 import ToastNotification from "../../components/common/Crud/ToastNotification";
 import Pagination from "../../components/common/Pagination";
 import ThemTangModal from "../../components/hotel/ThemTangModal";
+import StatusCountBadges from "../../components/hotel/khu/StatusCountBadges";
 import { useConfirm } from "../../contexts/ConfirmContext";
 import { usePagedList } from "../../hooks/usePagedList";
 
@@ -33,6 +35,80 @@ const KhuTangCRUD = () => {
     params: { khuMa: selectedKhu?.khu_ma || "" },
     removeItem: tangService.remove,
   });
+
+  // Số phòng theo trạng thái của từng tầng (UC-KS-KHUTANG-01). Một request
+  // cho cả khách sạn nên số đếm không phụ thuộc trang khu/tầng đang xem.
+  const [treeStats, setTreeStats] = useState([]);
+  const [statsLoading, setStatsLoading] = useState(true);
+  const [statsError, setStatsError] = useState("");
+  const [statsToken, setStatsToken] = useState(0);
+
+  useEffect(() => {
+    if (!ksMa) return undefined;
+    let active = true;
+    phongService
+      .getTreeStats()
+      .then((rows) => {
+        if (!active) return;
+        setTreeStats(rows || []);
+        setStatsError("");
+      })
+      .catch((error) => {
+        if (!active) return;
+        setStatsError(
+          error?.message || "Không tải được số phòng theo khu/tầng",
+        );
+      })
+      .finally(() => {
+        if (active) setStatsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [ksMa, statsToken]);
+
+  const statsPending = statsLoading && treeStats.length === 0;
+
+  // `theoTang[tang_stt]`: số phòng 4 trạng thái của tầng.
+  const statsTheoTang = useMemo(() => {
+    const map = {};
+    treeStats.forEach((row) => {
+      map[row.tangStt] = {
+        tong: row.tong || 0,
+        chuaGui: row.chuaGui || 0,
+        choDuyet: row.choDuyet || 0,
+        daDuyet: row.daDuyet || 0,
+        dinhChi: row.dinhChi || 0,
+      };
+    });
+    return map;
+  }, [treeStats]);
+
+  // `theoKhu[khu_ma]`: cộng toàn bộ tầng của khu (không cắt theo trang tầng).
+  const statsTheoKhu = useMemo(() => {
+    const map = {};
+    treeStats.forEach((row) => {
+      const item = map[row.khuMa] || {
+        tong: 0,
+        chuaGui: 0,
+        choDuyet: 0,
+        daDuyet: 0,
+        dinhChi: 0,
+      };
+      item.tong += row.tong || 0;
+      item.chuaGui += row.chuaGui || 0;
+      item.choDuyet += row.choDuyet || 0;
+      item.daDuyet += row.daDuyet || 0;
+      item.dinhChi += row.dinhChi || 0;
+      map[row.khuMa] = item;
+    });
+    return map;
+  }, [treeStats]);
+
+  const reloadStats = () => {
+    setStatsLoading(true);
+    setStatsToken((value) => value + 1);
+  };
 
   // State Drawer Khu
   const [isKhuDrawerOpen, setIsKhuDrawerOpen] = useState(false);
@@ -149,6 +225,7 @@ const KhuTangCRUD = () => {
       setIsTangModalOpen(false);
       tangList.reload();
       khuList.reload();
+      reloadStats();
     } catch (error) {
       showToast(error.response?.data?.message || "Lỗi khi thêm tầng", "error");
     }
@@ -184,6 +261,7 @@ const KhuTangCRUD = () => {
       await tangList.remove(tang.tang_stt);
       showToast("Đã xóa Tầng!");
       khuList.reload();
+      reloadStats();
     } catch (error) {
       showToast("Lỗi khi xóa Tầng", "error");
     }
@@ -299,8 +377,18 @@ const KhuTangCRUD = () => {
                         {khu.khu_ten}
                       </p>
                       <p className="text-xs text-slate-500 truncate mt-0.5">
-                        {khu.so_tang || 0} tầng
+                        {khu.so_tang || 0} tầng ·{" "}
+                        {statsPending || statsError
+                          ? "—"
+                          : statsTheoKhu[khu.khu_ma]?.tong || 0}{" "}
+                        phòng
                       </p>
+                      <StatusCountBadges
+                        variant="inline"
+                        counts={statsTheoKhu[khu.khu_ma]}
+                        loading={statsPending}
+                        error={statsError}
+                      />
                     </div>
                   </div>
 
@@ -380,6 +468,11 @@ const KhuTangCRUD = () => {
                   </h2>
                   <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-bold text-blue-600">
                     {tangList.total} tầng
+                    {!statsPending &&
+                    !statsError &&
+                    selectedKhu
+                      ? ` · ${statsTheoKhu[selectedKhu.khu_ma]?.tong || 0} phòng`
+                      : ""}
                   </span>
                 </div>
                 <p className="text-sm text-slate-500">
@@ -399,6 +492,27 @@ const KhuTangCRUD = () => {
 
             {/* Danh sách Tầng */}
             <div className="flex-1 overflow-y-auto bg-slate-50/50 p-4 sm:p-6">
+              {statsError && (
+                <div
+                  className="mb-4 flex flex-wrap items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700"
+                  role="status"
+                >
+                  <span className="material-symbols-outlined text-[16px]">
+                    error
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    Không tải được số phòng theo trạng thái. Danh sách khu/tầng
+                    vẫn dùng bình thường.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={reloadStats}
+                    className="font-semibold underline"
+                  >
+                    Thử lại
+                  </button>
+                </div>
+              )}
               {tangList.error && (
                 <p
                   className="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600"
@@ -430,15 +544,15 @@ const KhuTangCRUD = () => {
                 </div>
               ) : (
                 <>
-                  <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 3xl:grid-cols-6 4xl:grid-cols-8">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 3xl:grid-cols-5 4xl:grid-cols-6">
                     {currentTangs.map((tang, index) => (
                       <div
                         key={tang.tang_stt}
                         onClick={() => handleOpenPhongPage(selectedKhu, tang)}
-                        className="group relative flex min-h-[120px] cursor-pointer flex-col justify-between rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition-all hover:border-blue-500/50 hover:shadow-md"
+                        className="group relative flex min-h-[172px] cursor-pointer flex-col justify-between rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition-all hover:border-blue-500/50 hover:shadow-md"
                       >
                         <div>
-                          <span className="material-symbols-outlined text-[28px] text-blue-500 mb-3">
+                          <span className="material-symbols-outlined text-[28px] text-blue-500 mb-2">
                             layers
                           </span>
                           {/* ✅ Hiển thị Tên Tầng trực tiếp (không tự động ghép chữ "Tầng") */}
@@ -448,6 +562,19 @@ const KhuTangCRUD = () => {
                           >
                             {tang.tang_ten}
                           </h4>
+                          <p className="mt-1 text-xs font-medium tabular-nums text-slate-500">
+                            {statsPending
+                              ? "Đang đếm phòng…"
+                              : statsError
+                                ? "— phòng"
+                                : `${statsTheoTang[tang.tang_stt]?.tong || 0} phòng`}
+                          </p>
+                          <StatusCountBadges
+                            className="mt-2"
+                            counts={statsTheoTang[tang.tang_stt]}
+                            loading={statsPending}
+                            error={statsError}
+                          />
                         </div>
 
                         <div className="flex items-center justify-between mt-4">

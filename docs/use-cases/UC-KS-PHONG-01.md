@@ -8,7 +8,7 @@
 | Actor | `khachsan` |
 | API | `GET /api/phong/page?tangStt&chiChon=true&q&page&pageSize` (danh sách chọn), `GET /api/phong/thong-ke?tangStt` (đếm), `GET /api/phong/:id` (chi tiết + nhóm), `GET /api/phong?tangStt` (tương thích cũ), `POST/PUT/DELETE /api/phong...`, `POST /api/tien-nghi-phong/bulk` (thêm nhiều tiện nghi cùng lúc), `POST /api/phong/upload-image` (tải ảnh tiện nghi trước khi gắn), `GET /api/gia-phong/cau-hinh?phongMa` (giá mặc định đang mở + lịch sử giá + % phí sàn), `POST /api/gia-phong/mac-dinh` (lưu bảng giá mặc định của một phòng) |
 | Màn hình | `/hotel/khu-tang/tang/:tangStt` — mở từ `/hotel/khu-tang`; route lazy `PhongTangPage` |
-| Quy tắc liên quan | `BE-AUTH-10`, `BE-SV-04`, `BE-MD-01`, `API-07`, `PERF-07`, `FE-PAG-01..14`, `FE-LZY-01..08`, `FE-RSP-01..18`, `FE-AR-01..03`, `E2E-01..07` |
+| Quy tắc liên quan | `BE-AUTH-10`, `BE-SV-04`, `BE-MD-01`, `BE-BR-05`, `API-07`, `PERF-07`, `FE-PAG-01..14`, `FE-LZY-01..08`, `FE-RSP-01..18`, `FE-AR-01..03`, `E2E-01..07` |
 | Trạng thái | `implemented` |
 
 ## §1. Mục tiêu
@@ -30,7 +30,7 @@ Khách sạn chọn nhanh một phòng trong tầng ở **cột trái**, xem và
 - **Tiện nghi, ảnh tiện nghi và ảnh phòng của phòng vật lý đều kế thừa** từ phòng đại diện cùng `nhom_phong_ma`: đọc bằng `TienNghiPhongModel.getByPhong` và `HinhAnhPhongModel.getByPhong` (tự quy về đại diện). Phòng vật lý chỉ xem, không thêm/xoá/sắp xếp tiện nghi hay ảnh phòng; API ghi trả `409`.
 - **Thêm nhiều tiện nghi cùng lúc** (`POST /api/tien-nghi-phong/bulk`): hộp thoại lưới card cho chọn N tiện nghi, mỗi card tải ảnh trực tiếp (tối đa 10 ảnh/tiện nghi); ảnh upload trước qua `POST /phong/upload-image` rồi toàn bộ tiện nghi ghi trong **một transaction** — lỗi giữa chừng rollback hết. Tiện nghi đã có bị ẩn khỏi lưới và API trả `409` nếu gửi trùng; tiện nghi mới nối sau thứ tự hiện có.
 - **Thêm ảnh cho tiện nghi đã gắn** (nút *+ Thêm ảnh*): hộp thoại mở ở chế độ chỉ một tiện nghi (ẩn lưới chọn) và lưu qua `POST /api/tien-nghi-phong` (multipart `images` ≤ 10 + `metadata` JSON). Service tự tính `pha_sothutu` = ảnh cuối + 1 và giữ `tn_sothutu` của khối nên ảnh mới nằm đúng cuối khối, không phá thứ tự đã xếp.
-- Gửi duyệt/sửa tiện nghi ở phòng đại diện chỉ ghi **một** bản ghi trạng thái cho phòng đại diện; phòng vật lý không có bản ghi trạng thái riêng.
+- Gửi duyệt/sửa dữ liệu bán ở phòng đại diện chỉ ghi **một** bản ghi trạng thái cho phòng đại diện; phòng vật lý không có bản ghi trạng thái riêng. Sửa **thông tin phòng**, **tiện nghi** hoặc **ảnh phòng** chỉ đưa phòng **Đã duyệt** (`TTDP03`) về **Chờ duyệt** (`TTDP02`); phòng `TTDP01`/`TTDP02`/`TTDP04` hoặc chưa có dòng trạng thái giữ nguyên (chốt 17/12/2026, `BE-BR-05`).
 - **Chỉ gửi duyệt được khi hồ sơ phòng đủ 6 mục** (kiểm ở cả backend và frontend):
   1. `dmp_ma` — danh mục phòng;
   2. `ndv_ma` — ngành dịch vụ;
@@ -247,6 +247,8 @@ Cấu hình giá (`GET /api/gia-phong/cau-hinh`):
 - [ ] Given phòng thiếu đúng 1 mục (ví dụ chỉ thiếu bảng giá), Then message lỗi chỉ nêu mục đó.
 - [ ] Given gọi `PUT /api/phong/:id/submit` với id phòng vật lý, Then `409` và không ghi bản ghi trạng thái.
 - [ ] Given nhóm còn `nhom_phong_ma` nhưng không có phòng đại diện, Then phòng được coi là độc lập: gửi duyệt và sửa tiện nghi được, không trả `409`.
+- [ ] Given sửa thông tin phòng (tên, sức chứa, diện tích, ngành dịch vụ, danh mục, loại phòng) ở phòng đang `TTDP03` (Đã duyệt), Then chuyển `TTDP02` với **đúng một** dòng `chi_tiet_tt_duyet_phong` mới kèm lý do `Tự động chuyển sang chờ duyệt do có thay đổi thông tin.`; sửa tiếp khi đang `TTDP02` không sinh dòng trùng.
+- [ ] Given sửa thông tin phòng đang `TTDP01`, `TTDP04` hoặc chưa có dòng trạng thái, Then trạng thái **giữ nguyên**, không sinh dòng `TTDP02` (`BE-BR-05`).
 - [ ] Given đang xem phòng vật lý, Then danh sách tiện nghi + ảnh tiện nghi + ảnh phòng giống hệt phòng đại diện cùng nhóm.
 - [ ] Given thêm/xoá/sắp xếp tiện nghi, ảnh tiện nghi hoặc ảnh phòng ở phòng đại diện, When mở lại phòng vật lý cùng nhóm, Then thấy đúng thay đổi đó.
 - [ ] Given gọi `POST/DELETE /api/tien-nghi-phong`, `PUT .../order-*` hoặc `POST/PUT/DELETE /api/hinh-anh-phong` với id phòng vật lý, Then `409` và dữ liệu phòng đại diện không đổi.
@@ -281,6 +283,7 @@ Cấu hình giá (`GET /api/gia-phong/cau-hinh`):
 - Trước đây `saveGiaMacDinh` chặn mọi trường hợp ngày áp dụng không sau ngày bắt đầu của giá đang mở, nên phòng có giá hẹn áp dụng tương lai (ví dụ AA.101 hẹn 5.000.000 từ một ngày tương lai) **không sửa được giá**; giao diện lại chỉ hiện message chung “Dữ liệu không hợp lệ”, ô ngày mặc định theo UTC (lệch một ngày từ 00:00–06:59 giờ VN). Nay dòng chưa có hiệu lực được **ghi đè số tiền** (giữ ngày hẹn), giao diện hiện giá của dòng đang mở kèm nhãn **Chờ áp dụng**, ô ngày dùng giờ địa phương + `min` hôm nay và hiện `errors[0].message`.
 - Trước đây lưu bảng giá **đóng mọi khung giờ** rồi chỉ chèn lại các khung giờ còn trong bảng, nên bỏ một khung giờ là mất giá khung đó; nay chỉ ghi các khung giờ gửi lên (`closeOpenMacDinhByKg` / `updateMacDinhGia`).
 - Trước đây tab **Lịch sử giá** / **Đợt Giá Đặc Biệt** trong hộp thoại cắt chuỗi ISO của backend (`...T17:00:00.000Z`) nên hiện **sớm hơn một ngày** so với ngày thật (dòng từ 18/12 hiện 17/12); nay đổi ngày theo giờ địa phương (`ymdLocal`) như tab “Lịch giá theo khung giờ”.
+- Trước đây sửa thông tin phòng đẩy **mọi** trạng thái khác `TTDP02` (kể cả `TTDP01` chưa gửi duyệt và `TTDP04` đang bị đình chỉ) sang `TTDP02`; nay chỉ phòng **Đã duyệt** (`TTDP03`) mới chuyển, các trạng thái khác giữ nguyên (chốt 17/12/2026, `BE-BR-05`). Cùng luật áp cho tiện nghi phòng và ảnh phòng, hợp nhất qua `phaiDuyetLai` — xem `UC-KS-PHONG-02` và `UC-KS-PHONG-04`.
 
 ## §12. Câu hỏi mở
 

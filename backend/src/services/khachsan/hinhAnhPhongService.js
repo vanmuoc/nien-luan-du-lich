@@ -4,8 +4,8 @@ const HinhAnhPhongModel = require('../../models/khachsan/hinhAnhPhongModel');
 const { AppError } = require('../../shared/errors/AppError');
 const { nextCodeWithLock } = require('../../shared/utils/codeGenerator');
 const { removeUploadedFile } = require('../../shared/utils/fileStorage');
+const { phaiDuyetLai } = require('../../shared/utils/duyetPhongTrangThai');
 
-const TTDP_CHO_DUYET = 'TTDP02';
 const MAX_IMAGES_PER_ROOM = 20;
 const PREFIX = 'HP';
 const TABLE = 'hinhanhphong';
@@ -36,14 +36,14 @@ async function resolveWritableRoom(client, phongMa) {
 }
 
 /**
- * Cập nhật ảnh phòng ⇒ phòng đại diện phải được duyệt lại (BE-BR-05).
- * Chỉ ghi trạng thái mới khi phòng chưa ở trạng thái "chờ duyệt".
+ * Cập nhật ảnh phòng ⇒ chỉ phòng **Đã duyệt** mới phải duyệt lại (`BE-BR-05`).
+ * Phòng chưa gửi duyệt / đang chờ duyệt / bị đình chỉ / chưa có dòng trạng thái
+ * giữ nguyên (chốt 17/12/2026).
  */
 async function requestReapproval(client, phongMa) {
   const current = await HinhAnhPhongModel.getLatestStatus(client, phongMa);
-  if (current !== TTDP_CHO_DUYET) {
-    await HinhAnhPhongModel.insertStatus(client, phongMa, LY_DO_DOI_ANH);
-  }
+  if (!phaiDuyetLai(current)) return;
+  await HinhAnhPhongModel.insertStatus(client, phongMa, LY_DO_DOI_ANH);
 }
 
 /** Mã ảnh phòng kế tiếp: HP0000001 (cột varchar(10)). */

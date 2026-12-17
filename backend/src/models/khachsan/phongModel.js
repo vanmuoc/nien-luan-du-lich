@@ -28,6 +28,89 @@ const EFFECTIVE_STATUS_JOIN = `
      LIMIT 1
   ) tt ON TRUE`;
 
+/** Cột trả về của danh sách phòng (dùng chung cho phân trang theo dòng và theo mục). */
+const LIST_SELECT = `p.phong_ma, p.phong_ten, p.phong_so, p.phong_succhua, p.phong_dientich, p.phong_danhgia,
+        p.phong_luotthich, p.phong_luotxem, p.phong_luotmua,
+        p.tang_stt, p.dmp_ma, p.lp_ma, p.ndv_ma, p.is_dai_dien, p.nhom_phong_ma,
+        t.tang_ten, k.khu_ten, k.khu_ma, dmp.dmp_ten,
+        tt.ttdp_ma, tt.ttdp_ten,
+        dai.phong_ma AS dai_dien_ma,
+        COALESCE(dai.phong_ten, p.phong_ten) AS dai_dien_ten,
+        dai.phong_so AS dai_dien_so,
+        dai_tang.tang_stt AS dai_dien_tang_stt,
+        dai_tang.tang_ten AS dai_dien_tang_ten,
+        COALESCE((
+          SELECT COUNT(*)::int
+            FROM phong con
+           WHERE con.nhom_phong_ma = p.nhom_phong_ma
+             AND con.is_dai_dien = false
+        ), 0) AS so_phong_con`;
+
+/** Nguồn dữ liệu tối thiểu cho lọc/đếm (alias `p` theo quy ước của model). */
+const LIST_JOIN = `FROM ${TABLE} p
+        JOIN tang t ON p.tang_stt = t.tang_stt
+        JOIN khu k ON t.khu_ma = k.khu_ma`;
+
+/** Nguồn dữ liệu đầy đủ để trả danh sách phòng (hạng phòng, đại diện, trạng thái). */
+const LIST_FROM = `${LIST_JOIN}
+        LEFT JOIN danhmucphong dmp ON p.dmp_ma = dmp.dmp_ma
+        LEFT JOIN LATERAL (
+          SELECT r.phong_ma, r.phong_ten, r.phong_so, r.tang_stt
+            FROM phong r
+           WHERE r.nhom_phong_ma = p.nhom_phong_ma
+             AND r.is_dai_dien = TRUE
+           LIMIT 1
+        ) dai ON TRUE
+        LEFT JOIN tang dai_tang ON dai_tang.tang_stt = dai.tang_stt
+        ${EFFECTIVE_STATUS_JOIN}`;
+
+/**
+ * Khoá nhóm hiển thị của một phòng: `nhom_phong_ma` khi nhóm còn phòng đại diện,
+ * ngược lại là chính `phong_ma` (nhóm mất đại diện được coi là phòng độc lập,
+ * cùng quy ước `WHERE_PHONG_DAI_DIEN_HOAC_DOC_LAP`).
+ */
+const KHOA_NHOM = `COALESCE((
+          SELECT r.nhom_phong_ma
+            FROM ${TABLE} r
+           WHERE r.nhom_phong_ma = p.nhom_phong_ma
+             AND r.is_dai_dien = TRUE
+           LIMIT 1), p.phong_ma)`;
+
+/** Dựng `WHERE` + tham số cho danh sách phòng (dùng chung hai kiểu phân trang). */
+function buildListFilter({ ksMa, q, khuMa, tangStt, dmpMa, chiChon }) {
+  const params = [ksMa];
+  const clauses = ['k.ks_ma = $1'];
+
+  const keyword = likePattern(q);
+  if (keyword) {
+    params.push(keyword);
+    // Ô tìm kiếm nhận cả tên hiển thị và số phòng vật lý (`UC-KS-PHONG-03` §5).
+    clauses.push(
+      `(p.phong_ten ILIKE $${params.length} OR p.phong_so ILIKE $${params.length})`
+    );
+  }
+  if (khuMa) {
+    params.push(khuMa);
+    clauses.push(`k.khu_ma = $${params.length}`);
+  }
+  if (tangStt) {
+    params.push(tangStt);
+    clauses.push(`p.tang_stt = $${params.length}`);
+  }
+  if (dmpMa) {
+    params.push(dmpMa);
+    clauses.push(`p.dmp_ma = $${params.length}`);
+  }
+  // Cột chọn phòng chỉ cần đại diện/độc lập; phòng vật lý xem ở panel phòng cha.
+  // Nhóm không còn phòng đại diện được coi là phòng độc lập (dữ liệu cũ).
+  // Dùng chung với trang khách + màn duyệt của sàn (`shared/utils/phongCongKhai.js`).
+  if (chiChon) {
+    clauses.push(WHERE_PHONG_DAI_DIEN_HOAC_DOC_LAP);
+  }
+
+  return { params, where: `WHERE ${clauses.join(' AND ')}` };
+}
+
 /**
  * Phòng của khách sạn. Chỉ SQL + map row (BE-MD-01).
  * `phong` không có `ks_ma` nên mọi truy vấn theo khách sạn đi qua `tang` → `khu`.
@@ -48,70 +131,19 @@ const PhongModel = {
   },
 
   /** Danh sách phòng của khách sạn, phân trang phía server (PERF-07). */
-  getPage: async ({ ksMa, limit, offset, q, khuMa, tangStt, dmpMa, chiChon }) => {
-    const params = [ksMa];
-    const clauses = ['k.ks_ma = $1'];
+  getPage: async (query) => {
+    // `gomNhom` đổi đơn vị phân trang từ **dòng** sang **mục** (nhóm/phòng độc
+    // lập) để một nhóm không bị cắt ngang trang (UC-KS-PHONG-02). `chiChon`
+    // (cột chọn phòng) vẫn đi đường phân trang theo dòng.
+    if (query.gomNhom && !query.chiChon) return PhongModel.getPageByGroup(query);
 
-    const keyword = likePattern(q);
-    if (keyword) {
-      params.push(keyword);
-      // Ô tìm kiếm nhận cả tên hiển thị và số phòng vật lý (`UC-KS-PHONG-03` §5).
-      clauses.push(
-        `(p.phong_ten ILIKE $${params.length} OR p.phong_so ILIKE $${params.length})`
-      );
-    }
-    if (khuMa) {
-      params.push(khuMa);
-      clauses.push(`k.khu_ma = $${params.length}`);
-    }
-    if (tangStt) {
-      params.push(tangStt);
-      clauses.push(`p.tang_stt = $${params.length}`);
-    }
-    if (dmpMa) {
-      params.push(dmpMa);
-      clauses.push(`p.dmp_ma = $${params.length}`);
-    }
-    // Cột chọn phòng chỉ cần đại diện/độc lập; phòng vật lý xem ở panel phòng cha.
-    // Nhóm không còn phòng đại diện được coi là phòng độc lập (dữ liệu cũ).
-    // Dùng chung với trang khách + màn duyệt của sàn (`shared/utils/phongCongKhai.js`).
-    if (chiChon) {
-      clauses.push(WHERE_PHONG_DAI_DIEN_HOAC_DOC_LAP);
-    }
-
-    const where = `WHERE ${clauses.join(' AND ')}`;
+    const { limit, offset } = query;
+    const { params, where } = buildListFilter(query);
 
     const [items, count] = await Promise.all([
       db.query(
-        `SELECT p.phong_ma, p.phong_ten, p.phong_so, p.phong_succhua, p.phong_dientich, p.phong_danhgia,
-                p.phong_luotthich, p.phong_luotxem, p.phong_luotmua,
-                p.tang_stt, p.dmp_ma, p.lp_ma, p.ndv_ma, p.is_dai_dien, p.nhom_phong_ma,
-                t.tang_ten, k.khu_ten, k.khu_ma, dmp.dmp_ten,
-                tt.ttdp_ma, tt.ttdp_ten,
-                dai.phong_ma AS dai_dien_ma,
-                COALESCE(dai.phong_ten, p.phong_ten) AS dai_dien_ten,
-                dai.phong_so AS dai_dien_so,
-                dai_tang.tang_stt AS dai_dien_tang_stt,
-                dai_tang.tang_ten AS dai_dien_tang_ten,
-                COALESCE((
-                  SELECT COUNT(*)::int
-                    FROM phong con
-                   WHERE con.nhom_phong_ma = p.nhom_phong_ma
-                     AND con.is_dai_dien = false
-                ), 0) AS so_phong_con
-           FROM ${TABLE} p
-           JOIN tang t ON p.tang_stt = t.tang_stt
-           JOIN khu k ON t.khu_ma = k.khu_ma
-           LEFT JOIN danhmucphong dmp ON p.dmp_ma = dmp.dmp_ma
-           LEFT JOIN LATERAL (
-             SELECT r.phong_ma, r.phong_ten, r.phong_so, r.tang_stt
-               FROM phong r
-              WHERE r.nhom_phong_ma = p.nhom_phong_ma
-                AND r.is_dai_dien = TRUE
-              LIMIT 1
-           ) dai ON TRUE
-           LEFT JOIN tang dai_tang ON dai_tang.tang_stt = dai.tang_stt
-           ${EFFECTIVE_STATUS_JOIN}
+        `SELECT ${LIST_SELECT}
+           ${LIST_FROM}
            ${where}
           ORDER BY k.khu_ten ASC, t.tang_ten ASC, p.phong_so ASC NULLS LAST, p.phong_ten ASC
           LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
@@ -119,13 +151,64 @@ const PhongModel = {
       ),
       db.query(
         `SELECT COUNT(*)::int AS total
-           FROM ${TABLE} p
-           JOIN tang t ON p.tang_stt = t.tang_stt
-           JOIN khu k ON t.khu_ma = k.khu_ma
+           ${LIST_JOIN}
            ${where}`,
         params
       ),
     ]);
+
+    return { items: items.rows.map(mapPhongDienTich), total: count.rows[0].total };
+  },
+
+  /**
+   * Danh sách phòng **phân trang theo mục** (`gomNhom=true`, UC-KS-PHONG-02).
+   *
+   * Một "mục" là một nhóm đại diện + phòng con, hoặc một phòng độc lập. Trang
+   * trả **trọn mục** nên frontend không phải ghép thẻ đại diện ngoài trang nữa.
+   * `pageSize` đếm mục; bộ lọc chỉ quyết định mục nào xuất hiện, không cắt bớt
+   * phòng bên trong mục đã chọn.
+   */
+  getPageByGroup: async (query) => {
+    const { ksMa, limit, offset } = query;
+    const { params, where } = buildListFilter(query);
+
+    const [count, muc] = await Promise.all([
+      db.query(
+        `SELECT COUNT(DISTINCT ${KHOA_NHOM})::int AS total
+           ${LIST_JOIN}
+           ${where}`,
+        params
+      ),
+      db.query(
+        `SELECT muc.khoa_nhom
+           FROM (
+             SELECT ${KHOA_NHOM} AS khoa_nhom,
+                    k.khu_ten, t.tang_ten, p.phong_so, p.phong_ten
+               ${LIST_JOIN}
+              WHERE k.ks_ma = $1 AND ${WHERE_PHONG_DAI_DIEN_HOAC_DOC_LAP}
+           ) muc
+          WHERE muc.khoa_nhom IN (
+                  SELECT DISTINCT ${KHOA_NHOM}
+                    ${LIST_JOIN}
+                    ${where})
+          ORDER BY muc.khu_ten, muc.tang_ten, muc.phong_so ASC NULLS LAST, muc.phong_ten
+          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+        [...params, limit, offset]
+      ),
+    ]);
+
+    const khoaNhom = muc.rows.map((row) => row.khoa_nhom);
+    if (!khoaNhom.length) return { items: [], total: count.rows[0].total };
+
+    const items = await db.query(
+      `SELECT ${LIST_SELECT}
+         ${LIST_FROM}
+         JOIN unnest($2::text[]) WITH ORDINALITY AS muc_trang(khoa_nhom, thu_tu)
+           ON muc_trang.khoa_nhom = ${KHOA_NHOM}
+        WHERE k.ks_ma = $1
+        ORDER BY muc_trang.thu_tu, p.is_dai_dien DESC, p.phong_so ASC NULLS LAST, p.phong_ten`,
+      [ksMa, khoaNhom]
+    );
 
     return { items: items.rows.map(mapPhongDienTich), total: count.rows[0].total };
   },
@@ -146,14 +229,18 @@ const PhongModel = {
 
   /**
    * Đếm phòng theo từng tầng của cả khách sạn (cây Khu → Tầng).
-   * Trạng thái theo trạng thái hiệu lực: phòng vật lý kế thừa đại diện.
+   * Trạng thái theo trạng thái hiệu lực: phòng vật lý kế thừa đại diện
+   * (`UC-KS-KHUTANG-01`). Phòng chưa có dòng trạng thái (`NULL`) được tính
+   * vào **chưa gửi** để `tong = chua_gui + cho_duyet + da_duyet + dinh_chi`.
    */
   countByKhuTang: async (ksMa) => {
     const { rows } = await db.query(
       `SELECT k.khu_ma, k.khu_ten, t.tang_stt, t.tang_ten, t.thu_tu,
               COUNT(*)::int AS tong,
+              COUNT(*) FILTER (WHERE tt.ttdp_ma IS NULL OR tt.ttdp_ma = 'TTDP01')::int AS chua_gui,
               COUNT(*) FILTER (WHERE tt.ttdp_ma = 'TTDP02')::int AS cho_duyet,
-              COUNT(*) FILTER (WHERE tt.ttdp_ma = 'TTDP03')::int AS da_duyet
+              COUNT(*) FILTER (WHERE tt.ttdp_ma = 'TTDP03')::int AS da_duyet,
+              COUNT(*) FILTER (WHERE tt.ttdp_ma = 'TTDP04')::int AS dinh_chi
          FROM ${TABLE} p
          JOIN tang t ON t.tang_stt = p.tang_stt
          JOIN khu k ON k.khu_ma = t.khu_ma

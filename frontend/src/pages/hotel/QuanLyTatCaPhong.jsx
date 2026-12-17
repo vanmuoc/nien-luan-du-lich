@@ -48,11 +48,13 @@ const QuanLyTatCaPhong = () => {
   const tangList = tangState.khuMa === filterKhu ? tangState.rows : [];
   const tangLoading = !!filterKhu && tangState.khuMa !== filterKhu;
 
-  // Danh sách phòng: phân trang phía server (FE-PAG-01/02/03)
+  // Danh sách phòng: phân trang phía server theo **mục** (nhóm đại diện +
+  // phòng con, hoặc phòng độc lập) để nhóm không bị cắt ngang trang
+  // (FE-PAG-01/02/03, UC-KS-PHONG-02).
   const list = usePagedList(phongService.getPage, {
     q,
     enabled: !!ksMa && (lookupLoaded || !!lookupError),
-    params: { khuMa: filterKhu, tangStt: filterTang, dmpMa: filterDmp },
+    params: { khuMa: filterKhu, tangStt: filterTang, dmpMa: filterDmp, gomNhom: true },
   });
 
   // Chọn nhiều để sửa hàng loạt
@@ -389,6 +391,8 @@ const QuanLyTatCaPhong = () => {
               items={list.items}
               selectedMas={selectedMas}
               loading={list.loading}
+              scopeKhuMa={filterKhu}
+              scopeTangStt={filterTang}
               onToggle={toggleSelect}
               onOpen={openRoom}
             />
@@ -399,6 +403,7 @@ const QuanLyTatCaPhong = () => {
             pageSize={list.pageSize}
             total={list.total}
             totalPages={list.totalPages}
+            totalLabel="nhóm/phòng"
             onPageChange={list.setPage}
             onPageSizeChange={list.setPageSize}
             disabled={list.loading}

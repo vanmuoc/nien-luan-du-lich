@@ -30,6 +30,7 @@ Mỗi UC có đủ 13 mục §0–§12, theo `_TEMPLATE.md`. Mục không áp d�
 |---|---|
 | `DUYETPHONG` | `phong`, `chi_tiet_tt_duyet_phong` — `/admin/duyet-phong` |
 | `PHONG` | `phong`, `chi_tiet_tt_duyet_phong`, `tiennghi_phong`, `hinhanhphong`, `gia_phong` — `/hotel/khu-tang/tang/:tangStt`, `/hotel/quan-ly-tat-ca-phong` |
+| `KHUTANG` | `khu`, `tang`, `phong` — `/hotel/khu-tang` |
 | `KHACHSAN` | `khachsan`, `dia_chi`, `xa`, `tinh` — `/admin/thong-tin-khach-san` |
 | `TIENNGHI` | `tien_nghi`, `tiennghi_phong`, `tiennghi_sanh` — `/admin/tien-nghi` |
 | `LOAIPHONG` | `loaiphong`, `phong` — `/admin/loai-phong` |
@@ -58,6 +59,7 @@ Mỗi UC có đủ 13 mục §0–§12, theo `_TEMPLATE.md`. Mục không áp d�
 | `UC-KS-PHONG-02` | Quản lý tất cả phòng theo cây Khu → Tầng, sửa hàng loạt | `GET /api/phong/thong-ke-khu`, `GET /api/phong/page` | `/hotel/quan-ly-tat-ca-phong` | `implemented` |
 | `UC-KS-PHONG-03` | Thêm phòng theo 3 chế độ: Hàng loạt / 1 phòng / Đại diện | `POST /api/phong`, `POST /api/phong/upload-image` | `/hotel/khu-tang/tang/:tangStt?phong=new` | `implemented` |
 | `UC-KS-PHONG-04` | Thư viện ảnh phòng: thêm, sửa mô tả, xoá, đổi thứ tự, đặt ảnh chính | `GET/POST /api/hinh-anh-phong`, `POST /api/hinh-anh-phong/upload`, `PUT/DELETE /api/hinh-anh-phong/:id`, `PUT /api/hinh-anh-phong/order` | `/hotel/khu-tang/tang/:tangStt?phong=<mã>` | `implemented` |
+| `UC-KS-KHUTANG-01` | Số phòng theo 4 trạng thái duyệt trên card tầng và sidebar khu | `GET /api/phong/thong-ke-khu` | `/hotel/khu-tang` | `implemented` |
 | `UC-KS-TAIKHOAN-01` | Hiện/ẩn mật khẩu ở mọi ô nhập mật khẩu | Không có API mới | `/admin/login`, `/admin/register`, `/hotel/login`, `/hotel/register`, `/hotel/thong-tin-khach-san` | `implemented` |
 | `UC-KS-DASHBOARD-01` | Ẩn/hẳn sidebar menu dashboard, nhớ trạng thái bằng `localStorage` | Không có API mới | Mọi trang con của `/hotel/*` và `/admin/*` dùng `DashboardLayout` | `implemented` |
 | `UC-KS-DANHGIA-01` | Đánh giá sao khách sạn do hệ thống tự tính, khóa nhập ở UI + API | `GET/PUT /api/auth/profile/:id` (bỏ qua `ks_danhgia`) | `/hotel/thong-tin-khach-san`, `/admin/thong-tin-khach-san` | `implemented` |

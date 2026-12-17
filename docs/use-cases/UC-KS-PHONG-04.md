@@ -30,7 +30,7 @@ Khách sạn tự quản lý **ảnh phòng độc lập** (thêm, sửa mô t�
 - Mỗi phòng có **tối đa một ảnh chính** (`haphong_anhchinh = TRUE`), ràng buộc bằng unique index. Ảnh đầu tiên của phòng tự thành ảnh chính nếu chưa có; xoá ảnh chính thì ảnh đầu còn lại (theo `haphong_sothutu`) nhận cờ chính.
 - Thứ tự hiển thị = `haphong_sothutu` tăng dần; ảnh chính do FE đưa lên đầu gallery. Đổi thứ tự xong, **ảnh đứng đầu danh sách tự thành ảnh chính** (ảnh bìa) để gallery và lưới ảnh luôn khớp nhau.
 - Kéo-thả đổi thứ tự dùng **Pointer Events** (chuột và cảm ứng), không dùng HTML5 drag-and-drop; lưới ảnh cập nhật ngay (optimistic) trong lúc chờ server, không nháy skeleton khi tải lại.
-- Mọi thay đổi ảnh (thêm/sửa mô tả/đổi thứ tự/đổi ảnh chính/xoá) đưa phòng đại diện về `TTDP02` (Chờ duyệt) nếu phòng chưa ở trạng thái đó, kèm lý do `Tự động chuyển sang chờ duyệt do có cập nhật ảnh phòng.` (`BE-BR-05`).
+- Mọi thay đổi ảnh (thêm/sửa mô tả/đổi thứ tự/đổi ảnh chính/xoá) **chỉ** đưa phòng đại diện đang **Đã duyệt** (`TTDP03`) về `TTDP02` (Chờ duyệt), kèm lý do `Tự động chuyển sang chờ duyệt do có cập nhật ảnh phòng.`; phòng `TTDP01`/`TTDP02`/`TTDP04` hoặc chưa có dòng trạng thái **giữ nguyên** (`BE-BR-05`).
 - Xoá ảnh: xoá dòng DB trong transaction, sau khi commit mới xoá file vật lý nếu không còn dòng nào (ảnh phòng hoặc ảnh tiện nghi) trỏ tới URL đó.
 - Gallery đầu trang gộp **ảnh phòng + ảnh tiện nghi**, khử trùng theo URL; checklist “Có ảnh phòng” đạt khi có ít nhất một ảnh phòng **hoặc** ảnh tiện nghi.
 - Admin chỉ xem ảnh trong drawer duyệt phòng (`GET /api/duyet-phong/:id/chi-tiet` trả thêm `hinhAnh`), không có API ghi cho role `admin`.
@@ -175,7 +175,8 @@ Bắt buộc gửi ít nhất một trong hai trường; `:id` ≤ 10 ký tự.
 - [ ] Given thêm ảnh thứ 21, Then `409 Mỗi phòng chỉ được tối đa 20 ảnh` và không có dòng nào được ghi.
 - [ ] Given gọi API ghi với phòng vật lý, Then `409` và ảnh của phòng đại diện không đổi.
 - [ ] Given phòng của khách sạn khác, Then `404 Không tìm thấy phòng`/`Không tìm thấy ảnh phòng`.
-- [ ] Given thao tác ảnh thành công ở phòng `TTDP01` hoặc `TTDP04`, Then phòng chuyển `TTDP02` kèm lý do; phòng đã `TTDP02` không phát sinh bản ghi trùng.
+- [ ] Given thao tác ảnh thành công ở phòng `TTDP03` (Đã duyệt), Then phòng chuyển `TTDP02` kèm lý do, đúng **một** dòng trạng thái mới; phòng đã `TTDP02` không phát sinh bản ghi trùng.
+- [ ] Given thao tác ảnh thành công ở phòng `TTDP01`, `TTDP04` hoặc chưa có dòng trạng thái, Then trạng thái **giữ nguyên**, không sinh dòng `TTDP02` (`BE-BR-05`).
 - [ ] Given tạo phòng kèm 3 ảnh nháp ở chế độ **1 phòng** hoặc **Đại diện**, Then phòng mới có 3 dòng `hinhanhphong`; chế độ **Hàng loạt** tạo 4 phòng cũng ghi đủ 3 dòng cho cả 4 phòng.
 - [ ] Given đổi thứ tự 3 ảnh trong hộp thoại **Thêm ảnh** rồi lưu, Then ảnh mới lưu theo đúng thứ tự vừa sắp (`haphong_sothutu` tăng dần), ảnh `#1` hiện đầu thư viện.
 - [ ] Given gallery đầu trang, Then ảnh phòng và ảnh tiện nghi cùng hiện, ảnh chính đứng đầu, URL trùng chỉ hiện một lần; checklist “Có ảnh phòng” đạt khi có một trong hai loại.
@@ -192,9 +193,11 @@ Bắt buộc gửi ít nhất một trong hai trường; `:id` ≤ 10 ký tự.
 - Trước đây form tạo phòng không gửi ảnh phòng; nay `POST /phong` nhận `images[]` và ghi trong cùng transaction cho **cả 3 chế độ** (Hàng loạt: mỗi phòng trong dải nhận cùng bộ ảnh). Trước đây khối ảnh phòng bị tắt ở chế độ Hàng loạt; nay dùng được như hai chế độ còn lại.
 - Migration `005` đã được chạy trên DB dev ngày 14/12/2026 (xác nhận bằng đọc `information_schema.columns` + `pg_indexes`); mọi thay đổi CSDL khác vẫn theo `DB-RO-01..07`.
 - Đổi thứ tự ảnh trước đây dùng HTML5 drag-and-drop trên `<article>`; trình duyệt giành thao tác kéo cho `<img>` nên kéo-thả không ăn. Nay dùng Pointer Events trên nút kéo `drag_indicator` (`setPointerCapture` + `document.elementFromPoint`), chạy được cả chuột và cảm ứng; lưới đổi ngay (optimistic) và **ảnh đứng đầu tự thành ảnh chính** để gallery không lệch với thứ tự người dùng đặt.
+- Trước đây mọi thao tác ảnh đẩy **mọi** trạng thái khác `TTDP02` (kể cả `TTDP01`, `TTDP04`) sang `TTDP02`; nay chỉ phòng **Đã duyệt** (`TTDP03`) mới chuyển, các trạng thái khác giữ nguyên (chốt 17/12/2026, `BE-BR-05`).
 
 ## §12. Câu hỏi mở
 
 - Đã chốt (14/12/2026): lưu ảnh phòng độc lập trong `hinhanhphong` + thêm cột thứ tự và unique index một ảnh chính/phòng; giữ nguyên ảnh đang gắn tiện nghi; gallery gộp hai nguồn; mọi thay đổi ảnh đưa phòng về `TTDP02`; phạm vi gồm cả phòng đã tạo và lúc tạo phòng; phòng vật lý kế thừa ảnh đại diện (ghi trực tiếp trả `409`); admin chỉ xem.
+- Chốt 17/12/2026: chỉ phòng **Đã duyệt** (`TTDP03`) mới bị đưa về `TTDP02` khi đổi ảnh; `TTDP01`/`TTDP02`/`TTDP04`/chưa có dòng trạng thái giữ nguyên (`BE-BR-05`).
 - Quy tắc đề xuất đang áp dụng (chưa được xác nhận riêng): tối đa 20 ảnh/phòng, ≤ 10 file/lần, ≤ 5 MB/ảnh, jpeg/png/webp, mô tả ≤ 255 ký tự. Nếu cần đổi hạn mức, sửa `MAX_IMAGES_PER_ROOM` (BE), `MAX_IMAGES`/`MAX_FILES_PER_UPLOAD` (FE) và validator.
 - Cần chốt sau (không chặn): có cho phép dùng lại ảnh của phòng khác trong cùng khách sạn không; có cần nén ảnh/thumbnail không; có giới hạn tổng dung lượng ảnh mỗi phòng không.

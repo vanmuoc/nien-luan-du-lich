@@ -9,6 +9,7 @@ const Pagination = ({
   pageSize = 20,
   total = 0,
   totalPages = 0,
+  totalLabel = "",
   onPageChange,
   onPageSizeChange,
   disabled = false,
@@ -36,6 +37,7 @@ const Pagination = ({
           {from}–{to}
         </span>{" "}
         / {total}
+        {totalLabel ? ` ${totalLabel}` : ""}
       </p>
 
       <div

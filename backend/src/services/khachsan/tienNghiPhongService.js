@@ -4,8 +4,7 @@ const db = require('../../config/db');
 const TienNghiPhongModel = require('../../models/khachsan/tienNghiPhongModel');
 const PhongModel = require('../../models/khachsan/phongModel');
 const { AppError } = require('../../shared/errors/AppError');
-
-const TTDP_CHO_DUYET = 'TTDP02';
+const { phaiDuyetLaiKhiSuaTienNghi } = require('../../shared/utils/duyetPhongTrangThai');
 
 /** Mã ảnh ngẫu nhiên 10 ký tự (cột pha_ma varchar(10)). */
 const newImageCode = () => `PHA${crypto.randomBytes(4).toString('hex').slice(0, 7).toUpperCase()}`;
@@ -32,14 +31,14 @@ async function resolveWritableRoom(client, phongMa) {
 }
 
 /**
- * Cập nhật tiện nghi ⇒ phòng đại diện phải được duyệt lại (BE-BR-05).
- * Chỉ ghi trạng thái mới khi phòng chưa ở trạng thái "chờ duyệt".
+ * Cập nhật tiện nghi ⇒ chỉ phòng đang **Đã duyệt** mới phải duyệt lại (BE-BR-05).
+ * Phòng chưa gửi duyệt / đang chờ duyệt / bị đình chỉ / chưa có dòng trạng thái
+ * giữ nguyên (chốt 17/12/2026, xem `shared/utils/duyetPhongTrangThai`).
  */
 async function requestReapproval(client, phongMa, lyDo) {
   const current = await TienNghiPhongModel.getLatestStatus(client, phongMa);
-  if (current !== TTDP_CHO_DUYET) {
-    await TienNghiPhongModel.insertStatus(client, phongMa, lyDo);
-  }
+  if (!phaiDuyetLaiKhiSuaTienNghi(current)) return;
+  await TienNghiPhongModel.insertStatus(client, phongMa, lyDo);
 }
 
 const TienNghiPhongService = {

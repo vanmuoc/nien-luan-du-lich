@@ -21,6 +21,7 @@ test('phong: query mặc định trang 1 / 20 dòng, chiChon = false', () => {
     tangStt: null,
     dmpMa: null,
     chiChon: false,
+    gomNhom: false,
   });
 });
 
@@ -35,6 +36,14 @@ test('phong: chiChon chỉ bật khi đúng true', () => {
   assert.equal(validatePageQuery({ chiChon: true }).chiChon, true);
   assert.equal(validatePageQuery({ chiChon: 'false' }).chiChon, false);
   assert.equal(validatePageQuery({ chiChon: '1' }).chiChon, false);
+});
+
+test('phong: gomNhom chỉ bật khi đúng true (phân trang theo mục)', () => {
+  assert.equal(validatePageQuery({ gomNhom: true }).gomNhom, true);
+  assert.equal(validatePageQuery({ gomNhom: 'true' }).gomNhom, true);
+  assert.equal(validatePageQuery({ gomNhom: 'false' }).gomNhom, false);
+  assert.equal(validatePageQuery({ gomNhom: '1' }).gomNhom, false);
+  assert.equal(validatePageQuery({}).gomNhom, false);
 });
 
 test('phong: pageSize bị kẹp tối đa 100 (API-07)', () => {

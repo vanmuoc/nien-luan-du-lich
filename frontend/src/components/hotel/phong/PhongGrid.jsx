@@ -11,6 +11,8 @@ const PhongGrid = ({
   items = [],
   selectedMas = [],
   loading = false,
+  scopeKhuMa = "",
+  scopeTangStt = "",
   onToggle,
   onOpen,
 }) => {
@@ -29,43 +31,19 @@ const PhongGrid = ({
       }
     });
 
+    // API `gomNhom=true` trả trọn nhóm (đại diện + mọi phòng con) nên không
+    // còn thẻ đại diện ghép tay từ `dai_dien_*` (UC-KS-PHONG-02).
     const sortedGroups = [...groups.entries()].map(([nhomMa, members]) => {
       const sorted = [...members].sort((a, b) => {
         if (a.is_dai_dien !== b.is_dai_dien) return a.is_dai_dien ? -1 : 1;
         return (a.phong_so || a.phong_ten).localeCompare(b.phong_so || b.phong_ten);
       });
-      const inPageRep = sorted.find((member) => member.is_dai_dien) || null;
-      const sample = sorted[0];
-
-      // Đại diện không nằm trong trang hiện tại: ghim thẻ đại diện từ dữ liệu
-      // `dai_dien_*` của API để người dùng vẫn tick/sửa được cả nhóm.
-      const pinnedRep =
-        !inPageRep && sample?.dai_dien_ma
-          ? {
-              phong_ma: sample.dai_dien_ma,
-              phong_ten: sample.dai_dien_ten,
-              phong_so: sample.dai_dien_so,
-              is_dai_dien: true,
-              nhom_phong_ma: nhomMa,
-              dai_dien_ma: sample.dai_dien_ma,
-              tang_stt: sample.dai_dien_tang_stt,
-              tang_ten: sample.dai_dien_tang_ten,
-              khu_ma: sample.khu_ma,
-              khu_ten: sample.khu_ten,
-              dmp_ten: sample.dmp_ten,
-              ttdp_ma: sample.ttdp_ma,
-              ttdp_ten: sample.ttdp_ten,
-              so_phong_con: sample.so_phong_con,
-            }
-          : null;
 
       return {
         nhomMa,
-        daiDien: inPageRep || pinnedRep,
-        pinned: Boolean(pinnedRep),
+        daiDien: sorted.find((member) => member.is_dai_dien) || null,
         children: sorted.filter((member) => !member.is_dai_dien),
         all: sorted,
-        groupSize: Number(sample?.so_phong_con || 0) + 1,
       };
     });
 
@@ -116,13 +94,7 @@ const PhongGrid = ({
       {roomGroups.map((group) => {
         const groupLabel = group.daiDien
           ? moTaPhong(group.daiDien)
-          : group.all[0]?.dai_dien_ten || "Nhóm";
-        // Thẻ đại diện ghim ngoài trang vẫn được vẽ nên phải tính vào số hiển thị.
-        const visibleCount = group.all.length + (group.pinned ? 1 : 0);
-        const countText =
-          visibleCount >= group.groupSize
-            ? `${group.groupSize} phòng`
-            : `${visibleCount}/${group.groupSize} phòng`;
+          : group.all[0]?.phong_ten || "Nhóm";
         return (
           <section
             key={group.nhomMa}
@@ -136,7 +108,7 @@ const PhongGrid = ({
                 Nhóm: {groupLabel}
               </h2>
               <span className="rounded-full bg-blue-100 px-2 py-0.5 text-xs font-semibold text-blue-700">
-                {countText}
+                {group.all.length} phòng
               </span>
               <div className="ml-2 h-px flex-1 bg-blue-200" />
             </div>
@@ -145,7 +117,8 @@ const PhongGrid = ({
               <div className={gridClass}>
                 <PhongCard
                   phong={group.daiDien}
-                  isPinned={group.pinned}
+                  scopeKhuMa={scopeKhuMa}
+                  scopeTangStt={scopeTangStt}
                   isSelected={selectedMas.includes(group.daiDien.phong_ma)}
                   onToggle={onToggle}
                   onOpen={onOpen}
