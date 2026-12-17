@@ -25,6 +25,11 @@ import ChiTietDichVuModal from "./ChiTietDichVuModal";
  *   chip đang chọn ⇒ bỏ ngày đó. Chọn được nhiều ngày cho cùng một dịch vụ.
  * - Ngày `con_lai = 0` ⇒ chip `disabled` + **“Hết chỗ”**; hôm nay đã qua giờ kết thúc phục vụ
  *   ⇒ **“Đã hết giờ phục vụ”**; trần 0 (dữ liệu cũ) ⇒ **“Không giới hạn”**.
+ * - **Chỉ chọn được dịch vụ cho ngày khách đã chọn khung giờ phòng** (L5/L6, chốt
+ *   17/12/2026): chip của ngày chưa có phòng bị khoá + ghi “Chọn phòng ngày này trước”, kèm
+ *   liên kết nhảy xuống bảng giá (L8). Khung **qua đêm** mở thêm ngày trả phòng `D+1` nên chip
+ *   hôm sau vẫn chọn được. Dòng đã chọn mà sau đó bỏ hết phòng của ngày ⇒ **giữ nguyên** và
+ *   cảnh báo, chặn lúc gửi (L7′), không tự xoá.
  * - Dịch vụ **chưa có giá** (`gia = null`) ⇒ khoá toàn bộ chip, hiện “Chưa có giá”.
  * - **Bấm vào tên dịch vụ** ⇒ mở popup `ChiTietDichVuModal` (ảnh, mô tả, giờ phục vụ, bảng tồn).
  *   Tên tách khỏi vùng bấm chip để không chọn nhầm ngày.
@@ -64,6 +69,16 @@ const ChonDichVu = ({
         Chọn dịch vụ theo từng ngày: bấm ngày còn chỗ để thêm suất, bấm lại để bỏ. Giá nhân theo
         số suất, đã gồm phí sàn, chưa gồm phụ thu và giảm giá. Bấm vào tên dịch vụ để xem đầy đủ
         thông tin.
+      </p>
+      <p className="text-xs text-on-surface-variant">
+        Dịch vụ chỉ đặt được cho <strong className="font-semibold text-on-surface">ngày bạn đã
+        chọn khung giờ phòng</strong> (khung qua đêm tính thêm sáng hôm sau).{" "}
+        <a
+          href="#lich-gia-heading"
+          className="font-medium text-primary underline decoration-primary/40 underline-offset-2 hover:decoration-primary"
+        >
+          Chọn khung giờ phòng
+        </a>
       </p>
 
       {dichVu.length ? (
@@ -174,7 +189,10 @@ const ChonDichVu = ({
                           ngayDaChon && typeof ngayDaChon.has === "function"
                             ? ngayDaChon.has(ngay)
                             : false;
-                        const khoa = !trang.chonDuoc || gia === null;
+                        // L5/L6: ngày chưa chọn phòng thì không mở chip — trừ dòng **đã chọn**
+                        // (L7′: giữ dòng, để khách tự bỏ hoặc chọn lại phòng).
+                        const thieuPhong = !coPhong && !daChonNgay;
+                        const khoa = !trang.chonDuoc || gia === null || thieuPhong;
 
                         return (
                           <li key={ngay} className="shrink-0">
@@ -183,15 +201,17 @@ const ChonDichVu = ({
                               onClick={() => doi(item.dvks_ma, ngay, daChonNgay ? 0 : 1)}
                               disabled={khoa}
                               aria-pressed={Boolean(daChonNgay)}
-                              aria-label={`${item.dvks_ten} ${nhanNgayNgan(ngay)}: ${trang.nhan}${
-                                coPhong ? " (bạn đã chọn khung giờ phòng ngày này)" : ""
-                              }`}
+                              aria-label={`${item.dvks_ten} ${nhanNgayNgan(ngay)}: ${
+                                thieuPhong ? "chưa chọn khung giờ phòng" : trang.nhan
+                              }${coPhong ? " (bạn đã chọn khung giờ phòng ngày này)" : ""}`}
                               title={
-                                trang.chonDuoc
-                                  ? daChonNgay
-                                    ? "Bấm để bỏ ngày này"
-                                    : `Chọn 1 suất cho ${nhanNgayNgan(ngay)}`
-                                  : trang.nhan
+                                thieuPhong
+                                  ? "Chọn khung giờ phòng ngày này trước"
+                                  : trang.chonDuoc
+                                    ? daChonNgay
+                                      ? "Bấm để bỏ ngày này"
+                                      : `Chọn 1 suất cho ${nhanNgayNgan(ngay)}`
+                                    : trang.nhan
                               }
                               className={`flex min-h-[2.5rem] min-w-[4.5rem] flex-col items-start justify-center rounded-lg border px-2 py-1 text-left transition focus:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-50 ${
                                 daChonNgay
@@ -208,7 +228,7 @@ const ChonDichVu = ({
                                   trang.chonDuoc ? "text-on-surface-variant" : "text-error"
                                 }`}
                               >
-                                {trang.nhan}
+                                {thieuPhong ? "Chọn phòng trước" : trang.nhan}
                               </span>
                             </button>
                           </li>
@@ -219,14 +239,29 @@ const ChonDichVu = ({
                     {chonTheoNgay.map((row) => {
                       const toiDa = soLuongToiDaNgay(item, row.ngay, bayGio);
                       const trang = tinhTrangNgayDichVu(item, row.ngay, bayGio);
+                      // L7′: ngày này vừa bị bỏ hết khung giờ phòng ⇒ giữ dòng, cảnh báo,
+                      // không cho tăng thêm suất; gửi đơn sẽ bị chặn.
+                      const thieuPhong =
+                        typeof ngayDaChon?.has === "function" && !ngayDaChon.has(row.ngay);
 
                       return (
                         <div
                           key={row.ngay}
-                          className="mt-1.5 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-surface-container-low px-2 py-1.5"
+                          className={`mt-1.5 flex flex-wrap items-center justify-between gap-2 rounded-lg px-2 py-1.5 ${
+                            thieuPhong
+                              ? "border border-error/40 bg-error/5"
+                              : "bg-surface-container-low"
+                          }`}
                         >
-                          <span className="text-xs text-on-surface-variant">
-                            Ngày {nhanNgayNgan(row.ngay)} · {trang.nhan}
+                          <span className="min-w-0 text-xs text-on-surface-variant">
+                            Ngày {nhanNgayNgan(row.ngay)} ·{" "}
+                            {thieuPhong ? (
+                              <span className="font-semibold text-error">
+                                Chưa có khung giờ phòng — chọn phòng lại ngày này hoặc bỏ suất
+                              </span>
+                            ) : (
+                              trang.nhan
+                            )}
                           </span>
 
                           <div className="flex items-center gap-1">
@@ -252,7 +287,12 @@ const ChonDichVu = ({
                             <button
                               type="button"
                               onClick={() => doi(item.dvks_ma, row.ngay, row.soLuong + 1)}
-                              disabled={row.soLuong >= toiDa}
+                              disabled={thieuPhong || row.soLuong >= toiDa}
+                              title={
+                                thieuPhong
+                                  ? "Chọn khung giờ phòng ngày này trước"
+                                  : undefined
+                              }
                               aria-label={`Tăng suất ${item.dvks_ten} ngày ${nhanNgayNgan(row.ngay)}`}
                               className="flex h-10 w-10 items-center justify-center rounded-lg border border-outline-variant text-on-surface transition hover:bg-surface-container-lowest focus:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-40"
                             >
@@ -288,6 +328,7 @@ const ChonDichVu = ({
         dichVu={dangXem}
         khu={khu}
         soLuongTheoNgay={soLuongTheoNgay}
+        ngayDaChon={ngayDaChon}
         onDong={dongPopup}
         onDoiChon={doi}
       />

@@ -14,12 +14,15 @@ import { formatTien } from '../../utils/donDatPhong';
  * - **Chỉ nhận props** (FE-CP-01): không gọi API, không đọc localStorage, không tự tính tiền.
  *
  * @param {{thongTin: object|null, phong: object|null, tongTien?: number,
+ *   soKhungGio?: number, soPhong?: number,
  *   submitting?: boolean, onXacNhan?: Function, onQuayLai?: Function}} props
  */
 const XacNhanKhungGio = ({
   thongTin,
   phong,
   tongTien = 0,
+  soKhungGio = 0,
+  soPhong = 0,
   submitting = false,
   onXacNhan,
   onQuayLai,
@@ -131,6 +134,13 @@ const XacNhanKhungGio = ({
         <div className="rounded-xl border border-outline-variant/60 px-3 py-2">
           <p className="text-xs text-on-surface-variant">
             {phong?.phong_ten || 'Phòng đang xem'}
+            {soKhungGio > 0 && (
+              <>
+                {' · '}
+                {soKhungGio} khung giờ
+                {soPhong > soKhungGio ? ` · ${soPhong} phòng` : ''}
+              </>
+            )}
           </p>
           <p className="text-sm text-on-surface">
             Tạm tính{' '}

@@ -1,6 +1,7 @@
 // src/components/khachhang/KhoiDatPhong.jsx
 import { useMemo, useState } from "react";
 import PhongLichGiaCongKhai from "./PhongLichGiaCongKhai";
+import ChonSoLuongPhong from "./ChonSoLuongPhong";
 import FormDatPhong from "../datphong/FormDatPhong";
 import { formatVnd } from "../hotel/phong/phongShared";
 import { tongTienDichVuTheoNgay, tongTienPhong } from "./datPhong";
@@ -15,6 +16,8 @@ const EMPTY_SET = new Set();
  *   phía trên (ngay dưới tiện nghi) mà dòng tạm tính ở đây vẫn phải cộng chung cả tiền phòng
  *   lẫn tiền dịch vụ.
  * - Tổng tiền tính bằng hàm thuần `datPhong.js` để kiểm được bằng `node`.
+ * - Dưới bảng có khối **“Khung giờ đã chọn”** (`ChonSoLuongPhong`): chọn **số phòng** cho
+ *   từng ô trong cùng khung giờ (mặc định 1) — UC-KH-DATPHONG-03.
  * - Dòng tạm tính tách rõ “Tiền phòng” và “Dịch vụ”; nút **Đặt phòng** mở popup
  *   `FormDatPhong` (popup tự kiểm đăng nhập, tự gọi API).
  * - `onDatXong` do trang truyền: xoá lựa chọn + tải lại lịch giá để thấy tồn mới.
@@ -25,7 +28,10 @@ const KhoiDatPhong = ({
   khungGio = [],
   dichVu = [],
   daChon = EMPTY_SET,
+  soLuongTheoO = {},
   onDoiChon,
+  onDoiSoLuongO,
+  onBoO,
   soLuongTheoNgay = {},
   onBoChonTatCa,
   onDatXong,
@@ -33,8 +39,8 @@ const KhoiDatPhong = ({
   const [moForm, setMoForm] = useState(false);
 
   const tienPhong = useMemo(
-    () => tongTienPhong({ lichGia, khungGio, daChon }),
-    [lichGia, khungGio, daChon]
+    () => tongTienPhong({ lichGia, khungGio, daChon, soLuongTheoO }),
+    [lichGia, khungGio, daChon, soLuongTheoO]
   );
 
   const tienDichVu = useMemo(
@@ -53,7 +59,17 @@ const KhoiDatPhong = ({
         lichGia={lichGia}
         khungGio={khungGio}
         daChon={daChon}
+        soLuongTheoO={soLuongTheoO}
         onDoiChon={onDoiChon}
+      />
+
+      <ChonSoLuongPhong
+        lichGia={lichGia}
+        khungGio={khungGio}
+        daChon={daChon}
+        soLuongTheoO={soLuongTheoO}
+        onDoiSoLuong={onDoiSoLuongO}
+        onBoO={onBoO}
       />
 
       {/* Tổng hợp lựa chọn + nút đặt phòng */}
@@ -63,6 +79,12 @@ const KhoiDatPhong = ({
             <p className="text-sm text-on-surface">
               Đã chọn{" "}
               <span className="font-semibold text-primary">{tienPhong.soO}</span> khung giờ
+              {tienPhong.soPhong > tienPhong.soO && (
+                <>
+                  {" · "}
+                  <span className="font-semibold text-primary">{tienPhong.soPhong}</span> phòng
+                </>
+              )}
               {tienDichVu.soSuat > 0 && (
                 <>
                   {" · "}
@@ -136,6 +158,7 @@ const KhoiDatPhong = ({
           khungGio={khungGio}
           dichVu={dichVu}
           daChon={daChon}
+          soLuongTheoO={soLuongTheoO}
           soLuongTheoNgay={soLuongTheoNgay}
           onDatXong={onDatXong}
         />

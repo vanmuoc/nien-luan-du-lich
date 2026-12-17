@@ -15,7 +15,12 @@ const {
 const SO_NGAY_TOI_DA = 60;
 const MAX_DONG_PHONG = 30;
 const MAX_DONG_DICH_VU = 100;
-const MAX_SO_LUONG_PHONG = 10;
+/**
+ * Trần **kỹ thuật** cho số phòng một dòng, không phải trần bán: trần bán thật là
+ * `min(gia_phong.so_luong, số phòng vật lý)` do service kẹp (`tranBanThucTe`). Con số này
+ * chỉ để chặn input rác (chốt 17/12/2026, bỏ trần bán 10 cũ).
+ */
+const MAX_SO_LUONG_PHONG = 1000;
 const MAX_SO_LUONG_DICH_VU = 99;
 const MIN_TEN_KHACH = 2;
 const MAX_TEN_KHACH = 50; // hoadonkhachsan.hdks_tenkhach varchar(50)

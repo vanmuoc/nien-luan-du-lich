@@ -1,4 +1,5 @@
 // src/components/khachhang/datPhong.js
+import { phutTrongNgay } from './phongLichGia';
 
 /** Số lượng tối đa cho một dịch vụ (chưa có đơn vị tính nên chặn ở mức hợp lý). */
 export const SO_LUONG_TOI_DA = 99;
@@ -36,20 +37,38 @@ export const chuanHoaSoLuong = (soLuong) => {
  * Chỉ tính ô **còn nằm trong lịch đang hiển thị** — đổi “Số ngày xem” làm ô ra khỏi
  * khoảng thì tự hết được tính, không phải dọn state.
  *
- * @param {{lichGia?: Array, khungGio?: Array, daChon?: Set<string>}} input
- * @returns {{soO: number, tong: number}} `soO` = số ô thật sự còn hiệu lực
+ * Mỗi ô nhân với **số phòng khách chọn** (`soLuongTheoO`, mặc định 1) — UC-KH-DATPHONG-03
+ * (chốt 17/12/2026).
+ *
+ * @param {{lichGia?: Array, khungGio?: Array, daChon?: Set<string>,
+ *   soLuongTheoO?: Record<string, number>}} input
+ * @returns {{soO: number, soPhong: number, tong: number}}
+ *   `soO` = số ô còn hiệu lực, `soPhong` = tổng số phòng của các ô đó
  */
-export const tongTienPhong = ({ lichGia = [], khungGio = [], daChon } = {}) => {
-  const ketQua = { soO: 0, tong: 0 };
+export const tongTienPhong = ({
+  lichGia = [],
+  khungGio = [],
+  daChon,
+  soLuongTheoO = {},
+} = {}) => {
+  const ketQua = { soO: 0, soPhong: 0, tong: 0 };
   if (!daChon || typeof daChon.has !== 'function') return ketQua;
 
   for (const ngay of lichGia) {
     for (const kg of khungGio) {
-      if (!daChon.has(khoaO(ngay.ngay, kg.kg_ma))) continue;
+      const khoa = khoaO(ngay.ngay, kg.kg_ma);
+      if (!daChon.has(khoa)) continue;
+
       ketQua.soO += 1;
       const muc = (ngay.mucGia || []).find((item) => item.kg_ma === kg.kg_ma);
       const gia = giaHopLe(muc?.gia);
-      if (gia !== null) ketQua.tong += gia;
+      const soLuong = chuanHoaSoLuongPhong(
+        soLuongTheoO?.[khoa] ?? 1,
+        soLuongPhongToiDa(muc)
+      ) || 1;
+
+      ketQua.soPhong += soLuong;
+      if (gia !== null) ketQua.tong += gia * soLuong;
     }
   }
   return ketQua;
@@ -243,22 +262,156 @@ export const conLaiCuaO = (muc) => {
 export const daHetPhong = (muc) => conLaiCuaO(muc) === 0;
 
 /**
+ * Số phòng **tối đa** của một ô = tồn còn lại BE trả (`con_lai`, đã kẹp theo số phòng vật
+ * lý của nhóm). Không rõ tồn (response cũ) ⇒ 1 để không cho chọn vượt khi chưa kiểm được.
+ *
+ * @param {{con_lai?: unknown}|null|undefined} muc
+ * @returns {number} 0..tồn
+ */
+export const soLuongPhongToiDa = (muc) => {
+  const conLai = conLaiCuaO(muc);
+  return conLai === null ? 1 : conLai;
+};
+
+/**
+ * Số phòng hợp lệ của một ô: số nguyên `1..tồn`.
+ * `0`/âm/không phải số ⇒ `0` (bỏ chọn); vượt tồn ⇒ kẹp về tồn.
+ *
+ * @param {unknown} soLuong
+ * @param {unknown} toiDa trần của ô (`soLuongPhongToiDa`)
+ * @returns {number}
+ */
+export const chuanHoaSoLuongPhong = (soLuong, toiDa) => {
+  const so = Math.trunc(Number(soLuong));
+  if (!Number.isFinite(so) || so < 1) return 0;
+
+  const tran = Math.trunc(Number(toiDa));
+  if (!Number.isFinite(tran) || tran < 1) return 1;
+  return Math.min(so, tran);
+};
+
+/* ====== Ngày trả phòng + ngày được mua dịch vụ (UC-KH-DATPHONG-03, L5/L6) ====== */
+
+/**
+ * Ngày liền sau `YYYY-MM-DD` theo lịch địa phương (không dùng `toISOString()` — lệch ngày
+ * ở UTC+7). Chuỗi hỏng ⇒ `''`.
+ *
+ * @param {string} ngay
+ * @returns {string}
+ */
+export const ngayKeTiep = (ngay) => {
+  const [nam, thang, ngayTrongThang] = String(ngay || '')
+    .split('-')
+    .map(Number);
+  if (!nam || !thang || !ngayTrongThang) return '';
+
+  const sau = new Date(nam, thang - 1, ngayTrongThang + 1);
+  const thangSau = String(sau.getMonth() + 1).padStart(2, '0');
+  const ngaySau = String(sau.getDate()).padStart(2, '0');
+  return `${sau.getFullYear()}-${thangSau}-${ngaySau}`;
+};
+
+/**
+ * Khung giờ có kéo sang hôm sau không: giờ trả `<=` giờ nhận (bằng nhau = trọn 24 giờ).
+ * Cùng quy ước với `khungGioChongNhau.js` / `ngayDichVu.js` bên BE.
+ *
+ * @param {{kg_checkin?:string, kg_checkout?:string}|null|undefined} kg
+ * @returns {boolean}
+ */
+export const laKhungQuaDem = (kg) => {
+  const vao = phutTrongNgay(kg?.kg_checkin);
+  const ra = phutTrongNgay(kg?.kg_checkout);
+  if (vao === null || ra === null) return false;
+  return ra <= vao;
+};
+
+/**
+ * Ngày trả phòng của một ô: khung qua đêm ⇒ ngày kế tiếp, khung trong ngày ⇒ `''`.
+ *
+ * @param {string} ngay
+ * @param {object|null|undefined} kg
+ * @returns {string}
+ */
+export const ngayTraPhongCuaO = (ngay, kg) => (laKhungQuaDem(kg) ? ngayKeTiep(ngay) : '');
+
+/**
+ * Tập ngày mà khách **được mua dịch vụ**: mọi ngày có ô phòng đã chọn, cộng ngày trả phòng
+ * (`D+1`) của các ô qua đêm. Khớp `tapNgayDichVuHopLe` bên BE.
+ *
+ * @param {{daChon?: Set<string>, khungGio?: Array}} input
+ * @returns {Set<string>}
+ */
+export const tapNgayPhongHopLe = ({ daChon, khungGio = [] } = {}) => {
+  const tap = new Set();
+  if (!daChon || typeof daChon.forEach !== 'function') return tap;
+
+  const kgTheoMa = new Map((khungGio || []).map((kg) => [kg.kg_ma, kg]));
+  daChon.forEach((khoa) => {
+    const [ngay, kgMa] = String(khoa).split('|');
+    if (!ngay) return;
+
+    tap.add(ngay);
+    const kg = kgTheoMa.get(kgMa);
+    if (!kg) return;
+
+    const ngayTra = ngayTraPhongCuaO(ngay, kg);
+    if (ngayTra) tap.add(ngayTra);
+  });
+
+  return tap;
+};
+
+/**
+ * Các **ngày** đang có dòng dịch vụ nhưng chưa có khung giờ phòng (L7′: không tự xoá,
+ * chặn khi gửi).
+ *
+ * @param {Array<{ngay:string}>} dsDichVu
+ * @param {Set<string>} ngayHopLe
+ * @returns {string[]} danh sách ngày duy nhất, theo thứ tự gặp
+ */
+export const ngayThieuPhongCuaDichVu = (dsDichVu = [], ngayHopLe) => {
+  const tap = ngayHopLe instanceof Set ? ngayHopLe : new Set();
+  const thieu = [];
+
+  for (const item of dsDichVu) {
+    const ngay = String(item?.ngay || '');
+    if (!ngay || tap.has(ngay) || thieu.includes(ngay)) continue;
+    thieu.push(ngay);
+  }
+  return thieu;
+};
+
+/**
  * Danh sách dòng phòng đã chọn, dùng làm payload `phong[]` của API đặt phòng.
  *
  * Chỉ lấy ô **còn nằm trong lịch đang hiển thị** (giống `tongTienPhong`): đổi "Số ngày xem"
  * làm ô ra khỏi khoảng thì tự bỏ, không gửi ngày ngoài cửa sổ.
  *
- * @param {{lichGia?: Array, khungGio?: Array, daChon?: Set<string>}} input
- * @returns {Array<{ngay:string, kg_ma:string}>}
+ * @param {{lichGia?: Array, khungGio?: Array, daChon?: Set<string>,
+ *   soLuongTheoO?: Record<string, number>}} input
+ * @returns {Array<{ngay:string, kg_ma:string, soLuong:number}>}
  */
-export const dsPhongDaChon = ({ lichGia = [], khungGio = [], daChon } = {}) => {
+export const dsPhongDaChon = ({
+  lichGia = [],
+  khungGio = [],
+  daChon,
+  soLuongTheoO = {},
+} = {}) => {
   const ds = [];
   if (!daChon || typeof daChon.has !== 'function') return ds;
 
   for (const ngay of lichGia) {
     for (const kg of khungGio) {
-      if (!daChon.has(khoaO(ngay.ngay, kg.kg_ma))) continue;
-      ds.push({ ngay: ngay.ngay, kg_ma: kg.kg_ma });
+      const khoa = khoaO(ngay.ngay, kg.kg_ma);
+      if (!daChon.has(khoa)) continue;
+
+      const muc = (ngay.mucGia || []).find((item) => item.kg_ma === kg.kg_ma);
+      const soLuong = chuanHoaSoLuongPhong(
+        soLuongTheoO?.[khoa] ?? 1,
+        soLuongPhongToiDa(muc)
+      ) || 1;
+
+      ds.push({ ngay: ngay.ngay, kg_ma: kg.kg_ma, soLuong });
     }
   }
   return ds;

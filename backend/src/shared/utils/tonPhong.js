@@ -7,8 +7,13 @@
  * - Trần bán của một (phòng, khung giờ, ngày) là `gia_phong.so_luong` của **dòng giá phủ
  *   ngày đó** (chọn giống `chonGia` trong `lichGiaCongKhai.js`); không có dòng ⇒ 1.
  * - `còn lại = GREATEST(trần - đã bán, 0)`.
+ * - **Trần bán thực tế** còn bị kẹp bởi **số phòng vật lý** của nhóm (`tranBanThucTe`):
+ *   bảng giá khai 11 suất nhưng nhóm chỉ có 10 phòng vật lý thì chỉ bán được 10.
+ *   Không kẹp thì khách chọn 11 sẽ chết ở bước gán phòng vật lý (`TON-05`/`TON-04`).
  *
- * Nhờ vậy khách sạn tăng/giảm `so_luong` thì tồn tự đúng, không phải sửa tay.
+ * Nhờ vậy khách sạn tăng/giảm `so_luong` thì tồn tự đúng, không phải sửa tay; khai vượt
+ * số phòng vật lý cũng không làm khách gặp lỗi (chỉ còn cảnh báo `LOI_CAU_HINH` bên màn
+ * tra cứu của khách sạn).
  *
  * `trangThaiO` (thêm 16/12/2026) là quy tắc trạng thái **một ô phòng vật lý × khung giờ**
  * cho màn tra cứu của khách sạn (UC-KS-TRACUU-01, TON-13) — cùng nguồn với tồn ở trên
@@ -32,6 +37,27 @@ function tranPhong(soLuong) {
   const so = Number(soLuong);
   if (!Number.isFinite(so)) return TRAN_MAC_DINH;
   return Math.max(0, Math.trunc(so));
+}
+
+/**
+ * Trần bán **thực tế** của một (phòng bán, khung giờ, ngày).
+ *
+ * `min(trần khai trong dòng giá, số phòng vật lý của nhóm)`. Dùng ở cả hai phía:
+ * - màn khách (`phongCongKhaiService`) để tính `con_lai` khách thấy;
+ * - lúc tạo đơn (`datPhongService`) để chặn tồn — nếu chỉ kẹp lúc hiển thị thì hai đơn
+ *   cộng lại vẫn bán vượt số phòng vật lý.
+ *
+ * Số phòng vật lý `<= 0` (chưa xác định được, dữ liệu cũ) ⇒ giữ nguyên trần khai.
+ *
+ * @param {number|string|null|undefined} tranKhai `gia_phong.so_luong`
+ * @param {number|null|undefined} soPhongVatLy số phòng con bán được của nhóm
+ * @returns {number} số nguyên không âm
+ */
+function tranBanThucTe(tranKhai, soPhongVatLy) {
+  const tran = tranPhong(tranKhai);
+  const soPhong = Math.trunc(Number(soPhongVatLy) || 0);
+  if (soPhong <= 0) return tran;
+  return Math.min(tran, soPhong);
 }
 
 /**
@@ -83,4 +109,4 @@ function trangThaiO({
   return TRANG_THAI_O.TRONG;
 }
 
-module.exports = { tranPhong, conLaiPhong, trangThaiO, TRAN_MAC_DINH };
+module.exports = { tranPhong, tranBanThucTe, conLaiPhong, trangThaiO, TRAN_MAC_DINH };

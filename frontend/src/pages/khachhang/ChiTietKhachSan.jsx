@@ -556,7 +556,8 @@ const ChiTietKhachSan = () => {
       )}
 
       <p className="text-xs text-outline">
-        Chưa có chức năng đặt phòng trực tuyến. Vui lòng liên hệ khách sạn để đặt phòng.
+        Chọn một phòng còn bán để xem lịch giá và đặt phòng trực tuyến. Cần hỗ trợ, vui lòng
+        liên hệ khách sạn.
       </p>
 
       {/* Popup chi tiết dịch vụ — một popup dùng chung cho cả lưới. */}

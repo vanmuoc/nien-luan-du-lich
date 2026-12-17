@@ -109,11 +109,16 @@ const DatPhongModel = {
     return rows;
   },
 
-  /** Khung giờ thuộc đúng khách sạn của phòng (chặn gửi khung giờ của khách sạn khác). */
+  /**
+   * Khung giờ thuộc đúng khách sạn của phòng (chặn gửi khung giờ của khách sạn khác).
+   *
+   * Trả kèm `kg_checkin`/`kg_checkout` vì luật "dịch vụ chỉ trong ngày đã thuê phòng"
+   * (UC-KH-DATPHONG-03) cần biết khung nào **qua đêm** để mở thêm ngày trả phòng `D+1`.
+   */
   getKhungGioCuaKhachSan: async (ksMa, kgMaList, client = db) => {
     if (!kgMaList.length) return [];
     const { rows } = await client.query(
-      `SELECT kg_ma, kg_ten
+      `SELECT kg_ma, kg_ten, kg_checkin, kg_checkout
          FROM phong_khung_gio
         WHERE ks_ma = $1 AND kg_ma = ANY($2)
         LIMIT 50`,

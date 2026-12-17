@@ -43,6 +43,8 @@ const ChiTietDichVuModal = ({
   dichVu = null,
   khu = null,
   soLuongTheoNgay = {},
+  /** Tập ngày khách **đã chọn khung giờ phòng** (L5/L6) — chỉ ngày trong tập mới thêm suất. */
+  ngayDaChon,
   onDong,
   onDoiChon,
 }) => {
@@ -85,9 +87,12 @@ const ChiTietDichVuModal = ({
     .filter((row) => row.soLuong > 0);
   const daChonTatCa = tongTienDichVuTheoNgay([dichVu], soLuongTheoNgay);
   const dangChon = daChonTatCa.soSuat > 0 && gia !== null;
-  // Ngày gợi ý cho nút chọn nhanh: ngày đầu tiên còn chỗ và chưa chọn.
+  const coPhong = (ngay) =>
+    typeof ngayDaChon?.has === "function" ? ngayDaChon.has(ngay) : true;
+  // Ngày gợi ý cho nút chọn nhanh: ngày đầu tiên **có phòng đã chọn**, còn chỗ và chưa chọn.
   const ngayGoiY = dsNgay.find(
     (row) =>
+      coPhong(row.ngay) &&
       tinhTrangNgayDichVu(dichVu, row.ngay).chonDuoc &&
       !chonTheoNgay.some((chon) => chon.ngay === row.ngay)
   );
@@ -300,14 +305,17 @@ const ChiTietDichVuModal = ({
                 {dsNgay.slice(0, 7).map((row) => {
                   const trang = tinhTrangNgayDichVu(dichVu, row.ngay);
                   const soChon = chonTheoNgay.find((chon) => chon.ngay === row.ngay);
+                  const thieuPhong = !coPhong(row.ngay);
 
                   return (
                     <li
                       key={row.ngay}
                       className={`shrink-0 rounded-lg border px-2 py-1 text-center ${
-                        trang.chonDuoc
-                          ? "border-outline-variant/60 bg-surface-container-lowest"
-                          : "border-error/40 bg-error/5"
+                        thieuPhong
+                          ? "border-outline-variant/60 bg-surface-container-low"
+                          : trang.chonDuoc
+                            ? "border-outline-variant/60 bg-surface-container-lowest"
+                            : "border-error/40 bg-error/5"
                       }`}
                     >
                       <span className="block text-[11px] text-outline">
@@ -315,10 +323,14 @@ const ChiTietDichVuModal = ({
                       </span>
                       <span
                         className={`block text-[11px] font-medium ${
-                          trang.chonDuoc ? "text-on-surface" : "text-error"
+                          thieuPhong
+                            ? "text-outline"
+                            : trang.chonDuoc
+                              ? "text-on-surface"
+                              : "text-error"
                         }`}
                       >
-                        {trang.nhan}
+                        {thieuPhong ? "Chưa chọn phòng" : trang.nhan}
                       </span>
                       {soChon && (
                         <span className="block text-[11px] font-semibold text-primary">
@@ -379,7 +391,13 @@ const ChiTietDichVuModal = ({
                 disabled={gia === null || !ngayGoiY}
                 className="min-h-[2.5rem] rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-on-primary transition hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-40"
               >
-                {gia === null ? "Chưa có giá" : ngayGoiY ? "Chọn ngày còn chỗ" : "Hết chỗ"}
+                {gia === null
+                  ? "Chưa có giá"
+                  : ngayGoiY
+                    ? "Chọn ngày còn chỗ"
+                    : dsNgay.some((row) => coPhong(row.ngay))
+                      ? "Hết chỗ"
+                      : "Chọn phòng trước"}
               </button>
             )}
           </div>

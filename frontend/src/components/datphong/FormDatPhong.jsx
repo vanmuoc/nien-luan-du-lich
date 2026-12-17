@@ -7,9 +7,12 @@ import XacNhanKhungGio from './XacNhanKhungGio';
 import { AuthContext } from '../../contexts/AuthContext';
 import { datPhongService } from '../../services/khachhang/datPhongService';
 import {
+  conLaiCuaO,
   daHetPhong,
   dsDichVuDaChon,
   dsPhongDaChon,
+  ngayThieuPhongCuaDichVu,
+  tapNgayPhongHopLe,
   tongTienDichVuTheoNgay,
   tongTienPhong,
 } from '../khachhang/datPhong';
@@ -40,8 +43,8 @@ const Alert = ({ msg }) => {
  * - Không gửi giá lên server: BE tự đọc giá từ CSDL rồi tính phí sàn (`giaKhachTra`).
  *
  * @param {{isOpen:boolean, onClose:Function, phong:object|null, lichGia:Array, khungGio:Array,
- *   dichVu:Array, daChon:Set<string>, soLuongTheoNgay:object,
- *   onDatXong?:(don:object)=>void}} props
+ *   dichVu:Array, daChon:Set<string>, soLuongTheoO?:Record<string, number>,
+ *   soLuongTheoNgay:object, onDatXong?:(don:object)=>void}} props
  */
 const FormDatPhong = ({
   isOpen,
@@ -51,6 +54,7 @@ const FormDatPhong = ({
   khungGio = [],
   dichVu = [],
   daChon,
+  soLuongTheoO = {},
   soLuongTheoNgay = {},
   onDatXong,
 }) => {
@@ -76,8 +80,8 @@ const FormDatPhong = ({
   const [daTra, setDaTra] = useState(false);
 
   const tienPhong = useMemo(
-    () => tongTienPhong({ lichGia, khungGio, daChon }),
-    [lichGia, khungGio, daChon]
+    () => tongTienPhong({ lichGia, khungGio, daChon, soLuongTheoO }),
+    [lichGia, khungGio, daChon, soLuongTheoO]
   );
   const tienDichVu = useMemo(
     () => tongTienDichVuTheoNgay(dichVu, soLuongTheoNgay),
@@ -85,26 +89,42 @@ const FormDatPhong = ({
   );
 
   const dsPhong = useMemo(
-    () => dsPhongDaChon({ lichGia, khungGio, daChon }),
-    [lichGia, khungGio, daChon]
+    () => dsPhongDaChon({ lichGia, khungGio, daChon, soLuongTheoO }),
+    [lichGia, khungGio, daChon, soLuongTheoO]
   );
   const dsDichVu = useMemo(
     () => dsDichVuDaChon(dichVu, soLuongTheoNgay),
     [dichVu, soLuongTheoNgay]
   );
 
-  // Ô vừa bán hết ở tab khác / bị người khác đặt trước khi bấm gửi ⇒ chặn ngay trên FE,
-  // BE vẫn kiểm lại lần nữa trong transaction.
+  // Ô vừa bán hết ở tab khác / bị người khác đặt trước, hoặc khách chọn quá tồn còn lại
+  // (đổi tab rồi quay lại) ⇒ chặn ngay trên FE, BE vẫn kiểm lại lần nữa trong transaction.
   const conOHet = useMemo(() => {
     for (const ngay of lichGia) {
       for (const kg of khungGio) {
-        if (!daChon?.has?.(`${ngay.ngay}|${kg.kg_ma}`)) continue;
+        const khoa = `${ngay.ngay}|${kg.kg_ma}`;
+        if (!daChon?.has?.(khoa)) continue;
+
         const muc = (ngay.mucGia || []).find((item) => item.kg_ma === kg.kg_ma);
         if (daHetPhong(muc)) return true;
+
+        // Khách chọn quá tồn còn lại (dữ liệu tồn vừa đổi ở tab khác) ⇒ cũng chặn.
+        const conLai = conLaiCuaO(muc);
+        const daChonSo = Math.trunc(Number(soLuongTheoO?.[khoa] ?? 1));
+        if (conLai !== null && Number.isFinite(daChonSo) && daChonSo > conLai) return true;
       }
     }
     return false;
-  }, [lichGia, khungGio, daChon]);
+  }, [lichGia, khungGio, daChon, soLuongTheoO]);
+
+  /**
+   * Dịch vụ chỉ mua được cho ngày đã có khung giờ phòng (L5/L6). Bỏ hết phòng của một ngày
+   * thì dòng dịch vụ **vẫn còn** (L7′) nhưng phải chặn ở đây trước khi gọi API.
+   */
+  const ngayThieuPhong = useMemo(
+    () => ngayThieuPhongCuaDichVu(dsDichVu, tapNgayPhongHopLe({ daChon, khungGio })),
+    [dsDichVu, daChon, khungGio]
+  );
 
   const handleChange = (event) => {
     const { name, value } = event.target;
@@ -135,6 +155,14 @@ const FormDatPhong = ({
     }
     if (conOHet) {
       setLoi('Có khung giờ vừa hết phòng. Đóng popup và chọn lại ô khác.');
+      return;
+    }
+    // L7′: dòng dịch vụ còn nhưng ngày đó không còn khung giờ phòng ⇒ chặn ở đây, BE trả 422.
+    if (ngayThieuPhong.length) {
+      setLoi(
+        `Dịch vụ ngày ${ngayThieuPhong.map((ngay) => formatNgay(ngay)).join(', ')} ` +
+          'chưa có khung giờ phòng. Chọn lại phòng cho ngày đó hoặc bỏ suất dịch vụ.'
+      );
       return;
     }
 
@@ -207,6 +235,8 @@ const FormDatPhong = ({
         <XacNhanKhungGio
           thongTin={thongTinGio}
           phong={phong}
+          soKhungGio={dsPhong.length}
+          soPhong={dsPhong.reduce((tong, item) => tong + item.soLuong, 0)}
           tongTien={tienPhong.tong + tienDichVu.tong}
           submitting={submitting}
           onXacNhan={taoDon}
@@ -315,6 +345,7 @@ const FormDatPhong = ({
             <div className="rounded-xl border border-outline-variant/60 bg-surface-container-low px-3 py-2 text-sm">
               <p className="font-medium text-on-surface">
                 {dsPhong.length} khung giờ phòng
+                {tienPhong.soPhong > dsPhong.length ? ` · ${tienPhong.soPhong} phòng` : ''}
                 {dsDichVu.length > 0 ? ` · ${dsDichVu.length} dòng dịch vụ` : ''}
               </p>
               <p className="text-xs text-on-surface-variant">
@@ -333,6 +364,12 @@ const FormDatPhong = ({
               {conOHet && (
                 <p className="mt-1 text-xs font-semibold text-error">
                   Có khung giờ vừa hết phòng — chọn lại ô khác.
+                </p>
+              )}
+              {ngayThieuPhong.length > 0 && (
+                <p className="mt-1 text-xs font-semibold text-error">
+                  Dịch vụ ngày {ngayThieuPhong.map((ngay) => formatNgay(ngay)).join(', ')} chưa
+                  có khung giờ phòng — chọn lại phòng hoặc bỏ suất dịch vụ.
                 </p>
               )}
             </div>

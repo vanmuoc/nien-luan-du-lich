@@ -189,8 +189,11 @@ Quy tắc chọn giá:
   - Ô **đã qua** (ngày < hôm nay, hoặc hôm nay mà giờ trả phòng đã qua; khung qua đêm `checkout <= checkin`
     vẫn tính là chưa qua) ⇒ khoá, chữ mờ, icon `block`, tooltip “Khung giờ đã qua”.
   - Ô **chưa có giá** (`gia = null`) ⇒ khoá, hiện “Chưa có giá”, tooltip “Khách sạn chưa đặt giá”.
-  - Giá vẫn hiện trong ô (để khách thấy trước khi chọn); **chưa** hiện trạng thái còn trống/đã bán và
-    **chưa** gọi API đặt phòng.
+  - Mỗi ô có giá ghi thêm **`còn N`** ngay dưới giá — tồn khách thấy, tính bằng
+    `min(trần bảng giá, số phòng vật lý) − đã bán`; **`còn 0`** ⇒ nhãn **“Hết”**, gạch giá và khoá.
+  - Bấm ô ⇒ chọn **1 phòng** của ô đó; ô chọn nhiều phòng hiện nhãn **`×N`** ở góc. Đổi số phòng trong
+    khối **Khung giờ đã chọn** dưới bảng (trần = `còn N`) — chi tiết ở `UC-KH-DATPHONG-01`.
+  - Giá vẫn hiện trong ô (để khách thấy trước khi chọn); **chưa** gọi API đặt phòng ở màn này.
 - `khungGio` = các khung giờ của khách sạn **đã có giá cho phòng này** (chốt 15/12/2026), **chỉ
   đọc**, sắp `kg_checkin ASC, kg_ma ASC` (giới hạn 50 khung). Model `getKhungGioCoGia` chỉ trả khung
   có ít nhất một dòng `gia_phong` `MẶC ĐỊNH` với `gp_giathue > 0` (**bất kỳ ngày**), nên khung khách
@@ -425,7 +428,10 @@ Quy tắc chọn giá:
 
 - Chưa có endpoint công khai nào: mọi route phòng hiện đều `verifyToken + requireRole('hotel')`.
 - Chưa có layout/route cho khách; `Home.jsx` chỉ là trang chọn vai trò.
-- **Chưa có thông tin “còn trống / đã đặt”**: `chitiethd_phong` không có cột ngày sử dụng nên chưa xác định được ô giờ đã bán. UC này chỉ hiện giá; bảng giá cho **bấm chọn ô** (chọn nhiều ngày/khung giờ, có “Tạm tính”) nhưng **chưa gọi API đặt phòng, chưa giữ chỗ** — phần chọn dịch vụ và tạm tính gộp ở `UC-KH-DATPHONG-01`, còn đặt phòng thật cần UC riêng.
+- **Tồn theo ô đã có** (chốt 17/12/2026): `GET /api/cong-khai/phong/:phongMa` trả
+  `lichGia[].mucGia[].con_lai = min(trần bảng giá, số phòng vật lý) − ptn_daban`; giao diện ghi
+  `còn N` / “Hết” và khoá ô hết. UC này chỉ hiện giá + chọn ô; đặt phòng thật ở
+  `UC-KH-DATPHONG-03`.
 - **Dữ liệu thử khung giờ**: `KS00000002` chỉ có 1 khung giờ (`KG00000003` “Qua đêm” 18:00–06:00),
   `KS0000001` có 2 (`KG00000001` 08:30–10:30, `KG00000002` 11:00–13:30, tên còn kèm chữ “2T”).
   Để thử bảng nhiều cột, file `backend/db/migrations/008_them_khung_gio_test_ks0000002.sql` thêm 3

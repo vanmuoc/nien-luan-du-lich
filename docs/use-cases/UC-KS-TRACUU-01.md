@@ -68,7 +68,7 @@ Lễ tân / tư vấn viên của khách sạn mở **một** màn và trả l�
 
 ### 4.4. Luồng đặt phòng (không đổi hợp đồng, chỉ thêm lỗi)
 
-`POST /api/auth/customer/orders` giữ nguyên body của `UC-KH-DATPHONG-03`. Điều kiện mới: khách sạn phải có **đủ phòng vật lý** cho mọi dòng của đơn, và cấu hình bảng giá phải hợp lệ (`TON-05`, `TON-06`).
+`POST /api/auth/customer/orders` giữ nguyên body của `UC-KH-DATPHONG-03`. Điều kiện mới: khách sạn phải có **đủ phòng vật lý** cho mọi dòng của đơn (`TON-06`). Cấu hình bảng giá khai vượt số phòng vật lý (`TON-05`) chỉ còn **cảnh báo** ở màn tra cứu — trần bán bị kẹp về số phòng vật lý nên đơn không còn `409` cấu hình.
 
 ## §5. Dữ liệu ra
 
@@ -156,7 +156,8 @@ Quy ước:
 - `ten_khach` chỉ trả khi ô đã bán/giữ chỗ; danh sách không trả SĐT (SĐT chỉ ở chi tiết ô, tránh lộ dữ liệu khách qua payload danh sách).
 - `tong_quan` tính trên **toàn bộ** phòng sau bộ lọc, không chỉ trang hiện tại (`TON-15`). Phòng được xếp **một** nhóm theo thứ tự ưu tiên `DA_BAN` → `GIU_CHO` → `TRONG`; phòng chỉ có ô `KHONG_BAN` vào `phong_khong_ban`, phòng có ô `LOI_CAU_HINH` vào `phong_loi_cau_hinh` (không tính vào `cong_suat`). `cong_suat = round((phong_da_ban + phong_giu_cho) / (phong_da_ban + phong_giu_cho + phong_trong) × 100, 1)`, mẫu 0 ⇒ `0`.
 - `canh_bao` là mảng cảnh báo cấu hình cho đầu trang, `[]` khi không có gì bất thường:
-  - `loai = "loi_cau_hinh"`: nhóm có trần bảng giá ngày đang xem **lớn hơn** số phòng vật lý (`A5`, `TON-05`);
+  - `loai = "loi_cau_hinh"`: nhóm có trần bảng giá ngày đang xem **lớn hơn** số phòng vật lý (`A5`, `TON-05`).
+    Chỉ **cảnh báo**: trần bán thực tế đã bị kẹp về số phòng vật lý (`tranBanThucTe`), khách không bị `409`;
   - `loai = "nhom_khong_phong"`: phòng đại diện không có phòng vật lý nào nên không xuất hiện trong lưới (`A7`, khi đó `tran = null`).
   Cả hai đều kèm `ban_ma`, `ban_ten`, `tran`, `so_phong_vat_ly` để FE dựng câu cảnh báo.
 
@@ -246,8 +247,8 @@ Quy ước:
 | A2 | Trần bảng giá = 0 | Như A1 (không bán được) |
 | A3 | Đơn chưa thanh toán còn hạn | Ô `GIU_CHO`, chi tiết ghi hạn giữ chỗ; tự chuyển `DA_BAN` khi webhook xác nhận tiền |
 | A4 | Đơn quá 15 phút | Lần đọc kế tiếp quét `huyDonQuaHan` ⇒ dòng gán bị xoá, ô trở lại `TRONG` |
-| A5 | Nhóm có trần bảng giá **lớn hơn** số phòng vật lý (dữ liệu hiện tại: P0000140 khai 6, có 5 phòng) | Ô `LOI_CAU_HINH`, cảnh báo đầu trang; đơn vào nhóm bị chặn `409` (`TON-05`) |
-| A6 | Phòng độc lập có trần bảng giá > 1 | Như A5 |
+| A5 | Nhóm có trần bảng giá **lớn hơn** số phòng vật lý (tự tăng `so_luong` một dòng giá để thử; dữ liệu hiện tại không còn nhóm vượt trần) | Ô `LOI_CAU_HINH`, cảnh báo đầu trang; trần bán kẹp về số phòng vật lý, khách chỉ mua được đúng số phòng vật lý và **không** bị `409` (`TON-05`) |
+| A6 | Phòng độc lập có trần bảng giá > 1 | Như A5 — bán tối đa 1 (một phòng vật lý) |
 | A7 | Phòng đại diện không có phòng vật lý nào | Nhóm không có dòng phòng; cảnh báo `Nhóm … chưa có phòng vật lý` |
 | A8 | Phòng chưa được duyệt (`TTDP03` mới nhất khác) | Ô `KHONG_BAN` + nhãn `Chưa duyệt`; có công tắc **Hiện phòng chưa duyệt** (mặc định bật) |
 | A9 | Khách sạn chưa có khung giờ | Lưới rỗng + thông báo `Chưa cấu hình khung giờ` + link `/hotel/khung-gio` |
@@ -277,7 +278,7 @@ Quy ước:
 | Lớp | File / hàm |
 |---|---|
 | Migration | `backend/db/migrations/029_phong_da_dat.sql` + `029_phong_da_dat.down.sql` (đã soạn, **chờ người dùng chạy** — AI không tự chạy DDL) |
-| DML (dữ liệu) | `backend/db/migrations/030_sua_gia_phong_p0000140.sql` — hạ `gia_phong.so_luong` của P0000140 từ 6 về 5 (chỉ chạy khi chủ khách sạn đồng ý; AI không tự chạy) |
+| DML (dữ liệu) | `backend/db/migrations/030_sua_gia_phong_p0000140.sql` — hạ `gia_phong.so_luong` của P0000140 từ 6 về 5 (chỉ còn ý nghĩa với dữ liệu cũ; DB hiện tại không có phòng P0000140) |
 | Model (mới) | `backend/src/models/khachsan/tonPhongKSModel.js` — `getPhongPage`, `countPhong`, `getTongQuan`, `getCanhBao`, `getKhungGio`, `getKhungGioTheoMa`, `getGiaChonTheoNgay`, `getGanTheoNgay`, `getChiTietPhong`, `getDonCuaO`, `getDichVu` |
 | Model (mới) | `backend/src/models/shared/phongDaDatModel.js` — `insertNhieu`, `xoaTheoDon`, `getPhongVatLyTheoPhongBan`, `getDaGanTheoNgay`, `getLichSuDung` (đặt ở `shared` vì cả luồng khách đặt/huỷ và màn khách sạn cùng dùng, giống `shared/thanhToanModel.js`) |
 | Service (mới) | `backend/src/services/khachsan/tonPhongKSService.js` — `getLuoi`, `getChiTietO`, `getTonDichVu` |
@@ -326,9 +327,10 @@ Quy ước:
 - `huyDonQuaHan` hiện chỉ hoàn `ptn_daban`; đợt này thêm xoá dòng gán phòng (không đổi hợp đồng API).
 - Dải ngày chọn theo cửa sổ 60 ngày của `UC-KH-DATPHONG-03` (hôm nay..+59), không xem được ngày quá khứ.
 - Dòng tiêu đề nhóm **không** hiển thị “còn X/Y · giữ Z” như bản thảo ban đầu: mỗi khung giờ có số trống khác nhau nên con số đó gây hiểu nhầm; thay bằng tên nhóm + số phòng + dải số phòng.
-- **Điều kiện dữ liệu trước khi kiểm**: nhóm P0000140 của `KS00000002` đang khai 6 suất trên một số đợt giá nhưng chỉ có 5 phòng vật lý ⇒ theo `TON-05` sẽ bị chặn bán. Chủ khách sạn sửa `so_luong` về ≤ 5 bằng màn bảng giá (`PhongBangGiaSection`) hoặc chạy `030_sua_gia_phong_p0000140.sql`; AI **không** tự sửa dữ liệu thật. Dòng giá `gp_id 17291` (từ 14/12 đến 13/12) không phủ ngày nào nên không ảnh hưởng bán, chỉ cần dọn khi tiện.
+- **Điều kiện dữ liệu trước khi kiểm**: từ 17/12/2026 mọi nhóm đều khai `so_luong` **≤** số phòng vật lý (`P0000019` đã sửa 11 → 10), nên màn tra cứu **không còn** cảnh báo `LOI_CAU_HINH`. Muốn kiểm cảnh báo / kẹp trần thì tạm tăng `so_luong` một dòng giá rồi dọn lại sau khi kiểm; AI không tự sửa dữ liệu thật ngoài phạm vi UC đã duyệt.
 
 ## §12. Câu hỏi mở
 
-- Không có. Đã chốt 16/12/2026: phòng vật lý; đại diện không phải phòng vật lý; gán tự động khi đặt; chọn hạt nhân lâu chưa dùng + mở rộng kề (cùng tầng, số liền); đo “lâu chưa dùng” bằng ngày trả phòng gần nhất; bắt buộc cùng phòng suốt đơn; trần bảng giá > số phòng ⇒ chặn; trần nhỏ hơn ⇒ hợp lệ; phòng độc lập khai > 1 suất ⇒ chặn; giao giờ ⇒ chặn; huỷ/quá hạn ⇒ xoá dòng gán; giữ `ptn_daban` làm nguồn “đã bán”; tự làm mới 20 giây; chỉ tra cứu; dùng chung role `hotel`.
-- Chờ người dùng: chạy migration `029` (và `030` nếu đồng ý hạ trần bảng giá P0000140 về 5 suất để kiểm nhóm phòng).
+- Không có. Đã chốt 16/12/2026: phòng vật lý; đại diện không phải phòng vật lý; gán tự động khi đặt; chọn hạt nhân lâu chưa dùng + mở rộng kề (cùng tầng, số liền); đo “lâu chưa dùng” bằng ngày trả phòng gần nhất; bắt buộc cùng phòng suốt đơn; giao giờ ⇒ chặn; huỷ/quá hạn ⇒ xoá dòng gán; giữ `ptn_daban` làm nguồn “đã bán”; tự làm mới 20 giây; chỉ tra cứu; dùng chung role `hotel`.
+- Chốt 17/12/2026: trần bảng giá **lớn hơn** số phòng vật lý chỉ còn **cảnh báo** (`LOI_CAU_HINH`); trần bán thực tế bị kẹp về số phòng vật lý nên đơn không còn `409` cấu hình.
+- Chờ người dùng: chạy migration `029` (file `030` chỉ còn ý nghĩa với dữ liệu cũ — DB hiện tại không có phòng P0000140).

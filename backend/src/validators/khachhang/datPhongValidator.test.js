@@ -109,8 +109,19 @@ test('validateTaoDon: thiếu phòng hoặc quá 30 dòng ⇒ 422', () => {
 });
 
 test('validateTaoDon: soLuong ngoài khoảng ⇒ 422', () => {
+  // 99 phòng/ô vẫn hợp lệ về hình thức — trần bán thật do service kẹp theo tồn (L3).
+  const ketQua = validateTaoDon({
+    ...BODY,
+    phong: [{ ngay: NGAY_MAI, kg_ma: 'KG00000003', soLuong: 99 }],
+  });
+  assert.equal(ketQua.phong[0].soLuong, 99);
+
+  // Quá trần kỹ thuật chống input rác ⇒ 422.
   batLoi422(() =>
-    validateTaoDon({ ...BODY, phong: [{ ngay: NGAY_MAI, kg_ma: 'KG00000003', soLuong: 99 }] })
+    validateTaoDon({ ...BODY, phong: [{ ngay: NGAY_MAI, kg_ma: 'KG00000003', soLuong: 1001 }] })
+  );
+  batLoi422(() =>
+    validateTaoDon({ ...BODY, phong: [{ ngay: NGAY_MAI, kg_ma: 'KG00000003', soLuong: 0 }] })
   );
   batLoi422(() =>
     validateTaoDon({ ...BODY, dichVu: [{ dvks_ma: 'DVS0000002', ngay: NGAY_MAI, soLuong: 0 }] })

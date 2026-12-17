@@ -7,9 +7,10 @@ const { AppError } = require('../../shared/errors/AppError');
 const { nextCodeWithLock } = require('../../shared/utils/codeGenerator');
 const { chonDongGia } = require('../../shared/utils/lichGiaCongKhai');
 const { giaKhachTra } = require('../../shared/utils/giaKhachTra');
-const { tranPhong } = require('../../shared/utils/tonPhong');
+const { tranBanThucTe } = require('../../shared/utils/tonPhong');
 const { chonPhongVatLy } = require('../../shared/utils/chonPhongVatLy');
 const { chongNhau } = require('../../shared/utils/khungGioChongNhau');
+const { ngayDichVuKhongHopLe } = require('../../shared/utils/ngayDichVu');
 const { buildMeta } = require('../../shared/utils/paging');
 const ThanhToanService = require('./thanhToanService');
 const { GIU_CHO_PHUT, TTD_DA_DAT } = require('../../shared/constants/thanhToan');
@@ -27,40 +28,32 @@ const PAD_HOA_DON = 8; // hoadonkhachsan.hdks_ma varchar(10) ⇒ "HD" + 8 chữ 
  * Chọn **phòng vật lý** cho đơn (UC-KS-TRACUU-01, TON-03..TON-08).
  *
  * Gồm 3 bước, tất cả chỉ đọc trong transaction đang mở:
- * 1. Kiểm cấu hình bảng giá: trần > số phòng vật lý thật ⇒ `409` (TON-05).
+ * 1. Đếm phòng vật lý đã lấy sẵn ở `taoDon` (dùng chung cho cả việc kẹp trần bán); nhóm
+ *    chưa có phòng vật lý nào ⇒ `409`.
  * 2. Chặn giao giờ giữa hai khung giờ của chính đơn (cùng phòng không phục vụ 2 khung
  *    giao nhau) và dựng hàm `biChiem` cho các dòng gán đã có (TON-07, TON-08).
  * 3. Gọi quy tắc thuần `chonPhongVatLy` (lâu chưa dùng + kề) — thiếu phòng ⇒ `409`.
  *
+ * Chốt 17/12/2026: bảng giá khai **vượt** số phòng vật lý không còn chặn ở đây — `taoDon`
+ * đã kẹp trần bán (`tranBanThucTe`) nên số suất gửi xuống luôn `<=` số phòng vật lý.
+ *
  * @param {object} client client trong transaction
  * @param {object} input
  * @param {{phong_ma:string, phong_ten:string, ks_ma:string}} input.phongBan phòng bán được
- * @param {Array<{kg_ma:string, ngay:string, so_luong:number, tran:number}>} input.dongGoc
+ * @param {Array<{kg_ma:string, ngay:string, so_luong:number}>} input.dongGoc
  *   các dòng phòng của đơn (mỗi dòng = khung giờ × ngày × số suất)
+ * @param {Array<object>} input.phongVatLy danh sách phòng vật lý của nhóm (đã truy vấn)
  * @returns {Promise<Array<{phong_ma:string, phong_so:string|null, tang_stt:string|null}>>}
  */
-async function chonPhongChoDon(client, { phongBan, dongGoc }) {
-  const phongVatLy = await PhongDaDatModel.getPhongVatLyTheoPhongBan(client, [
-    phongBan.phong_ma,
-  ]);
+async function chonPhongChoDon(client, { phongBan, dongGoc, phongVatLy = [] }) {
   const soPhongVatLy = phongVatLy.length;
 
-  // TON-05: cấu hình bảng giá vượt số phòng vật lý thật ⇒ chặn bán, nêu rõ cách sửa.
   if (!soPhongVatLy) {
     throw new AppError(
       'CONFLICT',
       409,
       `Phòng ${phongBan.phong_ten} chưa có phòng vật lý nào. Vui lòng thêm phòng con cho nhóm phòng trước khi bán.`
     );
-  }
-  for (const dong of dongGoc) {
-    if (dong.tran > soPhongVatLy) {
-      throw new AppError(
-        'CONFLICT',
-        409,
-        `Phòng ${phongBan.phong_ten} chưa cấu hình đúng: bảng giá khai ${dong.tran} suất nhưng chỉ có ${soPhongVatLy} phòng vật lý. Vui lòng sửa bảng giá.`
-      );
-    }
   }
 
   const khungGioRows = await DatPhongModel.getTatCaKhungGio(phongBan.ks_ma, client);
@@ -204,6 +197,28 @@ const DatPhongService = {
         }
       }
 
+      // Luật L5/L6 (chốt 17/12/2026): dịch vụ chỉ mua cho ngày khách **đã thuê phòng**
+      // (khung qua đêm mở thêm ngày trả phòng D+1). Kiểm trước khi trừ tồn.
+      const ngaySai = ngayDichVuKhongHopLe({
+        phong: body.phong,
+        dichVu: body.dichVu,
+        khungGioTheoMa: kgTheoMa,
+      });
+      if (ngaySai.length) {
+        throw AppError.validation(
+          ngaySai.map((item) => ({
+            field: `dichVu[${item.index}].ngay`,
+            message: `Ngày ${formatVnDate(item.ngay)} chưa có khung giờ phòng — chọn khung giờ phòng ngày này trước hoặc bỏ dịch vụ`,
+          }))
+        );
+      }
+
+      // Phòng vật lý của nhóm: **một** truy vấn, dùng cho cả kẹp trần bán (L9) và gán phòng.
+      const phongVatLy = await PhongDaDatModel.getPhongVatLyTheoPhongBan(client, [
+        phong.phong_ma,
+      ]);
+      const soPhongVatLy = phongVatLy.length;
+
       // % phí sàn theo ngành: một lượt cho ngành phòng và ngành của từng dịch vụ (PERF-07).
       const phiTheoNganh = await PhiSanModel.getTheoNganh([
         phong.ndv_ma,
@@ -237,7 +252,7 @@ const DatPhongService = {
           kgMa: item.kg_ma,
           ngay: item.ngay,
           soLuong: item.soLuong,
-          tran: tranPhong(dongGia.so_luong),
+          tran: tranBanThucTe(dongGia.so_luong, soPhongVatLy),
         });
         if (!daTang) {
           throw new AppError(
@@ -259,7 +274,6 @@ const DatPhongService = {
           kg_ma: item.kg_ma,
           ngay: item.ngay,
           so_luong: item.soLuong,
-          tran: tranPhong(dongGia.so_luong),
         });
         dongPhong.push({
           phong_ma: phong.phong_ma,
@@ -276,6 +290,7 @@ const DatPhongService = {
       const chonPhong = await chonPhongChoDon(client, {
         phongBan: phong,
         dongGoc: dongPhongGoc,
+        phongVatLy,
       });
 
       // ===== Dịch vụ: trần 0 = không giới hạn (không ghi tồn) =====

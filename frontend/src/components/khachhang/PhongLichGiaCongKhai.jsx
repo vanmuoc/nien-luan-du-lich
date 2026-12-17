@@ -9,7 +9,7 @@ import {
   thuCuaNgay,
   tuanCuaNgay,
 } from "./phongLichGia";
-import { daHetPhong, khoaO } from "./datPhong";
+import { daHetPhong, conLaiCuaO, khoaO, chuanHoaSoLuongPhong, soLuongPhongToiDa } from "./datPhong";
 
 /** Mặc định rỗng dùng chung — tránh tạo `Set` mới mỗi lần render. */
 const EMPTY_SET = new Set();
@@ -29,8 +29,10 @@ const SO_COT_NHAN = 2;
  * - Mỗi ô là **nút chọn bo tròn 4 góc**; khách chọn **nhiều ô, nhiều ngày**. Mọi ô **chưa
  *   chọn** dùng **cùng một nền** (bỏ sọc chẵn/lẻ và nền `primary/5` của dòng hôm nay) — chỉ
  *   ô **đã chọn** đổi màu. Ô đã qua / chưa có giá vẫn khoá (chữ mờ, icon khoá).
- * - Ô **đã bán hết** (`mucGia[].con_lai = 0`, BE tính `trần − đã bán`) hiện nhãn **“Hết”**,
- *   gạch giá và khoá — khách không chọn được ô đã hết (UC-KH-DATPHONG-03).
+ * - Ô **đã bán hết** (`mucGia[].con_lai = 0`, BE tính `trần thực tế - đã bán`) hiện nhãn
+ *   **"Hết"**, gạch giá và khoá — khách không chọn được ô đã hết (UC-KH-DATPHONG-03).
+ * - Mọi ô có giá đều ghi **`còn N`** ngay dưới giá (chốt 17/12/2026) để khách biết trước
+ *   còn bao nhiêu phòng; ô khách chọn nhiều hơn 1 phòng có nhãn **`×N`** ở góc ô.
  * - Giá vẫn hiện trong ô để khách thấy trước khi chọn.
  *
  * Component **không tự giữ lựa chọn**: cha (`KhoiDatPhong`) truyền `daChon` + `onDoiChon`
@@ -40,6 +42,7 @@ const PhongLichGiaCongKhai = ({
   lichGia = [],
   khungGio = [],
   daChon = EMPTY_SET,
+  soLuongTheoO = {},
   onDoiChon,
 }) => {
   const ngayHomNay = homNay();
@@ -185,15 +188,24 @@ const PhongLichGiaCongKhai = ({
                   {cotKhungGio.map((kg) => {
                     const muc = mucCua(ngay, kg.kg_ma);
                     const gia = giaCua(ngay, kg.kg_ma);
+                    const conLai = conLaiCuaO(muc);
                     const hetCho = gia !== null && daHetPhong(muc);
                     const khoa = khoaO(ngay.ngay, kg.kg_ma);
                     const chon = daChon.has(khoa);
+                    const soLuong = chon
+                      ? chuanHoaSoLuongPhong(
+                          soLuongTheoO?.[khoa] ?? 1,
+                          soLuongPhongToiDa(muc)
+                        ) || 1
+                      : 1;
                     const quaKhu = laOQuaKhu(ngay.ngay, kg);
                     const biKhoa = quaKhu || gia === null || hetCho;
                     const nhan = `${dm(ngay.ngay)} · ${ngay.thu} · ${kg.kg_ten} (${fmtTimeShort(
                       kg.kg_checkin
                     )}–${fmtTimeShort(kg.kg_checkout)}) · ${
                       gia === null ? "chưa có giá" : `${formatVnd(gia)} đ`
+                    }${conLai !== null ? ` · còn ${conLai} phòng` : ""}${
+                      chon && soLuong > 1 ? ` · đã chọn ${soLuong} phòng` : ""
                     }${quaKhu ? " · đã qua" : ""}${hetCho ? " · đã hết phòng" : ""}`;
 
                     return (
@@ -216,7 +228,7 @@ const PhongLichGiaCongKhai = ({
                                   ? "Đã hết phòng cho khung giờ này"
                                   : nhan
                           }
-                          className={`flex min-h-[3.25rem] w-full flex-col items-center justify-center gap-0.5 rounded-xl border px-1.5 py-1.5 text-center transition focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary ${
+                          className={`relative flex min-h-[3.5rem] w-full flex-col items-center justify-center gap-0.5 rounded-xl border px-1.5 py-1.5 text-center transition focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary ${
                             chon
                               ? "border-primary bg-primary/10 ring-2 ring-inset ring-primary"
                               : `bg-surface-container-lowest border-outline-variant/50 ${
@@ -226,6 +238,12 @@ const PhongLichGiaCongKhai = ({
                                 }`
                           }`}
                         >
+                          {chon && soLuong > 1 && (
+                            <span className="absolute right-1 top-1 rounded bg-primary px-1 text-[10px] font-bold leading-4 text-on-primary">
+                              ×{soLuong}
+                            </span>
+                          )}
+
                           {gia === null ? (
                             <span className="text-xs text-outline">Chưa có giá</span>
                           ) : (
@@ -237,17 +255,27 @@ const PhongLichGiaCongKhai = ({
                               {formatVnd(gia)} đ
                             </span>
                           )}
+
                           {hetCho ? (
                             <span className="text-[11px] font-semibold uppercase text-outline">
                               Hết
                             </span>
                           ) : (
                             <span
-                              className={`material-symbols-outlined text-[18px] ${
-                                chon ? "text-primary" : biKhoa ? "text-outline" : "text-outline-variant"
+                              className={`inline-flex items-center gap-0.5 text-[11px] leading-4 ${
+                                chon
+                                  ? "font-semibold text-primary"
+                                  : biKhoa
+                                    ? "text-outline"
+                                    : "text-on-surface-variant"
                               }`}
                             >
-                              {chon ? "check_circle" : quaKhu ? "block" : "add_circle"}
+                              {chon && (
+                                <span className="material-symbols-outlined text-[13px]">
+                                  check_circle
+                                </span>
+                              )}
+                              {conLai === null ? "còn trống" : `còn ${conLai}`}
                             </span>
                           )}
                         </button>

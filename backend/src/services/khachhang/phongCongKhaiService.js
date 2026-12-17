@@ -2,12 +2,14 @@
 const PhongCongKhaiModel = require('../../models/khachhang/phongCongKhaiModel');
 const PhiSanModel = require('../../models/shared/phiSanModel');
 const TonDichVuModel = require('../../models/shared/tonDichVuModel');
+const PhongDaDatModel = require('../../models/shared/phongDaDatModel');
+const db = require('../../config/db');
 const { AppError } = require('../../shared/errors/AppError');
 const { buildMeta } = require('../../shared/utils/paging');
 const { formatDateOnly, nextDateOnly } = require('../../shared/utils/dateOnly');
 const { buildLichGia, chonDongGia, giaThapNhat } = require('../../shared/utils/lichGiaCongKhai');
 const { giaKhachTra } = require('../../shared/utils/giaKhachTra');
-const { conLaiPhong } = require('../../shared/utils/tonPhong');
+const { conLaiPhong, tranBanThucTe } = require('../../shared/utils/tonPhong');
 const { normalizeMapUrl } = require('../../shared/utils/mapLink');
 const { groupTienNghi } = require('../../shared/utils/tienNghiCongKhai');
 const { gomThuVienTheoPhong } = require('../../shared/utils/thuVienAnhPhong');
@@ -243,9 +245,11 @@ const PhongCongKhaiService = {
    * Chi tiết phòng công khai + ma trận giá `soNgay` ngày kể từ hôm nay
    * + khu của phòng và dịch vụ khu đó cung cấp (UC-KH-PHONG-02, UC-KH-DATPHONG-03).
    *
-   * Mỗi ô giá kèm `con_lai` = `trần (gia_phong.so_luong) − phong_ton_ngay.ptn_daban`, kẹp 0
-   * (`tonPhong.js`). Ô `con_lai = 0` là ô đã bán hết ⇒ FE khoá không cho chọn.
-   * Ô không có giá (`gia = null`) không tính tồn vì không bán được.
+   * Mỗi ô giá kèm `con_lai` = `trần thực tế − phong_ton_ngay.ptn_daban`, kẹp 0
+   * (`tonPhong.js`). **Trần thực tế** = `min(gia_phong.so_luong, số phòng vật lý của nhóm)`
+   * (chốt 17/12/2026) — khai 11 suất mà nhóm chỉ có 10 phòng vật lý thì khách thấy `còn 10`,
+   * không chọn được 11 rồi chết ở bước gán phòng. Ô `con_lai = 0` là ô đã bán hết ⇒ FE khoá
+   * không cho chọn. Ô không có giá (`gia = null`) không tính tồn vì không bán được.
    *
    * @param {string} phongMa
    * @param {number} soNgay 1..30
@@ -255,6 +259,11 @@ const PhongCongKhaiService = {
     if (!phong) {
       throw AppError.notFound('Không tìm thấy phòng');
     }
+
+    // Số phòng vật lý của nhóm — **cùng nguồn** với bước gán phòng lúc tạo đơn, để trần bán
+    // khách thấy và trần bán BE chặn không lệch nhau.
+    const phongVatLy = await PhongDaDatModel.getPhongVatLyTheoPhongBan(db, [phong.phong_ma]);
+    const soPhongVatLy = phongVatLy.length;
 
     const tuNgay = formatDateOnly(new Date());
     let denNgay = tuNgay;
@@ -294,12 +303,16 @@ const PhongCongKhaiService = {
         return {
           kg_ma: muc.kg_ma,
           gia,
-          // Trần bán đọc từ **chính dòng giá** phủ ô đó (`so_luong`), không phải dòng khác.
+          // Trần bán đọc từ **chính dòng giá** phủ ô đó (`so_luong`) rồi kẹp theo số phòng
+          // vật lý của nhóm — không đọc trần của dòng khác.
           con_lai:
             gia === null
               ? null
               : conLaiPhong({
-                  tran: chonDongGia(giaRows, muc.kg_ma, ngay.ngay)?.so_luong,
+                  tran: tranBanThucTe(
+                    chonDongGia(giaRows, muc.kg_ma, ngay.ngay)?.so_luong,
+                    soPhongVatLy
+                  ),
                   daBan: daBanTheoO.get(`${muc.kg_ma}|${ngay.ngay}`) ?? 0,
                 }),
         };

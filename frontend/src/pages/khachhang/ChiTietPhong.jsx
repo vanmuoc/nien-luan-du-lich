@@ -6,7 +6,13 @@ import KhoiDatPhong from "../../components/khachhang/KhoiDatPhong";
 import ChonDichVu from "../../components/khachhang/ChonDichVu";
 import TienNghiPhongCongKhai from "../../components/khachhang/TienNghiPhongCongKhai";
 import DanhSachDanhGia from "../../components/danhgia/DanhSachDanhGia";
-import { chuanHoaSoLuong, khoaDichVu } from "../../components/khachhang/datPhong";
+import {
+  chuanHoaSoLuong,
+  chuanHoaSoLuongPhong,
+  khoaDichVu,
+  soLuongPhongToiDa,
+  tapNgayPhongHopLe,
+} from "../../components/khachhang/datPhong";
 import useChiTietPhongCongKhai from "../../hooks/useChiTietPhongCongKhai";
 import { useDanhGiaCongKhai } from "../../hooks/useDanhGiaCongKhai";
 import {
@@ -165,19 +171,24 @@ const ChiTietPhongNoiDung = ({ phongMa, soNgay, onDoiSoNgay }) => {
    * đổi “Số ngày xem” thì khối này được dựng lại từ `key` ở `ChiTietPhong` (A6, A12).
    */
   const [daChon, setDaChon] = useState(() => new Set());
+  /**
+   * Số phòng khách chọn cho từng ô `ngay|kg_ma`. Không có khoá ⇒ 1 phòng (bấm ô là chọn 1).
+   * Giữ riêng khỏi `daChon` để bỏ chọn rồi chọn lại vẫn về 1 (UC-KH-DATPHONG-03).
+   */
+  const [soLuongTheoO, setSoLuongTheoO] = useState(() => ({}));
   const [soLuongTheoNgay, setSoLuongTheoNgay] = useState(() => ({}));
   const { data, loading, error, reload } = useChiTietPhongCongKhai(phongMa, soNgay);
   const danhGia = useDanhGiaCongKhai("phong", phongMa);
 
-  /** Ngày đã có ít nhất một khung giờ phòng được chọn ⇒ tô nổi chip ngày của dịch vụ. */
-  const ngayPhongDaChon = useMemo(() => {
-    const tap = new Set();
-    daChon.forEach((khoa) => {
-      const [ngay] = String(khoa).split("|");
-      if (ngay) tap.add(ngay);
-    });
-    return tap;
-  }, [daChon]);
+  /**
+   * Ngày mà khách **được mua dịch vụ**: mọi ngày có ô phòng đã chọn, cộng ngày trả phòng
+   * `D+1` của các ô **qua đêm** (L5/L6, chốt 17/12/2026). Cùng quy tắc với BE
+   * (`ngayDichVu.js`) để FE khoá chip và BE chặn `422` không lệch nhau.
+   */
+  const ngayPhongDaChon = useMemo(
+    () => tapNgayPhongHopLe({ daChon, khungGio: data?.khungGio || [] }),
+    [daChon, data],
+  );
 
   /**
    * Thư viện ảnh gộp (chốt 15/12/2026): ảnh phòng + ảnh của **mọi** tiện nghi, bỏ ảnh trùng
@@ -280,6 +291,49 @@ const ChiTietPhongNoiDung = ({ phongMa, soNgay, onDoiSoNgay }) => {
       else sau.add(khoa);
       return sau;
     });
+
+    // Bỏ chọn ⇒ quên số phòng đã chọn, lần sau bấm lại mặc định 1 phòng.
+    setSoLuongTheoO((truoc) => {
+      if (!(khoa in truoc)) return truoc;
+      const sau = { ...truoc };
+      delete sau[khoa];
+      return sau;
+    });
+  };
+
+  /** Một ô của lịch giá (dùng chung cho "đổi số phòng" và "bỏ ô"). */
+  const timMucCuaO = (khoa) => {
+    const [ngay, kgMa] = String(khoa).split("|");
+    const dongNgay = (data?.lichGia || []).find((item) => item.ngay === ngay);
+    return (dongNgay?.mucGia || []).find((item) => item.kg_ma === kgMa) || null;
+  };
+
+  /** Bỏ hẳn một ô khỏi lựa chọn (nút × trong khối "Khung giờ đã chọn"). */
+  const boO = (khoa) => {
+    setDaChon((truoc) => {
+      if (!truoc.has(khoa)) return truoc;
+      const sau = new Set(truoc);
+      sau.delete(khoa);
+      return sau;
+    });
+    setSoLuongTheoO((truoc) => {
+      if (!(khoa in truoc)) return truoc;
+      const sau = { ...truoc };
+      delete sau[khoa];
+      return sau;
+    });
+  };
+
+  /** Đổi số phòng của một ô; kẹp theo tồn còn lại của ô, về 0 ⇒ bỏ ô. */
+  const doiSoLuongO = (khoa, soLuong) => {
+    const muc = timMucCuaO(khoa);
+    const chuan = chuanHoaSoLuongPhong(soLuong, soLuongPhongToiDa(muc));
+
+    if (!chuan) {
+      boO(khoa);
+      return;
+    }
+    setSoLuongTheoO((truoc) => ({ ...truoc, [khoa]: chuan }));
   };
 
   const doiSoLuongDichVu = (dvksMa, ngay, soLuong) => {
@@ -295,6 +349,7 @@ const ChiTietPhongNoiDung = ({ phongMa, soNgay, onDoiSoNgay }) => {
 
   const boChonTatCa = () => {
     setDaChon(new Set());
+    setSoLuongTheoO({});
     setSoLuongTheoNgay({});
   };
 
@@ -555,7 +610,10 @@ const ChiTietPhongNoiDung = ({ phongMa, soNgay, onDoiSoNgay }) => {
           khungGio={khungGio}
           dichVu={dichVu}
           daChon={daChon}
+          soLuongTheoO={soLuongTheoO}
           onDoiChon={doiChonO}
+          onDoiSoLuongO={doiSoLuongO}
+          onBoO={boO}
           soLuongTheoNgay={soLuongTheoNgay}
           onBoChonTatCa={boChonTatCa}
           onDatXong={xuLyDatXong}

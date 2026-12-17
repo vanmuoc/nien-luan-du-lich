@@ -213,7 +213,8 @@ const DanhSachPhong = () => {
 
       {daDangNhap ? (
         <p className="text-xs text-outline">
-          Chưa có chức năng đặt phòng trực tuyến. Bạn đang đăng nhập với tên{" "}
+          Chọn một phòng để xem lịch giá, chọn khung giờ rồi đặt phòng. Bạn đang
+          đăng nhập với tên{" "}
           <span className="font-medium text-on-surface">
             {user?.KH_Ten || "khách hàng"}
           </span>
@@ -221,11 +222,11 @@ const DanhSachPhong = () => {
         </p>
       ) : (
         <p className="text-xs text-outline">
-          Chưa có chức năng đặt phòng trực tuyến.{" "}
+          Chọn một phòng để xem lịch giá và khung giờ.{" "}
           <Link to="/login" className="font-medium text-primary hover:underline">
             Đăng nhập
           </Link>{" "}
-          để xem thông tin tài khoản của bạn.
+          để đặt phòng và xem thông tin tài khoản của bạn.
         </p>
       )}
     </div>
