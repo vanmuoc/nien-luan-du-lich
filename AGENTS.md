@@ -283,12 +283,12 @@ Hai tài khoản khách sạn dùng thường xuyên (đã xác minh bằng logi
 muocb230376@student.ctu.edu.vn
 1QAZ2wsx?
 
-# Khách sạn KS0000002 — “Khách Sạn Châu Á” (dữ liệu seed Vinpearl) — /login
+# Khách sạn KS00000002 — “Khách Sạn Châu Á” (dữ liệu seed Vinpearl) — /login
 muocb23037@student.ctu.edu.vn
 1QAZ2wsx?
 ```
 
-- Email `KS0000002` **thiếu một số 6** so với email `KS0000001`; chép đúng từng ký tự.
+- Email `KS00000002` **thiếu một số 6** so với email `KS0000001`; chép đúng từng ký tự.
   Email seed cũ `seed.vinpearl@example.local` đã **không còn** trong DB (đăng nhập trả
   `401`); nếu chạy lại `node db/seed/seedVinpearl.js` thì email quay về seed — cập nhật
   lại mục này khi đó.

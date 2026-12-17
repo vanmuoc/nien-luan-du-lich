@@ -110,4 +110,4 @@ Khách sạn xem được điểm đánh giá sao của mình nhưng **không nh
 ## §12. Câu hỏi mở
 
 - Điểm `ks_danhgia` chỉ tính từ **đánh giá phòng**; đánh giá dịch vụ hiển thị trung bình riêng ở `/hotel/danh-gia` (`DG-06`) — có cần gộp cả dịch vụ vào điểm khách sạn không?
-- Dữ liệu seed cũ `KS0000002 = 4.50` chưa phải điểm thật; đã đề xuất SQL đưa về `0`, **chờ người dùng chạy**.
+- Dữ liệu seed cũ `KS00000002 = 4.50` chưa phải điểm thật; đã đề xuất SQL đưa về `0`, **chờ người dùng chạy**.

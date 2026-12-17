@@ -56,7 +56,7 @@ Query danh sách: `page`, `pageSize` (mặc định 20, tối đa 100 — kẹp 
       "sotaikhoan": "0123456789",
       "chutaikhoan": "NGUYEN VAN A",
       "macdinh": true,
-      "webhook_url": "https://abc.trycloudflare.com/api/webhook/sepay/ks/KS0000002/NHG01",
+      "webhook_url": "https://abc.trycloudflare.com/api/webhook/sepay/ks/KS00000002/NHG01",
       "webhook_secret_set": true,
       "webhook_secret_saved_at": "2026-12-16T02:10:00.000Z"
     }
