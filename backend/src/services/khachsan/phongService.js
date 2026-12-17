@@ -11,7 +11,8 @@ const { isForeignKeyError } = require('../../shared/errors/codes');
 const { nextCodeWithLock } = require('../../shared/utils/codeGenerator');
 const { buildMeta } = require('../../shared/utils/paging');
 const { buildBulkGiaPlan } = require('../../shared/utils/bulkGia');
-const { formatDateOnly, previousDateOnly } = require('../../shared/utils/dateOnly');
+const { applyMacDinhSave, findCoverNext, planMacDinhSave } = require('../../shared/utils/giaMacDinh');
+const { formatDateOnly } = require('../../shared/utils/dateOnly');
 const { removeUploadedFile } = require('../../shared/utils/fileStorage');
 const { missingRoomInfo } = require('../../shared/utils/phongCompleteness');
 const { phaiDuyetLai, choPhepGuiDuyet } = require('../../shared/utils/duyetPhongTrangThai');
@@ -29,11 +30,6 @@ const LY_DO_DOI_TIEN_NGHI = 'Tự động chuyển sang chờ duyệt do có c�
 
 /** Mã ảnh ngẫu nhiên 10 ký tự (cột pha_ma varchar(10)). */
 const newImageCode = () => `PHA${crypto.randomBytes(4).toString('hex').slice(0, 7).toUpperCase()}`;
-
-/** Ngày (YYYY-MM-DD) liền trước `ngay`. */
-function previousDay(ngay) {
-  return previousDateOnly(ngay);
-}
 
 /** Ngày `YYYY-MM-DD` → `dd/mm/yyyy` cho thông báo lỗi. */
 function formatVnDate(ngay) {
@@ -493,21 +489,58 @@ const PhongService = {
   },
 
   /**
-   * Tổng hợp bảng giá mặc định đang mở của các phòng đang chọn (UC-KS-PHONG-02).
+   * Tổng hợp bảng giá mặc định của các phòng đang chọn **tại một ngày** (UC-KS-PHONG-02).
    * Trả cả khung giờ của khách sạn để hộp thoại hàng loạt chỉ gọi một request.
+   *
+   * `gia` = dòng đang phủ `ngay` (giá bán thật của ngày đó), `hen` = dòng hẹn bắt đầu
+   * sau `ngay`. Tách hai danh sách để hộp thoại không hiện giá hẹn như giá hiện tại.
    */
-  getBulkGiaSummary: async (ksMa, phongMas) => {
+  getBulkGiaSummary: async (ksMa, phongMas, ngay) => {
+    const ngayXem = ngay ? formatDateOnly(ngay) : formatDateOnly();
+
     const owned = await PhongModel.filterOwned(phongMas, ksMa);
     if (owned.length !== phongMas.length) throw AppError.notFound('Không tìm thấy phòng');
 
     const rooms = await PhongModel.mapRepresentatives(phongMas);
     const daiDienMas = [...new Set(rooms.map((room) => room.dai_dien_ma))];
-    const [khungGio, prices] = await Promise.all([
+    const [khungGio, rows] = await Promise.all([
       KhungGioModel.getByKs(ksMa),
-      GiaPhongModel.listOpenMacDinhByRooms(daiDienMas),
+      GiaPhongModel.listMacDinhTuNgay(daiDienMas, ngayXem),
     ]);
 
+    const rowsTheoCap = new Map();
+    for (const row of rows) {
+      const key = `${row.phong_ma}|${row.kg_ma}`;
+      if (!rowsTheoCap.has(key)) rowsTheoCap.set(key, []);
+      rowsTheoCap.get(key).push(row);
+    }
+
+    const gia = [];
+    const hen = [];
+    for (const daiDienMa of daiDienMas) {
+      for (const kg of khungGio) {
+        const { cover, next } = findCoverNext(rowsTheoCap.get(`${daiDienMa}|${kg.kg_ma}`), ngayXem);
+        if (cover) {
+          gia.push({
+            phong_ma: daiDienMa,
+            kg_ma: kg.kg_ma,
+            gp_giathue: Number(cover.gp_giathue),
+            gp_ngaybatdau: cover.gp_ngaybatdau ? formatDateOnly(cover.gp_ngaybatdau) : null,
+          });
+        }
+        if (next) {
+          hen.push({
+            phong_ma: daiDienMa,
+            kg_ma: kg.kg_ma,
+            gp_giathue: Number(next.gp_giathue),
+            gp_ngaybatdau: next.gp_ngaybatdau ? formatDateOnly(next.gp_ngaybatdau) : null,
+          });
+        }
+      }
+    }
+
     return {
+      ngay: ngayXem,
       tong_phong: rooms.length,
       phong: rooms.map((room) => ({
         phong_ma: room.phong_ma,
@@ -515,23 +548,32 @@ const PhongService = {
         dai_dien_ma: room.dai_dien_ma,
       })),
       khung_gio: khungGio,
-      gia: prices.map((row) => ({
-        phong_ma: row.phong_ma,
-        kg_ma: row.kg_ma,
-        gp_giathue: Number(row.gp_giathue),
-        gp_ngaybatdau: row.gp_ngaybatdau ? formatDateOnly(row.gp_ngaybatdau) : null,
-      })),
+      gia,
+      hen,
     };
   },
 
   /**
    * Cập nhật bảng giá mặc định cho nhiều phòng (mở rộng theo nhóm).
-   * - Chỉ đóng dòng giá của đúng khung giờ được sửa;
-   * - Phòng đã đúng giá mới ⇒ bỏ qua, không sinh dòng lịch sử;
-   * - Ngày áp dụng vướng ngày mở giá hiện tại ⇒ chặn cả lô (422).
+   *
+   * Mỗi (phòng, khung giờ) dùng cùng luật với lưu một phòng (`buildBulkGiaPlan`): dòng
+   * phủ ngày áp dụng ⇒ ghi đè/tách; chưa có dòng phủ mà có dòng hẹn bắt đầu sau đó ⇒
+   * chèn giá bán trước, giữ nguyên dòng hẹn; phòng đã đúng giá tại ngày ⇒ bỏ qua.
+   * Chỉ đóng/ghi đúng khung giờ có nhập giá. Ngày áp dụng trước hôm nay ⇒ `422` cả lô.
    */
   bulkUpdateGia: async (ksMa, phongMas, dataArray, ngayApDung) => {
-    const ngayKetThucCu = previousDay(ngayApDung);
+    const homNay = formatDateOnly();
+    if (formatDateOnly(ngayApDung) < homNay) {
+      throw AppError.validation(
+        [
+          {
+            field: 'ngayApDung',
+            message: `Ngày áp dụng phải từ hôm nay (${formatVnDate(homNay)}) trở đi.`,
+          },
+        ],
+        `Ngày áp dụng phải từ ${formatVnDate(homNay)} trở đi.`
+      );
+    }
 
     const client = await db.connect();
     try {
@@ -558,38 +600,54 @@ const PhongService = {
 
       const rooms = await PhongModel.mapRepresentatives(phongMas, client);
       const daiDienMas = [...new Set(rooms.map((room) => room.dai_dien_ma))];
-      const prices = await GiaPhongModel.listOpenMacDinhByRooms(daiDienMas, client);
-      const plan = buildBulkGiaPlan({ rooms, prices, dataArray, ngayApDung });
+      const prices = await GiaPhongModel.listMacDinhTuNgay(daiDienMas, ngayApDung, client);
+      const plan = buildBulkGiaPlan({
+        rooms,
+        prices,
+        dataArray,
+        ngayApDung,
+        today: homNay,
+      });
 
       if (plan.conflicts.length) {
-        const somNhat = plan.conflicts.reduce(
-          (min, item) => (item.ngay_som_nhat < min ? item.ngay_som_nhat : min),
-          plan.conflicts[0].ngay_som_nhat
-        );
-        const tenPhong = [...new Set(plan.conflicts.map((item) => item.phong_ten))];
         throw AppError.validation(
           plan.conflicts.map((item) => ({
             field: 'ngayApDung',
-            message: `Phòng ${item.phong_ten}: giá hiện tại bắt đầu ${formatVnDate(
-              item.ngay_bat_dau
-            )}, chọn ngày từ ${formatVnDate(item.ngay_som_nhat)}.`,
+            message: `Phòng ${item.phong_ten}: ngày áp dụng phải từ ${formatVnDate(
+              homNay
+            )} trở đi.`,
           })),
-          `Ngày áp dụng phải từ ${formatVnDate(somNhat)}: ${tenPhong.join(
-            ', '
-          )} đang có giá bắt đầu từ ngày này hoặc sau đó.`
+          `Ngày áp dụng phải từ ${formatVnDate(homNay)} trở đi.`
         );
       }
 
-      if (plan.writes.length) {
-        // Ghi cho mọi phòng vật lý trong nhóm để phòng con không lệch giá.
-        const changedReps = [...new Set(plan.writes.map((item) => item.dai_dien_ma))];
-        const expanded = await PhongModel.expandRoomList(changedReps, client);
-        const physical = await PhongModel.mapRepresentatives(expanded, client);
+      let soPhongChenTruoc = 0;
 
-        const theoNhom = new Map();
+      if (plan.writes.length) {
+        // Việc cần ghi theo từng phòng đại diện — phòng bị bỏ qua (đã đúng giá) không đụng.
+        const canGhi = new Map();
         for (const item of plan.writes) {
-          if (!theoNhom.has(item.dai_dien_ma)) theoNhom.set(item.dai_dien_ma, new Map());
-          theoNhom.get(item.dai_dien_ma).set(item.kg_ma, item.gp_giathue);
+          if (!canGhi.has(item.dai_dien_ma)) canGhi.set(item.dai_dien_ma, new Map());
+          canGhi.get(item.dai_dien_ma).set(item.kg_ma, item);
+        }
+        soPhongChenTruoc = [...canGhi.values()].filter((theoKg) =>
+          [...theoKg.values()].some((item) => item.hanh_dong === 'insert_before')
+        ).length;
+
+        // Ghi cho mọi phòng vật lý trong nhóm để phòng con không lệch giá.
+        const expanded = await PhongModel.expandRoomList([...canGhi.keys()], client);
+        const physical = await PhongModel.mapRepresentatives(expanded, client);
+        const physicalPrices = await GiaPhongModel.listMacDinhTuNgay(
+          [...new Set(physical.map((room) => room.phong_ma))],
+          ngayApDung,
+          client
+        );
+
+        const physicalRows = new Map();
+        for (const row of physicalPrices) {
+          const key = `${row.phong_ma}|${row.kg_ma}`;
+          if (!physicalRows.has(key)) physicalRows.set(key, []);
+          physicalRows.get(key).push(row);
         }
 
         const soLuongTheoNhom = physical.reduce((map, room) => {
@@ -602,26 +660,35 @@ const PhongService = {
         }, new Map());
 
         for (const room of physical) {
-          const giaTheoKg = theoNhom.get(room.dai_dien_ma);
-          if (!giaTheoKg) continue;
+          const theoKg = canGhi.get(room.dai_dien_ma);
+          if (!theoKg) continue;
           const laDaiDien = room.dai_dien_ma === room.phong_ma;
           const soLuong = laDaiDien
             ? Math.max(soLuongTheoNhom.get(room.dai_dien_ma) || 1, 1)
             : 1;
 
-          for (const [kgMa, gia] of giaTheoKg) {
-            await GiaPhongModel.closeOpenMacDinhByKg(
-              client,
-              room.phong_ma,
-              kgMa,
-              ngayKetThucCu
+          for (const item of theoKg.values()) {
+            // Tính lại trên dòng giá thật của **chính phòng này**: phòng vật lý có thể
+            // lệch nhẹ so với đại diện, dùng ngày kết thúc của đại diện sẽ đóng sai.
+            const { cover, next } = findCoverNext(
+              physicalRows.get(`${room.phong_ma}|${item.kg_ma}`),
+              ngayApDung
             );
-            await GiaPhongModel.insertMacDinh(client, {
+            const planPhong = planMacDinhSave({
+              cover,
+              nextStart: next?.gp_ngaybatdau,
+              ngayApDung,
+              today: homNay,
+            });
+            if (planPhong.action === 'conflict') continue;
+
+            await applyMacDinhSave(GiaPhongModel, client, {
               phong_ma: room.phong_ma,
-              kg_ma: kgMa,
-              gp_giathue: gia,
-              ngay_bat_dau: ngayApDung,
+              kg_ma: item.kg_ma,
+              ngay_ap_dung: ngayApDung,
+              gp_giathue: item.gp_giathue,
               so_luong: soLuong,
+              plan: planPhong,
             });
           }
         }
@@ -632,6 +699,7 @@ const PhongService = {
         so_phong: rooms.length,
         so_cap_nhat: plan.updated.length,
         so_giu_nguyen: plan.skipped.length,
+        so_chen_truoc: soPhongChenTruoc,
         cap_nhat: plan.updated,
         giu_nguyen: plan.skipped,
       };

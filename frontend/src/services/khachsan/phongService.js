@@ -27,10 +27,12 @@ export const phongService = {
     axiosClient.put(`/phong/${id}/submit`, { yeu_cau_ks }).then(unwrap),
 
   uploadImage: (formData) => axiosClient.post('/phong/upload-image', formData).then(unwrap),
-  /** Khung giờ + giá mặc định đang mở của các phòng đang chọn (UC-KS-PHONG-02). */
-  getBulkGiaSummary: (phongMas) =>
+  /** Khung giờ + giá mặc định tại ngày áp dụng của các phòng đang chọn (UC-KS-PHONG-02). */
+  getBulkGiaSummary: (phongMas, ngay) =>
     axiosClient
-      .get('/phong/bulk-gia/summary', { params: { phongMas: phongMas.join(',') } })
+      .get('/phong/bulk-gia/summary', {
+        params: { phongMas: phongMas.join(','), ...(ngay ? { ngay } : {}) },
+      })
       .then(unwrap),
   bulkUpdateGia: (data) => axiosClient.post('/phong/bulk-gia', data).then(unwrap),
   bulkUpdateTienNghi: (formData) =>

@@ -368,13 +368,16 @@ function readPhongMas(errors, raw) {
   return result;
 }
 
-/** Query tổng hợp bảng giá hàng loạt: `?phongMas=P1,P2`. */
+/** Query tổng hợp bảng giá hàng loạt: `?phongMas=P1,P2&ngay=YYYY-MM-DD`. */
 function validateBulkGiaQuery(query = {}) {
   const errors = [];
   const phongMas = readPhongMas(errors, query.phongMas);
+  // `ngay` bỏ trống ⇒ service lấy hôm nay; hộp thoại đổi ngày áp dụng thì gửi lên
+  // để đọc đúng giá bán của chính ngày đó (không lấy giá hẹn tương lai).
+  const ngay = readDate(errors, 'ngay', query.ngay);
   if (errors.length) fail(errors);
 
-  return { phongMas };
+  return { phongMas, ngay: ngay || null };
 }
 
 /** Body cập nhật giá hàng loạt. */

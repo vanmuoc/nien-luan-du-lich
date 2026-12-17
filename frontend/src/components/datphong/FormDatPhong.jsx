@@ -3,6 +3,7 @@ import { useContext, useMemo, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import CenterModal from '../common/CenterModal';
 import ThanhToanQR from './ThanhToanQR';
+import XacNhanKhungGio from './XacNhanKhungGio';
 import { AuthContext } from '../../contexts/AuthContext';
 import { datPhongService } from '../../services/khachhang/datPhongService';
 import {
@@ -12,6 +13,7 @@ import {
   tongTienDichVuTheoNgay,
   tongTienPhong,
 } from '../khachhang/datPhong';
+import { khungGioSomNhat } from '../khachhang/phongLichGia';
 import { formatNgay, formatTien } from '../../utils/donDatPhong';
 import { toApiError } from '../../config/http';
 
@@ -67,6 +69,9 @@ const FormDatPhong = ({
   const [submitting, setSubmitting] = useState(false);
   const [loi, setLoi] = useState('');
   const [ketQua, setKetQua] = useState(null);
+  // Bước xác nhận khung giờ (`DP-03`): mở giữa form và lần gọi API tạo đơn.
+  const [moXacNhan, setMoXacNhan] = useState(false);
+  const [thongTinGio, setThongTinGio] = useState(null);
   // Chỉ `true` khi webhook SePay xác nhận tiền về ⇒ mới coi là đặt phòng thành công.
   const [daTra, setDaTra] = useState(false);
 
@@ -116,7 +121,11 @@ const FormDatPhong = ({
     onClose?.();
   };
 
-  const handleSubmit = async (event) => {
+  /**
+   * Bấm **Đặt phòng** trong form: kiểm lựa chọn rồi mở cửa sổ **xác nhận khung giờ**
+   * (`DP-03`). Chưa gọi API, chưa giữ tồn — đóng cửa sổ là không có gì xảy ra.
+   */
+  const handleSubmit = (event) => {
     event.preventDefault();
     setLoi('');
 
@@ -129,7 +138,17 @@ const FormDatPhong = ({
       return;
     }
 
+    // Mốc "bây giờ" lấy tại lúc bấm nút, không lấy lúc mở form (`DP-01`).
+    setThongTinGio(khungGioSomNhat({ dsPhong, khungGio }));
+    setMoXacNhan(true);
+  };
+
+  /** Bấm **Xác nhận & thanh toán** trong cửa sổ: mới thật sự tạo đơn + giữ tồn (`DP-03`). */
+  const taoDon = async () => {
+    if (submitting) return;
+
     setSubmitting(true);
+    setLoi('');
     try {
       const data = await datPhongService.create({
         phong_ma: phong?.phong_ma,
@@ -140,13 +159,22 @@ const FormDatPhong = ({
         email: form.email.trim(),
         ghiChu: form.ghiChu.trim(),
       });
+      setMoXacNhan(false);
       setKetQua(data);
     } catch (error) {
       const apiError = toApiError(error);
+      // Lỗi (`409` hết phòng, `422` …) hiện trong form như trước — một chỗ báo lỗi duy nhất.
+      setMoXacNhan(false);
       setLoi(apiError.errors?.[0]?.message || apiError.message);
     } finally {
       setSubmitting(false);
     }
+  };
+
+  /** Đóng cửa sổ xác nhận ⇒ về lại form; dữ liệu đã nhập còn nguyên, chưa có đơn nào. */
+  const quayLai = () => {
+    if (submitting) return;
+    setMoXacNhan(false);
   };
 
   const tieuDe = ketQua ? 'Đặt phòng thành công' : laKhach ? 'Xác nhận đặt phòng' : 'Cần đăng nhập';
@@ -166,6 +194,25 @@ const FormDatPhong = ({
         onPaid={() => setDaTra(true)}
         onClose={handleClose}
       />
+    );
+  }
+
+  /**
+   * Cửa sổ **xác nhận khung giờ** (`DP-03`): đứng giữa form và lần gọi API tạo đơn.
+   * `Esc`/bấm nền = quay lại form (giữ dữ liệu đã nhập), **không** tạo đơn.
+   */
+  if (moXacNhan) {
+    return (
+      <CenterModal isOpen={isOpen} onClose={quayLai} ariaLabel="Xác nhận khung giờ" size="md">
+        <XacNhanKhungGio
+          thongTin={thongTinGio}
+          phong={phong}
+          tongTien={tienPhong.tong + tienDichVu.tong}
+          submitting={submitting}
+          onXacNhan={taoDon}
+          onQuayLai={quayLai}
+        />
+      </CenterModal>
     );
   }
 

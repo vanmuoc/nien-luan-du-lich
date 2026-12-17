@@ -34,9 +34,9 @@ Khách sạn duyệt toàn bộ phòng của mình theo **cây Khu → Tầng** 
 - Đổi khu/tầng/hạng phòng/từ khoá ⇒ xoá lựa chọn đang tick và về trang 1 (`FE-PAG-05`).
 - Tick chọn rồi sửa hàng loạt: `POST /phong/bulk-gia` cho bảng giá; với tiện nghi dùng popup chọn nhiều tiện nghi giống hộp thoại tạo phòng (`TienNghiPickerModal`, chế độ `bulk`), nhãn mỗi card là `x/N phòng`; card đủ `N/N` ghi **Đủ N/N** và bị khoá, card có một phần (`M/N`, `M < N`) vẫn tick được. Lưu qua `POST /tien-nghi-phong/bulk-rooms` (một transaction), thành công thì toast + bỏ tick + tải lại danh sách + số đếm khu/tầng.
 - Thêm hàng loạt chỉ chèn cho phòng còn thiếu tiện nghi: phòng đã có cùng `tn_ma` được giữ nguyên (không nhân bản, không đổi ảnh), kết quả báo **"Đã thêm cho X/N phòng, Y phòng đã có sẵn"**.
-- Bảng giá hàng loạt dùng `GET /phong/bulk-gia/summary` để biết **khung giờ + giá mặc định đang mở** của từng phòng đã chọn; mỗi khung giờ có nhãn `x/N phòng` (đủ ghi **Đủ N/N**, chưa có ghi **Chưa phòng nào có giá**) bấm được để xem chi tiết. Khi nhập giá mới, chi tiết tách **Đã đúng giá** / **Sẽ đổi**.
-- Lưu bảng giá chỉ đóng dòng giá của **đúng khung giờ được sửa**; phòng đã đúng mức giá mới được bỏ qua (không sinh dòng lịch sử), kết quả báo **"Đã cập nhật X/N phòng, Y phòng đã có giá này"**.
-- Ngày áp dụng phải sau ngày bắt đầu của giá đang mở; vướng thì chặn **cả lô** bằng `422`, message nêu tên phòng và ngày sớm nhất hợp lệ. Phòng vật lý được quy về phòng đại diện khi so sánh/ghi giá.
+- Bảng giá hàng loạt dùng `GET /phong/bulk-gia/summary?ngay=...` để biết **khung giờ + giá bán tại ngày áp dụng** của từng phòng đã chọn (dòng `MẶC ĐỊNH` phủ ngày đó) và **giá hẹn sau ngày đó** (`hen`); mỗi khung giờ có nhãn `x/N phòng` (đủ ghi **Đủ N/N**, chưa có ghi **Chưa phòng nào có giá**) bấm được để xem chi tiết, kèm dòng `M/N phòng hẹn giá từ dd/mm` khi có dòng hẹn. Đổi ngày áp dụng ⇒ tải lại số liệu của ngày mới nhưng **giữ nguyên giá đã nhập**. Khi nhập giá mới, chi tiết tách **Đã đúng giá** / **Sẽ đổi**.
+- Lưu bảng giá dùng **cùng luật với lưu một phòng** (`planMacDinhSave`): dòng phủ ngày áp dụng ⇒ ghi đè/tách; chưa có dòng phủ mà có dòng hẹn bắt đầu sau ngày áp dụng ⇒ **chèn giá bán trước**, giữ nguyên dòng hẹn; phòng đã đúng giá tại ngày ⇒ bỏ qua (không sinh dòng lịch sử), **trừ** ca chèn trước: trùng số tiền vẫn phải chèn. Chỉ đóng/ghi đúng khung giờ được sửa, kết quả báo **"Đã cập nhật X/N phòng, Y phòng được thêm giá bán trước, Z phòng đã có giá này"**.
+- **Luật chặn duy nhất:** `ngayApDung` **trước hôm nay** ⇒ chặn **cả lô** bằng `422`, message nêu ngày hôm nay; phòng chỉ hẹn giá tương lai **không còn** bị chặn. Phòng vật lý được quy về phòng đại diện khi so sánh/ghi giá.
 - `so_luong` (trần bán) của phòng đại diện = **số phòng con của nhóm** (`expandRoomList` trả cả đại diện nên phải trừ chính nó), cùng công thức với `saveGiaMacDinh`/`getCauHinhGia`; phòng con luôn ghi `1`. Nhóm 1 đại diện + 3 phòng vật lý ⇒ trần `3`, không phải `4`.
 - Ảnh tiện nghi tải lên trước qua `POST /phong/upload-image`; mỗi tiện nghi tối đa 10 ảnh, một ảnh chính. Giới hạn một lần lưu: **200 phòng × 50 tiện nghi**; vượt ⇒ `422` (`VALIDATION_ERROR`).
 - Phòng vật lý được quy về phòng đại diện của nhóm trước khi ghi; tiện nghi của phòng vật lý đọc ké của đại diện.
@@ -61,11 +61,12 @@ Khách sạn duyệt toàn bộ phòng của mình theo **cây Khu → Tầng** 
 | `page` / `pageSize` | số | Không | mặc định 1 / 20; `pageSize` kẹp ≤ 100 (`API-07`) |
 | `gomNhom` | boolean | Không | `true` ⇒ phân trang theo **mục** (nhóm đại diện + phòng con, hoặc phòng độc lập); thiếu/`false` ⇒ phân trang theo dòng (trang tầng, cột chọn phòng) |
 
-`GET /api/phong/bulk-gia/summary?phongMas=P0000131,P0000132`: trả khung giờ của khách sạn + giá mặc định đang mở của từng phòng đại diện.
+`GET /api/phong/bulk-gia/summary?phongMas=P0000131,P0000132&ngay=2026-12-17`: trả khung giờ của khách sạn + **giá bán tại `ngay`** (mảng `gia`) + **giá hẹn sau `ngay`** (mảng `hen`) của từng phòng đại diện. Bỏ `ngay` ⇒ lấy hôm nay.
 
 | Trường | Kiểu | Bắt buộc | Ràng buộc |
 |---|---|---|---|
 | `phongMas` | chuỗi | Có | Danh sách mã phòng phân cách dấu phẩy (hoặc mảng/JSON), mỗi mã ≤ 10 ký tự, không trùng, tối đa **200** mã, tất cả thuộc `ks_ma` trong token (thiếu mã nào ⇒ `404`) |
+| `ngay` | `YYYY-MM-DD` | Không | Ngày cần đọc giá; sai định dạng ⇒ `422`; bỏ trống ⇒ hôm nay |
 
 `POST /api/phong/bulk-gia`:
 
@@ -84,7 +85,7 @@ Khách sạn duyệt toàn bộ phòng của mình theo **cây Khu → Tầng** 
 |---|---|---|---|
 | `phongMas` | mảng chuỗi | Có | 1–200 mã, không trùng, mỗi mã ≤ 10 ký tự, tất cả thuộc `ks_ma` |
 | `dataArray` | mảng | Có | Ít nhất 1 khung giờ; `kg_ma` không trùng và thuộc `ks_ma`; `gp_giathue` > 0 |
-| `ngayApDung` | `YYYY-MM-DD` | Có | Phải sau `gp_ngaybatdau` của giá mặc định đang mở (nếu có); vướng ⇒ `422` chặn cả lô |
+| `ngayApDung` | `YYYY-MM-DD` | Có | **Từ hôm nay trở đi**; trước hôm nay ⇒ `422` chặn cả lô. Phòng đang hẹn giá tương lai vẫn lưu được (chèn giá bán trước, giữ dòng hẹn) |
 
 `GET /api/tien-nghi-phong/summary`:
 
@@ -250,7 +251,8 @@ Khi `gomNhom=true`, `meta.total` là **số mục** (nhóm/phòng độc lập),
 | A14 | Màn hình < 640px bấm nhãn tiện nghi | Chi tiết mở ngay dưới card đó (trong lưới), không tràn ngang; bấm lại nhãn hoặc `Esc` để đóng |
 | A14b | Màn hình < 640px bấm nhãn khung giờ bảng giá | Chi tiết mở ngay dưới khung giờ đó, không cuộn ngang; cuộn hộp thoại không làm mất chi tiết, bấm lại nhãn hoặc `Esc` để đóng |
 | A15 | Bấm chip tên phòng ở banner | Tô sáng phòng + mở chi tiết tiện nghi đầu tiên phòng đó còn thiếu; phòng đã đủ bộ tiện nghi thì chỉ hiện toast, không mở chi tiết |
-| A16 | Ngày áp dụng ≤ ngày bắt đầu của giá đang mở | `422`, chặn cả lô; popup giữ nguyên giá đã nhập, message nêu tên phòng và ngày sớm nhất hợp lệ |
+| A16 | Ngày áp dụng trước hôm nay | `422`, chặn cả lô; popup giữ nguyên giá đã nhập, message nêu ngày hôm nay |
+| A16b | Phòng chỉ có giá hẹn từ ngày sau ngày áp dụng | Hiện `M/N phòng hẹn giá từ dd/mm`; lưu sẽ **chèn giá bán trước**, dòng hẹn giữ nguyên; không chặn `422` |
 | A17 | Bấm nhãn `x/N phòng` của một khung giờ | Popover chi tiết: chưa nhập giá ⇒ **Đã có (x) / Chưa có (N−x)**; đã nhập giá ⇒ **Đã đúng giá (x) / Sẽ đổi (N−x)**; `Esc`/bấm ngoài/cuộn chỉ đóng popover |
 | A18 | Bấm chip tên phòng trong popup bảng giá | Mở khung giờ đầu tiên phòng còn thiếu giá hoặc sẽ đổi theo giá đang nhập; đủ và đúng hết thì báo **"Phòng <tên> đã có giá cho tất cả khung giờ."** |
 | A19 | Tải `bulk-gia/summary` lỗi | Hiện lỗi + nút **Thử lại**, khoá nút **Áp dụng**, không có trạng thái trắng |
@@ -267,16 +269,16 @@ Khi `gomNhom=true`, `meta.total` là **số mục** (nhóm/phòng độc lập),
 | E5 | 404 | `NOT_FOUND` | `phongMas` có mã không thuộc khách sạn đang đăng nhập | "Không tìm thấy phòng" — không ghi gì |
 | E6 | 409 | `DUPLICATE_RESOURCE` | Hiếm: phòng đã có tiện nghi ngay trước khi ghi (đua) | Bỏ qua phòng đó và báo `da_co`; không nhân bản dòng |
 | E7 | 422 | `VALIDATION_ERROR` | `dataArray` rỗng, `kg_ma` trùng/không thuộc khách sạn, `gp_giathue` ≤ 0 | Danh sách `errors` theo trường; popup giữ nguyên giá đã nhập |
-| E8 | 422 | `VALIDATION_ERROR` | `ngayApDung` ≤ ngày bắt đầu giá mặc định đang mở | Chặn cả lô, message nêu phòng vướng + ngày sớm nhất hợp lệ; không ghi phòng nào |
+| E8 | 422 | `VALIDATION_ERROR` | `ngayApDung` trước hôm nay | Chặn cả lô, message nêu ngày hôm nay `dd/mm/yyyy`; không ghi phòng nào |
 | E9 | 404 | `NOT_FOUND` | `phongMas` có mã không thuộc khách sạn (body hoặc summary) | "Không tìm thấy phòng" — không ghi gì |
 
 ## §9. Ánh xạ code
 
 | Lớp | File / hàm |
 |---|---|
-| Model | `backend/src/models/khachsan/phongModel.js` (`countByKhuTang`, `getPage`, `getPageByGroup` — phân trang theo mục, `mapRepresentatives` — trả thêm `phong_ten`), `backend/src/models/khachsan/tienNghiPhongModel.js` (`countByRooms`, `getBulkOrderState`, `listPairsByRooms`), `backend/src/models/khachsan/giaPhongModel.js` (`listOpenMacDinhByRooms`, `closeOpenMacDinhByKg`, `insertMacDinh`) |
+| Model | `backend/src/models/khachsan/phongModel.js` (`countByKhuTang`, `getPage`, `getPageByGroup` — phân trang theo mục, `mapRepresentatives` — trả thêm `phong_ten`), `backend/src/models/khachsan/tienNghiPhongModel.js` (`countByRooms`, `getBulkOrderState`, `listPairsByRooms`), `backend/src/models/khachsan/giaPhongModel.js` (`listMacDinhTuNgay`, `updateMacDinhTaiNgay`, `closeMacDinhTruocNgay`, `insertMacDinh`) |
 | Service | `backend/src/services/khachsan/phongService.js` (`getTreeStats`, `getPage`, `getBulkGiaSummary`, `bulkUpdateGia`), `backend/src/services/khachsan/tienNghiPhongService.js` (`getSummaryByRooms`, `bulkAddMany`) |
-| Shared util | `backend/src/shared/utils/bulkGia.js` (`buildBulkGiaPlan` — thuần, có test: bỏ qua phòng đúng giá, phát hiện vướng ngày), `backend/src/shared/utils/dateOnly.js` (`nextDateOnly`), `backend/src/shared/utils/duyetPhongTrangThai.js` (`phaiDuyetLaiKhiSuaTienNghi` — thuần, có test: chỉ `TTDP03` mới phải duyệt lại) |
+| Shared util | `backend/src/shared/utils/bulkGia.js` (`buildBulkGiaPlan` — thuần, có test: bỏ qua phòng đúng giá, chèn giá bán trước, tách dòng, chặn ngày quá khứ), `backend/src/shared/utils/giaMacDinh.js` (`findCoverNext` / `planMacDinhSave` / `applyMacDinhSave`), `backend/src/shared/utils/dateOnly.js` (`formatDateOnly`), `backend/src/shared/utils/duyetPhongTrangThai.js` (`phaiDuyetLaiKhiSuaTienNghi` — thuần, có test: chỉ `TTDP03` mới phải duyệt lại) |
 | Controller | `backend/src/controllers/khachsan/phongController.js` (`getTreeStats`, `getPage`, `bulkGiaSummary`, `bulkUpdateGia`), `backend/src/controllers/khachsan/tienNghiPhongController.js` (`getSummaryByRooms`, `bulkAddMany`) |
 | Route | `backend/src/routes/khachsan/phongRoutes.js` (`GET /phong/bulk-gia/summary`, `POST /phong/bulk-gia` khai báo trước `/:id`), `backend/src/routes/khachsan/tienNghiPhongRoutes.js` (`GET /tien-nghi-phong/summary`, `POST /tien-nghi-phong/bulk-rooms`) |
 | FE Service | `frontend/src/services/khachsan/phongService.js` (`getTreeStats`, `getBulkGiaSummary`, `bulkUpdateGia`), `frontend/src/services/khachsan/tienNghiPhongService.js` (`getSummaryByRooms`, `bulkAddRooms`) |
@@ -298,12 +300,14 @@ Khi `gomNhom=true`, `meta.total` là **số mục** (nhóm/phòng độc lập),
 - [ ] Given nhóm không có phòng đại diện, Then phòng hiển thị như phòng độc lập, tick được và không có nhãn "Thuộc".
 - [ ] Given tick nhiều phòng đại diện, When sửa bảng giá/tiện nghi hàng loạt, Then toast đúng kết quả, bỏ tick, danh sách + số đếm tải lại.
 - [ ] Given nhóm 1 đại diện + 3 phòng vật lý, When lưu bảng giá hàng loạt, Then dòng giá của đại diện ghi `so_luong = 3` (không phải 4), phòng con ghi `1`; tra cứu tồn phòng thấy trần `3`.
-- [ ] Given mở popup bảng giá hàng loạt, Then banner nêu số phòng + chip tên từng phòng; mỗi khung giờ có nhãn `x/N phòng` (đủ ghi **Đủ N/N**, chưa có ghi **Chưa phòng nào có giá**) và khoảng giá hiện tại; nhãn bấm được.
+- [ ] Given mở popup bảng giá hàng loạt, Then banner nêu số phòng + chip tên từng phòng; mỗi khung giờ có nhãn `x/N phòng` theo **giá bán tại ngày áp dụng** (đủ ghi **Đủ N/N**, chưa có ghi **Chưa phòng nào có giá**) và khoảng giá hiện tại; nhãn bấm được. Khung giờ có dòng hẹn hiện thêm `M/N phòng hẹn giá từ dd/mm`.
 - [ ] Given bấm nhãn khung giờ, Then popover hiện **Đã có (x) / Chưa có (N−x)** hoặc **Đã đúng giá (x) / Sẽ đổi (N−x)** khi đã nhập giá; `Esc`/bấm ngoài/cuộn chỉ đóng popover, hộp thoại và giá đã nhập còn nguyên.
 - [ ] Given màn hình < 640px, Then mỗi khung giờ là một khối, chi tiết mở ngay bên dưới, không cuộn ngang.
 - [ ] Given bấm chip tên phòng, Then mở khung giờ đầu tiên phòng còn thiếu giá/sẽ đổi; đủ và đúng hết thì toast **"Phòng <tên> đã có giá cho tất cả khung giờ."**.
-- [ ] Given một phần phòng đã đúng giá mới, When lưu, Then chỉ phòng thiếu/khác giá bị ghi, toast **"Đã cập nhật X/N phòng, Y phòng đã có giá này"**; khung giờ không nhập giá vẫn giữ giá cũ.
-- [ ] Given `ngayApDung` ≤ ngày bắt đầu giá đang mở, Then `422`, không ghi phòng nào, message nêu tên phòng + ngày sớm nhất hợp lệ, popup giữ nguyên giá đã nhập.
+- [ ] Given một phần phòng đã đúng giá mới, When lưu, Then chỉ phòng thiếu/khác giá bị ghi, toast **"Đã cập nhật X/N phòng, Y phòng được thêm giá bán trước, Z phòng đã có giá này"**; khung giờ không nhập giá vẫn giữ giá cũ.
+- [ ] Given các phòng được chọn chỉ có giá hẹn từ 20/12 (hôm nay 17/12), When áp dụng giá cho hôm nay, Then mỗi phòng có thêm dòng `MẶC ĐỊNH` `[17/12 .. 19/12]` với `so_luong` đúng trần nhóm, dòng 20/12 của từng phòng **giữ nguyên**, response có `so_chen_truoc` = số phòng được chèn, popup đóng và danh sách tải lại.
+- [ ] Given đổi ngày áp dụng trong popup, Then số liệu `summary` tải lại theo ngày mới (nút **Áp dụng** khoá trong lúc tải), giá đã nhập ở các ô **giữ nguyên**, không nháy trắng bảng.
+- [ ] Given `ngayApDung` trước hôm nay, Then `422`, không ghi phòng nào, message nêu ngày hôm nay, popup giữ nguyên giá đã nhập.
 - [ ] Given `kg_ma` không thuộc khách sạn hoặc giá ≤ 0, Then `422`; Given phòng không thuộc khách sạn, Then `404`.
 - [ ] Given popup bảng giá tải summary lỗi hoặc chưa có khung giờ, Then hiện lỗi + **Thử lại** / hướng dẫn thêm khung giờ, nút **Áp dụng** bị khoá.
 - [ ] Given mở popup tiện nghi hàng loạt, Then banner nêu số phòng đang chọn + chip tên từng phòng; card đã có đủ ghi **Đủ N/N** và bị khoá; card chưa phòng nào có ghi **Chưa phòng nào có**; card có một phần ghi `M/N` và tick được; vùng **Đã chọn** cho thêm ảnh + đặt ảnh chính.
@@ -327,8 +331,8 @@ Khi `gomNhom=true`, `meta.total` là **số mục** (nhóm/phòng độc lập),
 - Trước đây sửa tiện nghi hàng loạt dùng `POST /phong/bulk-tien-nghi` (chỉ thêm/gỡ theo mã, không ảnh, không biết phòng nào đã có); nay dùng popup chọn nhiều tiện nghi + ảnh như lúc tạo phòng, đọc `GET /tien-nghi-phong/summary` để vẽ nhãn `x/N`, lưu qua `POST /tien-nghi-phong/bulk-rooms` trong một transaction và bỏ qua phòng đã có.
 - `GET /tien-nghi-phong/summary` nay trả thêm danh sách phòng được chọn và `phong_mas` của từng tiện nghi (một truy vấn, phòng đại diện vẫn quy đổi) để popup chi tiết "Đã có / Chưa có" không phải gọi thêm request; hành vi `so_phong`/`tong_phong` không đổi.
 - Card tiện nghi hàng loạt nay có nhãn bấm được ở mọi mức (`0/N`, `M/N`, `Đủ N/N`) và banner có chip tên phòng; trước đây card `0/N` không có nhãn nên không xem được phòng nào.
-- Trước đây `BulkGiaModal` chỉ có ô giá + ngày, không biết phòng nào đã có giá; lưu thì đóng **mọi** khung giờ và chèn lại nên khung giờ để trống bị mất giá. Nay đọc `GET /phong/bulk-gia/summary`, chỉ đóng đúng khung giờ có nhập giá, bỏ qua phòng đã đúng giá và hiện nhãn `x/N` + chi tiết từng phòng.
-- Trước đây `bulkUpdateGia` không kiểm tra ngày áp dụng, không kiểm tra `kg_ma`/phòng thuộc khách sạn và báo số phòng sau khi mở rộng nhóm (chọn 6 báo 11). Nay kiểm tra đủ, chặn `422` khi vướng ngày và đếm theo **phòng được chọn**.
+- Trước đây `BulkGiaModal` chỉ có ô giá + ngày, không biết phòng nào đã có giá; lưu thì đóng **mọi** khung giờ và chèn lại nên khung giờ để trống bị mất giá. Nay đọc `GET /phong/bulk-gia/summary?ngay=...` (giá bán tại ngày + giá hẹn), chỉ đóng đúng khung giờ có nhập giá, bỏ qua phòng đã đúng giá và hiện nhãn `x/N` + chi tiết từng phòng.
+- Trước đây `bulkUpdateGia` chặn mọi trường hợp `ngayApDung` không sau ngày bắt đầu của giá đang mở, nên phòng chỉ hẹn giá tương lai **không cập nhật hàng loạt được** và gợi ý chọn ngày muộn hơn làm giá hôm nay vẫn trống. Nay dùng chung `planMacDinhSave` với lưu một phòng: chèn giá bán trước khi có dòng hẹn, ghi đè khi dòng bắt đầu đúng ngày, tách khi bắt đầu trước; chỉ chặn ngày **trước hôm nay**. Kết quả trả thêm `so_chen_truoc`.
 - Trước đây thêm/xoá tiện nghi đưa **mọi** trạng thái khác `TTDP02` (kể cả `TTDP01` chưa gửi duyệt và `TTDP04` đang bị đình chỉ) về `TTDP02`; nay chỉ phòng **Đã duyệt** (`TTDP03`) mới chuyển, các trạng thái khác giữ nguyên (chốt 17/12/2026).
 - Endpoint cũ `POST /api/phong/bulk-tien-nghi` (`PhongService.bulkUpdateTienNghi`) trước đây vẫn dùng điều kiện `current !== 'TTDP02'` dù tài liệu đã chốt luật mới; nay dùng `phaiDuyetLai` và ghi kèm lý do `Tự động chuyển sang chờ duyệt do có cập nhật tiện nghi.`, khớp `POST /api/tien-nghi-phong/bulk-rooms`.
 
@@ -339,5 +343,5 @@ Khi `gomNhom=true`, `meta.total` là **số mục** (nhóm/phòng độc lập),
 - Đã chốt 17/12/2026: phân trang theo **mục** (nhóm/phòng độc lập) thay vì theo dòng; `meta.total` là số mục; bộ lọc chỉ chọn mục xuất hiện, không cắt phòng trong mục; bỏ cơ chế ghim thẻ đại diện. Lý do: cùng một đại diện ở tầng A02 hiện hai kiểu (có/không nhãn "Đại diện ở Tầng A02") và thẻ ghim thiếu diện tích/hạng phòng.
 - Cần chốt sau (không chặn): có thêm ảnh thumbnail phòng trong thẻ không (tăng payload); có lưu khu/tầng đang chọn vào URL để chia sẻ link không.
 - Đã chốt 14/12/2026: nhãn `x/N phòng` là nút mở popup chi tiết (không phải icon riêng/khối luôn hiện); chi tiết chia **Đã có + Chưa có** chỉ kèm tên phòng; `summary` trả kèm danh sách phòng thay vì gọi thêm request; banner có chip tên phòng tương tác (mở tiện nghi còn thiếu); card `0/N` ghi **Chưa phòng nào có** và vẫn bấm được.
-- Đã chốt 14/12/2026 cho bảng giá hàng loạt: nhãn khung giờ nghĩa là **số phòng đang có giá** (khi nhập giá mới thì tách **Đã đúng giá / Sẽ đổi**); phòng đã đúng giá **bỏ qua, không ghi**; giữ **bảng khung giờ** thay vì lưới card; vướng ngày áp dụng thì **chặn cả lô + báo rõ** (không bỏ qua/tự lùi ngày); phạm vi chỉ **giá mặc định**, đợt giá đặc biệt vẫn sửa từng phòng.
+- Đã chốt 14/12/2026 cho bảng giá hàng loạt (bổ sung 17/12/2026): nhãn khung giờ nghĩa là **số phòng đang có giá tại ngày áp dụng** (khi nhập giá mới thì tách **Đã đúng giá / Sẽ đổi**); phòng đã đúng giá **bỏ qua, không ghi**; giữ **bảng khung giờ** thay vì lưới card; phạm vi chỉ **giá mặc định**, đợt giá đặc biệt vẫn sửa từng phòng. Ngày áp dụng chỉ chặn khi **trước hôm nay**; phòng chỉ hẹn giá tương lai được **chèn giá bán trước**, dòng hẹn giữ nguyên (cùng luật `UC-KS-PHONG-01`).
 - Đã chốt 17/12/2026: thêm/xoá tiện nghi chỉ đưa phòng **Đã duyệt** về Chờ duyệt; phòng Chưa gửi duyệt, đang Chờ duyệt, Đình chỉ hoặc chưa có dòng trạng thái giữ nguyên. Từ 17/12/2026 luật này áp cho **cả ảnh phòng** (`UC-KS-PHONG-04`) và **sửa thông tin phòng** (`UC-KS-PHONG-03`), dùng chung hàm `phaiDuyetLai` (`BE-BR-05`).

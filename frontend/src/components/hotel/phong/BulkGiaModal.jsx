@@ -28,6 +28,12 @@ const previousDayLabel = (value) => {
   return date.toLocaleDateString("vi-VN");
 };
 
+/** `YYYY-MM-DD` → `dd/mm/yyyy` (rỗng nếu không đọc được). */
+const dayLabel = (value) => {
+  const match = String(value || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  return match ? `${match[3]}/${match[2]}/${match[1]}` : "";
+};
+
 /**
  * Cập nhật bảng giá mặc định cho nhiều phòng (UC-KS-PHONG-02).
  * Bảng khung giờ + nhãn "x/N phòng" bấm được để xem giá hiện tại từng phòng;
@@ -42,6 +48,7 @@ const BulkGiaModal = ({
 }) => {
   const [summary, setSummary] = useState(null);
   const [loading, setLoading] = useState(selectedMas.length > 0);
+  const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
   const [prices, setPrices] = useState({});
@@ -55,6 +62,8 @@ const BulkGiaModal = ({
     () => window.matchMedia("(max-width: 639px)").matches,
   );
   const detailRef = useRef(null);
+  /** Khóa của lần tải gần nhất: đổi khóa ⇒ nạp lại ô giá, chỉ đổi ngày thì giữ số đã nhập. */
+  const initKeyRef = useRef("");
 
   const phongKey = selectedMas.join(",");
 
@@ -65,22 +74,37 @@ const BulkGiaModal = ({
     return () => mq.removeEventListener("change", onChange);
   }, []);
 
-  // Mở hộp thoại: một request lấy khung giờ + giá đang mở của các phòng đang chọn.
+  // Mở hộp thoại hoặc đổi ngày áp dụng: một request lấy khung giờ + giá bán **tại
+  // ngày đó** (dòng phủ ngày) và giá hẹn sau ngày. Đổi ngày chỉ tải lại số liệu,
+  // giữ nguyên mức giá người dùng đã nhập.
   useEffect(() => {
     if (!isOpen || !phongKey) return;
     const phongMas = phongKey.split(",");
+    const initKey = `${phongKey}|${reloadKey}`;
+    const isInit = initKeyRef.current !== initKey;
+    initKeyRef.current = initKey;
     let ignore = false;
 
+    if (isInit) {
+      setLoading(true);
+      setLoadError("");
+    } else {
+      setRefreshing(true);
+    }
+
     phongService
-      .getBulkGiaSummary(phongMas)
+      .getBulkGiaSummary(phongMas, ngayApDung)
       .then((data) => {
         if (ignore) return;
         setSummary(data);
-        const init = {};
-        (data?.khung_gio || []).forEach((kg) => {
-          init[kg.kg_ma] = "";
-        });
-        setPrices(init);
+        setLoadError("");
+        if (isInit) {
+          const init = {};
+          (data?.khung_gio || []).forEach((kg) => {
+            init[kg.kg_ma] = "";
+          });
+          setPrices(init);
+        }
       })
       .catch((error) => {
         if (ignore) return;
@@ -89,13 +113,21 @@ const BulkGiaModal = ({
         );
       })
       .finally(() => {
-        if (!ignore) setLoading(false);
+        if (!ignore) {
+          setLoading(false);
+          setRefreshing(false);
+        }
       });
 
     return () => {
       ignore = true;
     };
-  }, [isOpen, phongKey, reloadKey]);
+  }, [isOpen, phongKey, reloadKey, ngayApDung]);
+
+  // Đóng hộp thoại ⇒ lần mở sau nạp lại ô giá từ đầu.
+  useEffect(() => {
+    if (!isOpen) initKeyRef.current = "";
+  }, [isOpen]);
 
   const retry = () => {
     setLoading(true);
@@ -154,10 +186,36 @@ const BulkGiaModal = ({
     return map;
   }, [summary]);
 
+  /** Giá hẹn áp dụng **sau** ngày đang chọn, theo phòng đại diện + khung giờ. */
+  const henTheoPhong = useMemo(() => {
+    const map = new Map();
+    (summary?.hen || []).forEach((row) => {
+      map.set(`${row.phong_ma}|${row.kg_ma}`, {
+        gia: Number(row.gp_giathue),
+        ngay: row.gp_ngaybatdau || "",
+      });
+    });
+    return map;
+  }, [summary]);
+
+  const soPhongHen = useMemo(() => {
+    const mas = new Set();
+    (summary?.hen || []).forEach((row) => mas.add(row.phong_ma));
+    return mas.size;
+  }, [summary]);
+
+  const ngayHenSomNhat = useMemo(() => {
+    const days = (summary?.hen || []).map((row) => row.gp_ngaybatdau).filter(Boolean);
+    return days.sort()[0] || "";
+  }, [summary]);
+
   if (!isOpen) return null;
 
   const giaCuaPhong = (room, kgMa) =>
     giaTheoPhong.get(`${room.dai_dien_ma}|${kgMa}`);
+
+  const henCuaPhong = (room, kgMa) =>
+    henTheoPhong.get(`${room.dai_dien_ma}|${kgMa}`) || null;
 
   /** Số phòng đang có giá + khoảng giá hiện tại của một khung giờ. */
   const thongKeKg = (kg) => {
@@ -167,8 +225,13 @@ const BulkGiaModal = ({
     const distinct = [...new Set(values)];
     const min = distinct.length ? Math.min(...distinct) : 0;
     const max = distinct.length ? Math.max(...distinct) : 0;
+    const henRows = rooms
+      .map((room) => henCuaPhong(room, kg.kg_ma))
+      .filter(Boolean);
     return {
       count: values.length,
+      henCount: henRows.length,
+      henNgay: henRows.map((row) => row.ngay).filter(Boolean).sort()[0] || "",
       text:
         distinct.length === 0
           ? ""
@@ -393,10 +456,27 @@ const BulkGiaModal = ({
             id="bulk-gia-ngay-ap-dung"
             type="date"
             value={ngayApDung}
+            min={todayLocal()}
             onChange={(event) => setNgayApDung(event.target.value)}
             className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-blue-500"
           />
-          {ngayApDung && (
+          {refreshing && (
+            <p className="mt-1 text-xs font-medium text-blue-600">
+              Đang tải giá của ngày đã chọn...
+            </p>
+          )}
+          {ngayApDung && soPhongHen > 0 && (
+            <p className="mt-2 text-xs text-slate-600">
+              <span className="font-semibold text-amber-700">{soPhongHen} phòng</span>{" "}
+              đang hẹn giá từ{" "}
+              <span className="font-semibold text-slate-800">
+                {dayLabel(ngayHenSomNhat)}
+              </span>
+              : sẽ <span className="font-semibold text-slate-800">thêm giá bán trước</span>{" "}
+              cho khoảng từ {dayLabel(ngayApDung)} tới trước ngày hẹn, giá hẹn giữ nguyên.
+            </p>
+          )}
+          {ngayApDung && soPhongHen === 0 && (
             <p className="mt-2 text-xs text-slate-500">
               * Giá cũ của các phòng sẽ được đóng vào ngày{" "}
               <span className="font-semibold text-slate-700">
@@ -483,6 +563,12 @@ const BulkGiaModal = ({
                                 {stats.text}
                               </p>
                             )}
+                            {stats.henCount > 0 && (
+                              <p className="mt-1 text-[11px] font-semibold text-amber-600">
+                                {stats.henCount}/{rooms.length} phòng hẹn giá từ{" "}
+                                {dayLabel(stats.henNgay)}
+                              </p>
+                            )}
                           </td>
                           <td className="p-3">
                             {renderPriceInput(kg, "", "Bỏ trống = giữ giá")}
@@ -520,6 +606,12 @@ const BulkGiaModal = ({
                           {stats.text && (
                             <span className="text-xs font-semibold text-slate-700">
                               {stats.text}
+                            </span>
+                          )}
+                          {stats.henCount > 0 && (
+                            <span className="text-[11px] font-semibold text-amber-600">
+                              {stats.henCount}/{rooms.length} phòng hẹn từ{" "}
+                              {dayLabel(stats.henNgay)}
                             </span>
                           )}
                         </div>

@@ -44,13 +44,15 @@ Khách sạn chọn nhanh một phòng trong tầng ở **cột trái**, xem và
 - URL giữ cả `phong` (phòng đang xem) và `phongPage`/`phongPageSize`/`q`; đổi phòng không xoá tham số phân trang.
 - Thêm/sửa/gửi duyệt/xoá phòng cập nhật lại danh sách, số đếm và phòng đang xem.
 - Độ rộng cột trái (240–400px) được ghi nhớ trong `localStorage` của trình duyệt.
-- **Bảng giá mặc định** (hộp thoại *Cấu hình Bảng giá*, tab **Giá Mặc Định**): mỗi khung giờ hiện giá của **dòng đang mở** (dòng mà lần lưu kế tiếp sẽ sửa), kể cả dòng hẹn áp dụng trong tương lai — các dòng đó ghi thêm nhãn **Chờ áp dụng từ dd/mm/yyyy**. Ngày áp dụng mặc định là **hôm nay theo giờ địa phương**, ô ngày có `min` = hôm nay.
-- Lưu bảng giá chỉ ghi **các khung giờ có nhập giá** trong lần lưu đó:
-  - Khung giờ chưa có dòng mở ⇒ chèn dòng mới từ ngày áp dụng.
-  - Dòng đang mở **chưa có hiệu lực** (bắt đầu từ hôm nay hoặc tương lai) ⇒ **ghi đè số tiền**, giữ nguyên ngày bắt đầu, không sinh dòng lịch sử.
-  - Dòng đang mở đã có hiệu lực từ quá khứ ⇒ đóng bằng ngày liền trước ngày áp dụng rồi chèn dòng mới.
-  - Dòng đã có hiệu lực từ quá khứ mà ngày áp dụng không sau ngày bắt đầu ⇒ `422`, không ghi gì.
+- **Bảng giá mặc định** (hộp thoại *Cấu hình Bảng giá*, tab **Giá Mặc Định**): ô **Ngày bắt đầu áp dụng** quyết định mọi thứ. Ô giá của mỗi khung giờ được nạp theo **giá bán thật tại ngày đã chọn** (dòng `MẶC ĐỊNH` phủ ngày đó trong `lichSuGia`), không lấy giá của dòng đang mở nếu dòng đó hẹn tương lai. Khung giờ chỉ có dòng hẹn sau ngày đã chọn hiện nhãn **Chờ áp dụng từ dd/mm/yyyy · giá** và dòng cảnh báo **Chưa có giá bán từ ngày đã chọn**. Ngày áp dụng mặc định là **hôm nay theo giờ địa phương**, ô ngày có `min` = hôm nay.
+- Lưu bảng giá chỉ ghi **các khung giờ có nhập giá** trong lần lưu đó; luật chọn theo **dòng phủ ngày áp dụng** (`backend/src/shared/utils/giaMacDinh.js`):
+  - Chưa có dòng phủ và cũng không có dòng hẹn sau ⇒ **chèn** dòng mở từ ngày áp dụng.
+  - Chưa có dòng phủ nhưng có dòng hẹn **bắt đầu sau** ngày áp dụng ⇒ **chèn giá bán trước** `[ngày áp dụng .. ngày liền trước ngày hẹn]`, **giữ nguyên** ngày bắt đầu và giá của dòng hẹn. Nhờ vậy phòng chỉ có giá hẹn 20/12 vẫn bán được từ hôm nay.
+  - Dòng phủ **bắt đầu đúng** ngày áp dụng ⇒ **ghi đè số tiền**, không sinh dòng lịch sử (lưu lại trong cùng ngày là idempotent).
+  - Dòng phủ **bắt đầu trước** ngày áp dụng ⇒ đóng dòng đó bằng ngày liền trước rồi chèn dòng mới, giữ nguyên ngày kết thúc cũ (nếu có).
+  - **Luật chặn duy nhất:** ngày áp dụng **trước hôm nay** ⇒ `422`, không ghi gì (không sửa lịch sử giá đã bán).
 - Bỏ một khung giờ khỏi bảng hoặc để trống ô giá **không** đóng giá: khung giờ đó giữ nguyên giá đang áp dụng (chỉ các khung giờ gửi lên mới bị đụng tới).
+- Kết quả lưu trả số khung giờ đã chèn trước/ghi đè/tách (`so_chen_truoc`, `so_ghi_de`, `so_tach`); giao diện báo thêm **"thêm giá bán trước cho N khung giờ"** khi có chèn trước.
 - Lỗi lưu bảng giá hiện **message chi tiết của trường sai** (`errors[0].message`), không chỉ câu “Dữ liệu không hợp lệ”.
 - Toàn bộ phòng trong nhóm (khi sửa ở phòng đại diện) ghi trong **một transaction**: lỗi giữa chừng rollback hết.
 
@@ -94,7 +96,7 @@ Khách sạn chọn nhanh một phòng trong tầng ở **cột trái**, xem và
 |---|---|---|---|
 | `phongMa` | chuỗi | Có | ≤ 10 ký tự, phòng thuộc khách sạn đang đăng nhập |
 | `dataArray` | mảng | Có | ≥ 1 phần tử, mỗi phần tử `{ kg_ma, gp_giathue }`; `kg_ma` ≤ 10 ký tự; `gp_giathue` ≥ 0 (giao diện chỉ gửi khung giờ có giá > 0) |
-| `ngayBatDau` | `YYYY-MM-DD` | Có | Ngày áp dụng; với dòng đang mở **đã có hiệu lực từ quá khứ** phải sau `gp_ngaybatdau` của dòng đó |
+| `ngayBatDau` | `YYYY-MM-DD` | Có | Ngày áp dụng, **từ hôm nay trở đi** (trước hôm nay ⇒ `422`); mọi luật chèn/ghi đè/tách tính theo **dòng phủ ngày này**, không theo "dòng đang mở" |
 
 ## §5. Dữ liệu ra
 
@@ -163,7 +165,25 @@ Cấu hình giá (`GET /api/gia-phong/cau-hinh`):
   FE hiển thị đúng số này, không tự nhân phí; tooltip "Sàn thu" = `gp_giakhachtra − gp_giathue`.
   Có ở **cả ba** mảng `giaMacDinh`, `cacDotGia`, `lichSuGia`.
 
-`gp_ngaybatdau` là ngày bắt đầu của **dòng đang mở** (dòng sẽ bị sửa khi lưu); lớn hơn hôm nay ⇒ giao diện ghi thêm **Chờ áp dụng từ dd/mm/yyyy**.
+`gp_ngaybatdau` là ngày bắt đầu của **dòng đang mở** (dòng sẽ bị sửa khi lưu); lớn hơn hôm nay ⇒ giao diện ghi thêm **Chờ áp dụng từ dd/mm/yyyy · giá**. Ô giá trong hộp thoại **không** đọc số này khi ngày đã chọn chưa tới dòng hẹn: FE nạp giá bán tại ngày đã chọn từ `lichSuGia` (`giaMacDinhTaiNgay`), chưa có dòng phủ thì để trống.
+
+Kết quả `POST /api/gia-phong/mac-dinh`:
+
+```json
+{
+  "data": {
+    "so_khung_gio": 2,
+    "so_chen_truoc": 2,
+    "so_ghi_de": 0,
+    "so_tach": 0
+  },
+  "message": "Lưu giá mặc định thành công, đã thêm giá bán trước cho 2 khung giờ"
+}
+```
+
+- `so_chen_truoc` — số khung giờ được chèn giá bán trước một dòng hẹn tương lai.
+- `so_ghi_de` — số khung giờ ghi đè dòng bắt đầu đúng ngày áp dụng.
+- `so_tach` — số khung giờ đóng dòng cũ rồi chèn dòng mới từ ngày áp dụng.
 
 `so_luong` của phòng đại diện = **số phòng vật lý của nhóm** (`children.length`), không phải 1:
 backend tự tính lại con số này khi đọc (`soLuongMacDinh` trong `getCauHinhGia`) và khi lưu
@@ -236,7 +256,7 @@ chưa có dòng giá nào.
 | FE Hook | `frontend/src/hooks/usePagedList.js`, `useDebouncedValue.js`, `frontend/src/hooks/useColumnResize.js` (mới) |
 | FE Component | `frontend/src/components/hotel/phong/PhongChonDanhSach.jsx` (mới), `PhongChonDrawer.jsx` (mới), `PhongHinhAnhSection.jsx` (mới — thư viện ảnh phòng), `PhongThongTinPanel.jsx` (checklist 6 mục + khoá nút Gửi duyệt), `frontend/src/components/common/Pagination.jsx` (thêm prop `stacked`), `frontend/src/utils/giaHieuLuc.js` (luật "giá mặc định hiệu lực hôm nay" dùng chung cho checklist + bộ đếm khung giờ) |
 | FE Page | `frontend/src/pages/hotel/PhongTangPage.jsx` |
-| Bảng giá mặc định | `backend/src/shared/utils/giaMacDinh.js` (`planMacDinhSave` — quyết định insert/overwrite/replace/conflict, có test), `backend/src/services/khachsan/giaPhongService.js` (`getCauHinhGia` gộp dòng đang mở + dòng đang hiệu lực, `saveGiaMacDinh`), `backend/src/models/khachsan/giaPhongModel.js` (`getOpenMacDinhByKg`, `updateMacDinhGia`, `closeOpenMacDinhByKg`, `insertMacDinh`), `frontend/src/components/hotel/phong/PhongBangGiaSection.jsx`, `frontend/src/hooks/usePhongGia.js`, `frontend/src/services/khachsan/giaPhongService.js` |
+| Bảng giá mặc định | `backend/src/shared/utils/giaMacDinh.js` (`findCoverNext` — dòng phủ + dòng hẹn, `planMacDinhSave` — insert/insert_before/overwrite/replace/conflict, `applyMacDinhSave` — ghi theo model, có test), `backend/src/services/khachsan/giaPhongService.js` (`getCauHinhGia` gộp dòng đang mở + dòng đang hiệu lực, `saveGiaMacDinh`), `backend/src/models/khachsan/giaPhongModel.js` (`listMacDinhTuNgay`, `updateMacDinhTaiNgay`, `closeMacDinhTruocNgay`, `insertMacDinh`), `frontend/src/components/hotel/phong/PhongBangGiaSection.jsx`, `frontend/src/hooks/usePhongGia.js`, `frontend/src/utils/giaHieuLuc.js` (`giaMacDinhTaiNgay`, `giaMacDinhHenSauNgay`), `frontend/src/services/khachsan/giaPhongService.js` |
 | Tạo phòng (3 chế độ) | `frontend/src/components/hotel/phong/ThemPhongPanel.jsx`, `PhongTienNghiSection.jsx`, `TienNghiPickerModal.jsx` (hộp thoại chọn nhiều tiện nghi dùng chung), `frontend/src/services/khachsan/phongService.js` (`create`, `uploadImage`) — hợp đồng tại `UC-KS-PHONG-03` |
 | FE Route | `frontend/src/routes/HotelRoutes.jsx` (`khu-tang/tang/:tangStt`, đã lazy + Suspense) |
 
@@ -268,13 +288,14 @@ chưa có dòng giá nào.
 - [ ] Given gửi 11 ảnh hoặc `link` ngoài `/uploads/`, Then `422 VALIDATION_ERROR`.
 - [ ] Given bấm **+ Thêm ảnh** ở khối tiện nghi đã có, Then hộp thoại chỉ hiện tiện nghi đó (không có lưới chọn) và lưu qua `POST /tien-nghi-phong`; ảnh mới có `pha_sothutu` = ảnh cuối + 1 và nằm cuối khối.
 - [ ] Given lỗi giữa transaction của `bulk`, Then rollback: không có tiện nghi nào được ghi, trạng thái phòng không đổi.
-- [ ] Given phòng có dòng giá mặc định hẹn áp dụng từ 18/12 (hôm nay 14/12), When mở **Cấu hình Bảng giá**, Then khung giờ hiện giá của dòng đang mở kèm nhãn **Chờ áp dụng từ 18/12/2026**.
-- [ ] Given lưu bảng giá ngày 14/12 cho khung giờ đang hẹn 18/12, Then `200`, dòng đó chỉ đổi `gp_giathue` (giữ `gp_ngaybatdau = 18/12`), không sinh dòng lịch sử mới và không trả `422`.
-- [ ] Given dòng giá đang mở đã hiệu lực từ 01/12, When lưu ngày 20/12, Then dòng cũ có `gp_ngayketthuc = 19/12` và có dòng mới từ 20/12.
+- [ ] Given phòng chỉ có dòng giá hẹn áp dụng từ 20/12 (hôm nay 17/12), When mở **Cấu hình Bảng giá**, Then khung giờ hiện nhãn **Chờ áp dụng từ 20/12/2026 · giá**, ô giá **để trống** (không lấy giá hẹn làm giá bán) và có dòng **Chưa có giá bán từ ngày đã chọn**.
+- [ ] Given phòng chỉ có giá hẹn 20/12, When nhập giá cho hôm nay 17/12 rồi Lưu, Then `200`, sinh dòng `MẶC ĐỊNH` `[17/12 .. 19/12]`, dòng 20/12 **giữ nguyên** ngày bắt đầu và giá, response có `so_chen_truoc = 1`, checklist hồ sơ chuyển ✓ và **Gửi duyệt** được.
+- [ ] Given lưu lại cùng ngày 17/12 lần hai, Then chỉ `UPDATE gp_giathue` của dòng bắt đầu 17/12 (`so_ghi_de = 1`), không sinh dòng thứ ba, `lichSuGia` không có hai dòng cùng phủ 17/12.
+- [ ] Given dòng phủ đã hiệu lực từ 01/12, When lưu ngày 20/12, Then dòng cũ có `gp_ngayketthuc = 19/12`, có dòng mới từ 20/12 (`so_tach = 1`).
 - [ ] Given bảng có 2 khung giờ, When bỏ 1 khung giờ (hoặc để trống ô giá) rồi Lưu, Then khung giờ đó **không** bị đóng, giá đang áp dụng giữ nguyên và hiện lại khi mở hộp thoại.
 - [ ] Given phòng đại diện có 3 phòng vật lý và chưa có dòng giá, When mở **Cấu hình bảng giá** rồi thêm khung giờ, Then ô **Tồn kho** hiện `3` ngay (không phải 1), lưu xong dòng giá ghi `so_luong = 3`, hộp thoại **tự đóng** và thẻ Bảng giá phòng/checklist hồ sơ cập nhật ngay.
 - [ ] Given lưu bảng giá bị `422`, Then hộp thoại **không** đóng, message lỗi hiện trong hộp thoại để sửa.
-- [ ] Given lưu với ngày áp dụng không sau ngày bắt đầu của dòng đã hiệu lực từ quá khứ, Then `422`, message nêu ngày theo `dd/mm/yyyy` hiện ngay trong hộp thoại và không ghi phòng nào.
+- [ ] Given chọn ngày áp dụng **trước hôm nay**, Then `422`, message nêu ngày theo `dd/mm/yyyy` hiện ngay trong hộp thoại và không ghi khung giờ nào (kể cả khi phòng đang có dòng phủ ngày đó).
 - [ ] Given kéo vách ngăn/←/→/Home/End/double-click, Then bề rộng cột trái đổi trong 240–400px, tải lại trang vẫn giữ; dưới 1024px không cho kéo.
 - [ ] Given màn hình 320 / 375 / 768 / 1024 / 1280 / 1920 / 2560 / 3440px, Then không cuộn ngang, không cắt chữ, popup chọn phòng **nổi giữa** `max-w-[min(92vw,400px)]` cao theo nội dung (trần 80dvh).
 - [ ] Given xoá phòng cuối của trang cuối, Then danh sách lùi 1 trang và chọn phòng đầu trang.
@@ -292,9 +313,9 @@ chưa có dòng giá nào.
 - Trước đây `submitForApproval` chỉ kiểm trạng thái, nên phòng trống hồ sơ vẫn gửi duyệt được; nay service kiểm thêm 6 mục (danh mục phòng, ngành dịch vụ, loại phòng, tiện nghi, ảnh phòng **hoặc** ảnh tiện nghi, giá mặc định đang hiệu lực) và trả `422` kèm danh sách mục thiếu. Panel thông tin trước đây chỉ hiển thị checklist 3 mục để tham khảo; nay checklist 6 mục và khoá nút gửi duyệt.
 - Trước đây phòng chỉ có ảnh thông qua tiện nghi; nay có thêm thư viện ảnh phòng độc lập (`hinhanhphong`) — chi tiết ở `UC-KS-PHONG-04`.
 - Trước đây khối tiện nghi chỉ cho chọn **một** tiện nghi mỗi lần mở hộp thoại (phải mở lại N lần) và mỗi tiện nghi gọi API riêng; nay hộp thoại lưới card cho chọn nhiều tiện nghi, tải ảnh ngay trong hộp thoại và ghi một lần qua `POST /tien-nghi-phong/bulk` trong một transaction.
-- Trước đây `saveGiaMacDinh` chặn mọi trường hợp ngày áp dụng không sau ngày bắt đầu của giá đang mở, nên phòng có giá hẹn áp dụng tương lai (ví dụ AA.101 hẹn 5.000.000 từ một ngày tương lai) **không sửa được giá**; giao diện lại chỉ hiện message chung “Dữ liệu không hợp lệ”, ô ngày mặc định theo UTC (lệch một ngày từ 00:00–06:59 giờ VN). Nay dòng chưa có hiệu lực được **ghi đè số tiền** (giữ ngày hẹn), giao diện hiện giá của dòng đang mở kèm nhãn **Chờ áp dụng**, ô ngày dùng giờ địa phương + `min` hôm nay và hiện `errors[0].message`.
-- Trước đây lưu bảng giá **đóng mọi khung giờ** rồi chỉ chèn lại các khung giờ còn trong bảng, nên bỏ một khung giờ là mất giá khung đó; nay chỉ ghi các khung giờ gửi lên (`closeOpenMacDinhByKg` / `updateMacDinhGia`).
-- Trước đây tab **Lịch sử giá** / **Đợt Giá Đặc Biệt** trong hộp thoại cắt chuỗi ISO của backend (`...T17:00:00.000Z`) nên hiện **sớm hơn một ngày** so với ngày thật (dòng từ 18/12 hiện 17/12); nay đổi ngày theo giờ địa phương (`ymdLocal`) như tab “Lịch giá theo khung giờ”.
+- Trước đây `saveGiaMacDinh` chặn mọi trường hợp ngày áp dụng không sau ngày bắt đầu của giá đang mở, nên phòng chỉ có giá hẹn tương lai (ví dụ hẹn 20/12) **không tạo được giá bán hôm nay** ⇒ không gửi duyệt được. Nay luật tính theo **dòng phủ ngày áp dụng**: có dòng hẹn bắt đầu sau ngày áp dụng thì **chèn giá bán trước** và giữ nguyên dòng hẹn; chỉ chặn khi ngày áp dụng **trước hôm nay**. Giao diện nạp ô giá theo giá bán của ngày đã chọn, hiện nhãn **Chờ áp dụng từ dd/mm/yyyy · giá**, cảnh báo **Chưa có giá bán từ ngày đã chọn**, ô ngày dùng giờ địa phương + `min` hôm nay và hiện `errors[0].message`.
+- Trước đây lưu bảng giá **đóng mọi khung giờ** rồi chỉ chèn lại các khung giờ còn trong bảng, nên bỏ một khung giờ là mất giá khung đó; nay chỉ ghi các khung giờ gửi lên (`updateMacDinhTaiNgay` / `closeMacDinhTruocNgay` / `insertMacDinh`), mỗi khung giờ quyết định bằng `planMacDinhSave`.
+- Trước đây tab **Lịch sử giá** / **Đợt Giá Đặc Biệt** trong hộp thoại cắt chuỗi ISO của backend (`...T17:00:00.000Z`) nên hiện **sớm hơn một ngày** so với ngày thật (dòng từ 18/12 hiện 17/12); nay đổi ngày theo giờ địa phương (`ymdLocal`) như tab “Lịch giá theo khung giờ”. Cùng lỗi đó ở nhãn **Chờ áp dụng từ dd/mm/yyyy · giá** trong khung giờ và dòng *n khung giờ chờ áp dụng từ dd/mm/yyyy* ở thẻ Bảng giá phòng — nay cũng đổi qua `ymdLocal` (kiểm 17/12/2026: phòng hẹn 18/12 hiện đúng **18/12**, trước đó hiện 17/12).
 - Trước đây sửa thông tin phòng đẩy **mọi** trạng thái khác `TTDP02` (kể cả `TTDP01` chưa gửi duyệt và `TTDP04` đang bị đình chỉ) sang `TTDP02`; nay chỉ phòng **Đã duyệt** (`TTDP03`) mới chuyển, các trạng thái khác giữ nguyên (chốt 17/12/2026, `BE-BR-05`). Cùng luật áp cho tiện nghi phòng và ảnh phòng, hợp nhất qua `phaiDuyetLai` — xem `UC-KS-PHONG-02` và `UC-KS-PHONG-04`.
 - Trước đây FE kiểm mục **bảng giá** bằng "có dòng giá đang mở với `gp_giathue > 0`", nên phòng chỉ có giá hẹn áp dụng tương lai vẫn hiện ✓ *Đã thiết lập bảng giá*, cho bấm **Gửi duyệt** rồi bị backend chặn `422`; các bộ đếm cũng ghi *Đã có giá 5/5* trong khi lịch giá để trống ngày hôm nay. Nay `frontend/src/utils/giaHieuLuc.js` áp đúng luật "hiệu lực tại hôm nay" (`gp_ngaybatdau <= hôm nay`): checklist ghi **Bảng giá (chờ áp dụng từ dd/mm/yyyy)** và khoá nút, lịch giá tách *Có giá hiệu lực hôm nay x/y* + *n khung giờ chờ áp dụng từ dd/mm/yyyy*, thẻ Bảng giá phòng ghi *n khung giờ đã thiết lập giá* kèm dòng chờ áp dụng.
 - Trước đây ô **Tồn kho** của phòng đại diện chỉ hiện đúng sau khi lưu: dòng nháp thêm từ ô chọn khung giờ gán cứng `so_luong: 1`, ô hiển thị đọc `so_luong || 1`, nên lần đầu mở hộp thoại luôn thấy `1` dù nhóm có 3 phòng vật lý; lưu xong hộp thoại vẫn mở. Nay FE lấy **số phòng vật lý của nhóm** (`childRooms.length` truyền xuống qua prop `soPhongVatLy`) làm mặc định cho dòng nháp và ô hiển thị, gửi đúng số đó trong payload (backend vẫn tự tính lại `soLuongMacDinh`), và **tự đóng** hộp thoại sau khi lưu thành công.
@@ -307,4 +328,5 @@ chưa có dòng giá nào.
 - Cần chốt sau (không chặn): có thêm bộ lọc trạng thái duyệt cho cột trái không; có hiện ảnh thumbnail phòng trong danh sách không (tăng payload).
 - Chốt 14/12/2026 (không cần hỏi lại): “đầy đủ thông tin” = 6 mục ở §3; **hình ảnh** = có ít nhất một ảnh phòng (`hinhanhphong`) **hoặc** ảnh tiện nghi (`tiennghi_phong`); **bảng giá** = ≥ 1 khung giờ có giá mặc định đang hiệu lực > 0 (không đòi đủ mọi khung giờ); chặn ở **cả backend (422) và frontend (khoá nút + checklist)**.
 - Chốt 14/12/2026: thêm nhiều tiện nghi cùng lúc bằng hộp thoại lưới card + vùng Đã chọn (ảnh thêm ngay trong hộp thoại, 10 ảnh/tiện nghi); tiện nghi đã có bị ẩn; phòng đã tạo lưu một transaction qua `POST /tien-nghi-phong/bulk`.
-- Chốt 14/12/2026 (sửa lỗi “không sửa được giá” ở AA.101): dòng giá đang mở **chưa có hiệu lực** (bắt đầu từ hôm nay/tương lai) thì lưu = **ghi đè số tiền, giữ ngày bắt đầu**, không sinh lịch sử; dòng đã hiệu lực từ quá khứ vẫn bắt buộc ngày áp dụng sau ngày bắt đầu; bỏ khung giờ khỏi bảng thì **giữ nguyên giá cũ** (không đóng).
+- Chốt 17/12/2026 (thay chốt 14/12/2026, sau khi tái hiện lỗi "không sửa được giá" ở phòng chỉ hẹn 20/12): luật lưu tính theo **ngày áp dụng**, không theo "dòng đang mở". Chưa có dòng phủ mà có dòng hẹn bắt đầu sau ngày áp dụng ⇒ **chèn giá bán trước** `[ngày áp dụng .. ngày liền trước ngày hẹn]` và **giữ nguyên dòng hẹn** (phương án B: không dời ngày hẹn, không xoá dòng hẹn, không nới điều kiện gửi duyệt). Dòng phủ bắt đầu đúng ngày ⇒ ghi đè số tiền (lưu lại cùng ngày không sinh dòng mới); bắt đầu trước ngày ⇒ tách. Chỉ chặn khi ngày áp dụng **trước hôm nay**.
+- Chốt 17/12/2026: ô giá trong hộp thoại nghĩa là **giá bán từ ngày đã chọn** — đổi ngày thì nạp lại từ `lichSuGia`, không giữ số của ngày cũ; dòng hẹn tương lai chỉ hiện kèm nhãn `Chờ áp dụng từ dd/mm/yyyy · giá`, không được dùng làm giá bán hôm nay.

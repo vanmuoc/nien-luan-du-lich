@@ -7,7 +7,7 @@
 | ID | `UC-KH-DATPHONG-03` |
 | Actor | `khachhang` (role `customer`) |
 | API | `POST /api/auth/customer/orders`; `GET /api/cong-khai/phong/:phongMa` (thêm `mucGia[].con_lai`); sau khi tạo đơn: `POST /api/auth/customer/orders/:hdksMa/payment` (mã QR) + `POST /api/auth/customer/orders/:hdksMa/cancel` (huỷ giữ chỗ — chi tiết ở `UC-KH-THANHTOAN-01`) |
-| Màn hình | `/phong/:phongMa` — nút **Đặt phòng** ở dòng tạm tính + popup xác nhận; tạo đơn xong popup đổi ngay sang **mã QR thanh toán** |
+| Màn hình | `/phong/:phongMa` - nút **Đặt phòng** ở dòng tạm tính + popup xác nhận; bấm gửi ⇒ cửa sổ **Xác nhận khung giờ** (§6.1) ⇒ bấm xác nhận mới tạo đơn và đổi ngay sang **mã QR thanh toán** |
 | Quy tắc liên quan | `GIA-01..08`, `PERF-07`, `BE-SV-04`, `BE-MD-01`, `BE-GEN-04`, `BE-SQL-04`, `FE-RSP-01..18`, `FE-PAG-01..14`, `E2E-01..07`, `DB-RO-01..07` |
 | Trạng thái | `implemented` |
 
@@ -49,6 +49,9 @@ Khách đang đăng nhập chọn các ô (ngày + khung giờ) và số suất 
 
 Không nhận giá từ client: mọi đơn giá lấy từ CSDL (`gia_phong.gp_giathue`, `gia_dich_vu.gdv_gia`) rồi đi qua `giaKhachTra` (`GIA-01..08`).
 
+Cảnh báo khung giờ (§6.1) tính hoàn toàn ở FE, **không** gửi lên server và **không** đổi hợp đồng
+của endpoint này (`DP-01..DP-06`).
+
 ## §5. Dữ liệu ra
 
 `201` — cùng cấu trúc `GET /api/auth/customer/orders/:hdksMa`:
@@ -86,15 +89,43 @@ Dữ liệu vẫn ghi đủ hai giá xuống `chitiethd_phong`/`chitiethd_dvks` 
 
 ## §6. Luồng chính
 
-1. FE gửi đơn; validator chuẩn hoá, chặn trùng cặp (ngày, khung giờ) và (dịch vụ, ngày).
-2. Service mở transaction, đọc lại phòng công khai + dòng giá phủ khoảng ngày + dịch vụ của khu (1 lượt).
-3. Mỗi dòng phòng: trần = `gia_phong.so_luong` của dòng giá phủ ngày (`NULL` ⇒ 1); `dongia = giaKhachTra(gp_giathue, phí ngành)`, `giathue = gp_giathue`.
-4. Trừ tồn phòng bằng UPSERT có điều kiện; 0 dòng trả về ⇒ `409` hết chỗ, rollback cả đơn.
-5. Mỗi dòng dịch vụ: trần = `dichvuks.dvks_soluotphucphutoidatrongngay`; trần `0` ⇒ **không giới hạn, không ghi tồn**; ngược lại trừ `dichvutonngay` như trên.
-6. Sinh `hdks_ma` bằng `nextCodeWithLock(client, 'HD', 'hoadonkhachsan', 'hdks_ma', 8)`.
-7. Ghi hoá đơn → chi tiết phòng → chi tiết dịch vụ → `TTD01`; COMMIT.
-8. Đọc lại đơn trong cùng client đã commit và trả `201`.
-9. FE nhận `201` ⇒ **mở ngay hộp thoại QR** của đơn vừa tạo (`ThanhToanQR`), hỏi trạng thái tiền mỗi 5 giây; chỉ khi webhook xác nhận tiền về mới hiện **Đặt phòng thành công** + nút “Xem đơn vừa đặt”.
+1. Khách bấm **Đặt phòng** trong form ⇒ FE kiểm lựa chọn (`conOHet`, có ít nhất một ô) rồi mở
+   cửa sổ **Xác nhận khung giờ** (§6.1). **Chưa** gọi API, **chưa** giữ tồn.
+2. Khách bấm **Xác nhận & thanh toán** trong cửa sổ ⇒ FE gửi đơn; validator chuẩn hoá, chặn
+   trùng cặp (ngày, khung giờ) và (dịch vụ, ngày).
+3. Service mở transaction, đọc lại phòng công khai + dòng giá phủ khoảng ngày + dịch vụ của khu (1 lượt).
+4. Mỗi dòng phòng: trần = `gia_phong.so_luong` của dòng giá phủ ngày (`NULL` ⇒ 1); `dongia = giaKhachTra(gp_giathue, phí ngành)`, `giathue = gp_giathue`.
+5. Trừ tồn phòng bằng UPSERT có điều kiện; 0 dòng trả về ⇒ `409` hết chỗ, rollback cả đơn.
+6. Mỗi dòng dịch vụ: trần = `dichvuks.dvks_soluotphucphutoidatrongngay`; trần `0` ⇒ **không giới hạn, không ghi tồn**; ngược lại trừ `dichvutonngay` như trên.
+7. Sinh `hdks_ma` bằng `nextCodeWithLock(client, 'HD', 'hoadonkhachsan', 'hdks_ma', 8)`.
+8. Ghi hoá đơn → chi tiết phòng → chi tiết dịch vụ → `TTD01`; COMMIT.
+9. Đọc lại đơn trong cùng client đã commit và trả `201`.
+10. FE nhận `201` ⇒ **mở ngay hộp thoại QR** của đơn vừa tạo (`ThanhToanQR`), hỏi trạng thái tiền mỗi 5 giây; chỉ khi webhook xác nhận tiền về mới hiện **Đặt phòng thành công** + nút “Xem đơn vừa đặt”.
+11. Lỗi khi tạo đơn (`409`/`422`/mất mạng) ⇒ đóng cửa sổ xác nhận và hiện lỗi **trong form** như
+    trước; dữ liệu đã nhập còn nguyên để gửi lại.
+
+### §6.1. Cửa sổ xác nhận khung giờ (`DP-01..DP-06`)
+
+Cửa sổ đứng **giữa form liên hệ và lần gọi `POST /api/auth/customer/orders`**: chưa tạo đơn,
+chưa giữ tồn. Đóng cửa sổ (`Esc`, bấm nền, nút **Quay lại chọn giờ**) ⇒ về form, dữ liệu đã
+nhập còn nguyên.
+
+- Mốc so sánh: **giờ nhận phòng** (`khung_gio.kg_checkin`) của khung **sớm nhất** trong đơn
+  (ngày tăng dần, cùng ngày thì theo giờ nhận phòng). Đồng hồ **máy khách**, đọc tại lúc bấm nút.
+- Chưa tới giờ: “Khung giờ … sẽ bắt đầu sau **X**”; đã qua giờ nhận phòng: “đã qua giờ nhận
+  phòng **X**”. Khung **qua đêm** (18:00–06:00) vẫn tính theo giờ nhận phòng và dùng câu “đã qua
+  giờ nhận phòng”, **không** nói “khung giờ đã kết thúc”.
+- Chỉ **cảnh báo**: nút **Xác nhận & thanh toán** luôn tạo đơn như cũ; BE vẫn chỉ chặn ngày quá
+  khứ/quá 60 ngày, **không** thêm kiểm giờ (`DP-02`).
+- Đơn nhiều khung giờ: cửa sổ nói về khung sớm nhất, thêm dòng “Và N khung giờ khác trong đơn.”
+- `kg_checkin` hỏng ⇒ không hiện câu đếm ngược, vẫn cho đặt.
+- Ngày của khung sớm nhất **< hôm nay** (trang mở từ hôm trước) ⇒ chỉ còn nút **Quay lại chọn
+  giờ**, không gửi đơn (BE cũng trả `422 Ngày không được trước hôm nay`).
+- Hàm thuần: `frontend/src/components/khachhang/phongLichGia.js` → `khungGioSomNhat()`,
+  `moTaKhoangThoiGian()`; giao diện: `frontend/src/components/datphong/XacNhanKhungGio.jsx`
+  (chỉ nhận props — `FE-CP-01`).
+- Định dạng thời lượng: `≥ 1 ngày` → “X ngày Y giờ”; `≥ 1 giờ` → “X giờ Y phút”; `< 1 giờ` →
+  “X phút”; `< 1 phút` → “dưới 1 phút”.
 
 ## §7. Luồng thay thế
 
@@ -117,6 +148,9 @@ Dữ liệu vẫn ghi đủ hai giá xuống `chitiethd_phong`/`chitiethd_dvks` 
 | E5 | 409 | `CONFLICT` | Hết phòng hoặc hết suất dịch vụ | "Khung giờ này đã hết phòng" / "Dịch vụ ngày 20/12 đã hết suất" |
 | E6 | 401 | `UNAUTHORIZED` | Thiếu/hết hạn token | "Vui lòng đăng nhập" |
 
+Cửa sổ xác nhận khung giờ **không** có mã lỗi riêng: lỗi phát sinh khi tạo đơn dùng đúng bảng
+trên, cửa sổ đóng lại và message hiện trong form (§6 bước 11).
+
 ## §9. Ánh xạ code
 
 | Lớp | File / hàm |
@@ -126,7 +160,7 @@ Dữ liệu vẫn ghi đủ hai giá xuống `chitiethd_phong`/`chitiethd_dvks` 
 | Service | `backend/src/services/khachhang/datPhongService.js` — `taoDon` |
 | Model | `backend/src/models/khachhang/datPhongModel.js` |
 | Validator | `backend/src/validators/khachhang/datPhongValidator.js` — `validateTaoDon` |
-| Frontend | `ChiTietPhong.jsx` → `KhoiDatPhong.jsx` (nút) → `FormDatPhong.jsx` (popup) → `ThanhToanQR.jsx` (QR ngay sau khi tạo đơn) → `services/khachhang/datPhongService.js` + `services/khachhang/thanhToanService.js`; `pages/khachhang/Login.jsx` + `Register.jsx` đọc `state.from` |
+| Frontend | `ChiTietPhong.jsx` → `KhoiDatPhong.jsx` (nút) → `FormDatPhong.jsx` (popup) → `XacNhanKhungGio.jsx` (cửa sổ xác nhận khung giờ; hàm thuần `khungGioSomNhat`, `moTaKhoangThoiGian` ở `khachhang/phongLichGia.js`) → `ThanhToanQR.jsx` (QR ngay sau khi tạo đơn) → `services/khachhang/datPhongService.js` + `services/khachhang/thanhToanService.js`; `pages/khachhang/Login.jsx` + `Register.jsx` đọc `state.from` |
 
 ## §10. Tiêu chí nghiệm thu
 
@@ -139,13 +173,27 @@ Dữ liệu vẫn ghi đủ hai giá xuống `chitiethd_phong`/`chitiethd_dvks` 
 - [ ] Tạo đơn xong, popup hiện **ngay** mã QR của đơn vừa tạo — khách không phải vào “Tài khoản của tôi” rồi bấm **Thanh toán QR**.
 - [ ] Chưa chuyển khoản thì **chưa** hiện “Đặt phòng thành công”; đóng hộp thoại ⇒ đơn `TTD02`, tồn phòng/dịch vụ hoàn lại, ô giá chọn lại được.
 - [ ] Webhook xác nhận đủ tiền ⇒ popup đổi sang **Đặt phòng thành công** + nút “Xem đơn vừa đặt”; đơn ở `DA_THANH_TOAN`.
+- [ ] Bấm **Đặt phòng** trong form ⇒ hiện cửa sổ **Xác nhận khung giờ** và **chưa** có request
+  `POST /api/auth/customer/orders`; bấm **Quay lại chọn giờ** (hoặc `Esc`) ⇒ về form, dữ liệu đã
+  nhập còn nguyên, chưa có đơn.
+- [ ] Chọn khung **đang trong giờ** của hôm nay ⇒ câu “đã qua giờ nhận phòng X”; chọn khung **chưa
+  tới** ⇒ “sẽ bắt đầu sau X”; đơn nhiều ô ⇒ thêm dòng “Và N khung giờ khác trong đơn.”
+- [ ] Bấm **Xác nhận & thanh toán** ⇒ tạo đơn và hiện QR như trước; đóng QR khi chưa trả ⇒ đơn
+  `TTD02`, tồn hoàn lại.
+- [ ] Đổi giờ máy khách về trước giờ nhận phòng ⇒ câu chữ đổi từ “đã qua” sang “sẽ bắt đầu sau”
+  (đồng hồ máy khách, `DP-01`); đơn vẫn hợp lệ như cũ.
 
 ## §11. Chênh lệch với code hiện tại
 
 - `POST /api/auth/customer/orders` là endpoint mới; trước đây chưa có đơn đặt phòng nào.
 - Popup trước đây báo **“Đơn … đã được ghi nhận”** ngay khi tạo đơn; nay đổi thành **mở QR ngay** và chỉ báo **Đặt phòng thành công** khi tiền về (chốt 16/12/2026). `message` của API đổi thành `Đã giữ phòng, chờ thanh toán` cho khớp nghĩa; shape `data` không đổi.
 - `cross-check` tồn: trần phòng tính **trước** transaction nên nếu khách sạn đổi `so_luong` đúng lúc đặt thì có thể lệch 1 nhịp; chấp nhận (chặn bán âm vẫn đúng ở tầng UPSERT).
+- Thêm bước **cảnh báo khung giờ** trước khi tạo đơn (chốt 17/12/2026): chỉ ở FE, **không** đổi
+  input/output API, **không** đổi CSDL, **không** thêm kiểm giờ ở BE (`DP-02`).
 
 ## §12. Câu hỏi mở
 
-- Không có.
+- Chốt 17/12/2026: mốc trễ = **giờ nhận phòng**; **chỉ cảnh báo**, không chặn; cửa sổ đặt
+  **sau form, trước khi tạo đơn**; hiện với **mọi đơn**; nói về **khung sớm nhất**; tính bằng
+  **đồng hồ máy khách** (không đổi API).
+- Không còn câu hỏi mở.

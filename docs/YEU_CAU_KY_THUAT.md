@@ -1184,6 +1184,22 @@ mới phải duyệt lại. Quy tắc áp dụng **thống nhất** cho mọi đ
 | BE-BR-05c | Đường ghi phải kiểm tra trạng thái **trong cùng transaction** với dữ liệu vừa sửa; lỗi giữa chừng ⇒ rollback cả dữ liệu và trạng thái. |
 | BE-BR-05d | Không dùng điều kiện “khác `TTDP02`” để quyết định ghi trạng thái — điều kiện đó đẩy `TTDP01`/`TTDP04` sang Chờ duyệt ngoài ý muốn. Mọi nơi phải gọi `phaiDuyetLai(current)`. |
 
+### 7.18. Cảnh báo khung giờ trước khi tạo đơn — `DP-01..DP-06`
+
+Chốt 17/12/2026: trước khi hiện mã QR, khách phải thấy khung giờ của đơn so với **bây giờ**.
+Hợp đồng chi tiết: `docs/use-cases/UC-KH-DATPHONG-03.md` §6.1. Hàm thuần:
+`frontend/src/components/khachhang/phongLichGia.js` → `khungGioSomNhat()`, `moTaKhoangThoiGian()`;
+giao diện `frontend/src/components/datphong/XacNhanKhungGio.jsx`.
+
+| Mã | Quy tắc |
+|---|---|
+| DP-01 | Mốc so sánh là **giờ nhận phòng** (`khung_gio.kg_checkin`) của khung **sớm nhất** trong đơn (ngày tăng dần, cùng ngày thì theo giờ nhận phòng). Đọc **đồng hồ máy khách** tại lúc bấm nút — không đọc lúc mở form, không gọi API lấy giờ server. |
+| DP-02 | **Chỉ cảnh báo, không chặn**: đã qua giờ nhận phòng vẫn tạo được đơn. BE giữ nguyên `validateTaoDon` (chỉ chặn ngày trước hôm nay / quá 60 ngày); không thêm cột, không thêm kiểm giờ ở BE. |
+| DP-03 | Cửa sổ đứng **giữa form liên hệ và `POST /api/auth/customer/orders`**: chưa tạo đơn, chưa giữ tồn. `Esc`/bấm nền/nút **Quay lại chọn giờ** = về form, giữ dữ liệu đã nhập; chỉ nút **Xác nhận & thanh toán** mới gọi API. |
+| DP-04 | Hiện với **mọi đơn**; câu chữ nói về **khung sớm nhất** + dòng “Và N khung giờ khác trong đơn.” Khung qua đêm dùng câu “đã qua giờ nhận phòng”, **không** nói “khung giờ đã kết thúc”. |
+| DP-05 | `kg_checkin` hỏng ⇒ không hiện câu đếm ngược, vẫn cho đặt. Ngày khung sớm nhất **< hôm nay** ⇒ chỉ còn nút **Quay lại chọn giờ** (BE cũng trả `422`). Định dạng: `≥ 1 ngày` → “X ngày Y giờ”, `≥ 1 giờ` → “X giờ Y phút”, `< 1 giờ` → “X phút”, `< 1 phút` → “dưới 1 phút”. |
+| DP-06 | Không thêm thư viện; hàm thuần ở FE + component `XacNhanKhungGio.jsx` **chỉ nhận props** (`FE-CP-01`); dùng `CenterModal` (`FE-RSP-22/23`), `autoFocus` nút chính (`A11Y-04`). Không đổi hợp đồng API, không đổi CSDL. |
+
 ## 8. Quy tắc Frontend
 
 ### 8.1. `axiosClient`

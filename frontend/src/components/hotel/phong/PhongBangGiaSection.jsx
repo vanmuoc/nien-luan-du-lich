@@ -4,7 +4,7 @@ import { khungGioService } from "../../../services/san/khungGioService";
 import { AuthContext } from "../../../contexts/AuthContext";
 import { useConfirm } from "../../../contexts/ConfirmContext";
 import { moTaPhong } from "../../../utils/nhanPhong";
-import { ngayVn, tongHopGiaMacDinh } from "../../../utils/giaHieuLuc";
+import { ngayVn, giaMacDinhTaiNgay, giaMacDinhHenSauNgay } from "../../../utils/giaHieuLuc";
 import {
   Modal,
   PriceInput,
@@ -28,10 +28,9 @@ const EMPTY_KG = { kg_ten: "", kg_checkin: "", kg_checkout: "" };
 // ✅ Đã giữ nguyên helper xử lý ngày
 const formatDateVN = (d) => {
   if (!d) return "";
-  if (typeof d === "string") {
-    const [y, m, day] = d.split("T")[0].split("-");
-    if (y && m && day) return `${day}/${m}/${y}`;
-  }
+  const ymd = ymdLocal(d);
+  const [y, m, day] = ymd.split("-");
+  if (y && m && day) return `${day}/${m}/${y}`;
   return new Date(d).toLocaleDateString("vi-VN");
 };
 
@@ -49,6 +48,14 @@ const ymdLocal = (value) => {
   if (Number.isNaN(date.getTime())) return String(value).slice(0, 10);
   const pad = (n) => String(n).padStart(2, "0");
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+};
+
+const theoKhungGio = (rows) => {
+  const map = new Map();
+  (rows || []).forEach((row) => {
+    if (row?.kg_ma) map.set(row.kg_ma, row);
+  });
+  return map;
 };
 
 const groupByDateRange = (rows) => {
@@ -122,6 +129,8 @@ const PhongBangGiaSection = ({
   const [saving, setSaving] = useState(false);
 
   const [ngayApDung, setNgayApDung] = useState(todayYmd);
+  /** Giá người dùng nhập cho các khung giờ tại `ngayApDung` (chưa lưu). */
+  const [giaNhap, setGiaNhap] = useState({});
 
   const [dotOpen, setDotOpen] = useState(false);
   const [dotData, setDotData] = useState(EMPTY_DOT);
@@ -153,6 +162,26 @@ const PhongBangGiaSection = ({
   );
   const lichSuGrouped = useMemo(() => groupByDateRange(lichSuGia), [lichSuGia]);
 
+  /** Dòng giá đang phủ ngày áp dụng và dòng hẹn bắt đầu sau ngày đó, theo khung giờ. */
+  const giaTaiNgay = useMemo(
+    () => theoKhungGio(giaMacDinhTaiNgay(lichSuGia, ngayApDung)),
+    [lichSuGia, ngayApDung],
+  );
+  const giaHenSauNgay = useMemo(
+    () => theoKhungGio(giaMacDinhHenSauNgay(lichSuGia, ngayApDung)),
+    [lichSuGia, ngayApDung],
+  );
+  /** Giá đang bán hôm nay — mốc so sánh cho bảng đợt giá đặc biệt. */
+  const giaBanHomNay = useMemo(
+    () => theoKhungGio(giaMacDinhTaiNgay(lichSuGia, todayYmd())),
+    [lichSuGia],
+  );
+  /** Khung giờ còn hẹn giá bắt đầu sau hôm nay (banner đầu thẻ). */
+  const giaHenSauNgayHomNay = useMemo(
+    () => theoKhungGio(giaMacDinhHenSauNgay(lichSuGia, todayYmd())),
+    [lichSuGia],
+  );
+
   const kgNameMap = useMemo(() => {
     const m = {};
     khungGios.forEach((kg) => (m[kg.kg_ma] = kg.kg_ten));
@@ -162,11 +191,37 @@ const PhongBangGiaSection = ({
   const slotLabel = (kg) =>
     `${fmtTimeShort(kg.kg_checkin)} - ${fmtTimeShort(kg.kg_checkout)}`;
 
-  /** Khung giờ đang có dòng giá hẹn áp dụng từ ngày mai trở đi. */
-  const laChoApDung = (kgMa) => {
-    const batDau = giaMacDinh?.[kgMa]?.gp_ngaybatdau;
-    return Boolean(batDau) && String(batDau).slice(0, 10) > todayYmd();
+  /**
+   * Giá đang áp dụng tại `ngayApDung` — nguồn khởi tạo cho ô nhập giá.
+   * `giaMacDinh` chỉ giữ **dòng đang mở** nên có thể là giá hẹn tương lai; đọc từ
+   * `lichSuGia` để ô nhập luôn khớp giá bán thật của ngày đã chọn.
+   */
+  const giaNhapCua = (kgMa) => {
+    if (giaNhap[kgMa] !== undefined) return giaNhap[kgMa];
+    const row = giaTaiNgay.get(kgMa);
+    return row ? String(Math.round(Number(row.gp_giathue))) : "";
   };
+
+  const datGiaNhap = (kgMa, value) =>
+    setGiaNhap((prev) => ({ ...prev, [kgMa]: value }));
+
+  /** Khung giờ đã có dòng hẹn bắt đầu **sau** ngày áp dụng. */
+  const giaHenCua = (kgMa) => giaHenSauNgay.get(kgMa) || null;
+
+  /** Khung giờ chưa có giá bán tại ngày áp dụng (chỉ có dòng hẹn tương lai). */
+  const chuaCoGiaTaiNgay = (kgMa) => !giaTaiNgay.has(kgMa);
+
+  /** Khung giờ sẽ được chèn giá bán trước khi lưu. */
+  const seChenTruoc = useMemo(
+    () =>
+      activeKhungGios.filter((kg) => {
+        if (giaTaiNgay.has(kg.kg_ma) || !giaHenSauNgay.has(kg.kg_ma)) return false;
+        const nhap = giaNhap[kg.kg_ma];
+        const gia = nhap !== undefined ? nhap : 0;
+        return Number(gia) > 0;
+      }),
+    [activeKhungGios, giaTaiNgay, giaHenSauNgay, giaNhap],
+  );
 
   /**
    * "Tồn kho" của phòng đại diện = số phòng vật lý của nhóm (`children.length`).
@@ -217,13 +272,13 @@ const PhongBangGiaSection = ({
 
     setSaving(true);
     try {
-      const dataToSave = Object.keys(giaMacDinh)
-        .map((kg_ma) => ({
-          kg_ma,
-          gp_giathue: Number(giaMacDinh[kg_ma]?.gp_giathue || 0),
+      const dataToSave = activeKhungGios
+        .map((kg) => ({
+          kg_ma: kg.kg_ma,
+          gp_giathue: Number(giaNhapCua(kg.kg_ma) || 0),
           // Backend vẫn tự tính lại (`soLuongMacDinh`), gửi đúng số đang hiện
           // để payload không nói một đằng giao diện hiện một nẻo.
-          so_luong: tonKhoCuaKhung(kg_ma),
+          so_luong: tonKhoCuaKhung(kg.kg_ma),
         }))
         .filter((item) => item.gp_giathue > 0);
 
@@ -232,14 +287,18 @@ const PhongBangGiaSection = ({
         return;
       }
 
-      await giaPhongService.saveGiaMacDinh(
+      const ketQua = await giaPhongService.saveGiaMacDinh(
         phong.phong_ma,
         dataToSave,
         ngayApDung,
       );
+      const soChenTruoc = Number(ketQua?.so_chen_truoc) || 0;
       showToast(
-        `Đã lưu bảng giá mặc định cho ${dataToSave.length} khung giờ.`,
+        soChenTruoc > 0
+          ? `Đã lưu bảng giá mặc định cho ${dataToSave.length} khung giờ, thêm giá bán trước cho ${soChenTruoc} khung giờ.`
+          : `Đã lưu bảng giá mặc định cho ${dataToSave.length} khung giờ.`,
       );
+      setGiaNhap({});
       setIsPopupOpen(false);
 
       if (refreshGiaMacDinh) await refreshGiaMacDinh();
@@ -396,16 +455,29 @@ const PhongBangGiaSection = ({
 
   // Tổng hợp theo luật backend: "hiệu lực hôm nay" tách khỏi "hẹn áp dụng tương lai"
   // để thẻ này không báo "đã có giá" trong khi nút Gửi duyệt còn thiếu bảng giá.
-  const tongHopGia = useMemo(
-    () =>
-      tongHopGiaMacDinh(
-        Object.fromEntries(
-          activeKhungGios.map((kg) => [kg.kg_ma, giaMacDinh[kg.kg_ma]]),
-        ),
-      ),
-    [activeKhungGios, giaMacDinh],
-  );
-  const soKhungGioDaDatGia = tongHopGia.soHieuLuc + tongHopGia.soChoApDung;
+  // Đếm trên **lichSuGia** (mọi dòng giá), không trên `giaMacDinh` (chỉ dòng đang mở):
+  // phòng vừa được chèn giá bán trước vẫn còn dòng hẹn 20/12, nhưng hôm nay đã có giá.
+  const tongHopGia = useMemo(() => {
+    const activeMas = activeKhungGios.map((kg) => kg.kg_ma);
+    const henRows = activeMas
+      .map((kgMa) => giaHenSauNgayHomNay.get(kgMa))
+      .filter(Boolean);
+    return {
+      soHieuLuc: activeMas.filter((kgMa) => giaBanHomNay.has(kgMa)).length,
+      soChoApDung: henRows.length,
+      soDaDatGia: activeMas.filter(
+        (kgMa) => giaBanHomNay.has(kgMa) || giaHenSauNgayHomNay.has(kgMa),
+      ).length,
+      ngayChoApDung:
+        henRows
+          // `gp_ngaybatdau` của pg là ISO (nửa đêm giờ VN = 17:00Z hôm trước) nên phải
+          // đổi theo giờ địa phương; cắt 10 ký tự sẽ lùi một ngày.
+          .map((row) => ymdLocal(row.gp_ngaybatdau))
+          .filter(Boolean)
+          .sort()[0] || "",
+    };
+  }, [activeKhungGios, giaBanHomNay, giaHenSauNgayHomNay]);
+  const soKhungGioDaDatGia = tongHopGia.soDaDatGia;
 
   return (
     <section>
@@ -450,7 +522,11 @@ const PhongBangGiaSection = ({
         ) : (
           <button
             type="button"
-            onClick={() => setIsPopupOpen(true)}
+            onClick={() => {
+              // Mở lại: nạp giá từ dữ liệu hiện tại của ngày đang chọn.
+              setGiaNhap({});
+              setIsPopupOpen(true);
+            }}
             className={primaryBtnCls}
           >
             <span className="material-symbols-outlined text-[18px]">tune</span>
@@ -542,19 +618,28 @@ const PhongBangGiaSection = ({
                       Ngày bắt đầu áp dụng giá mới
                     </label>
                     <p className="text-xs text-slate-500 mt-1">
-                      Giá mới có hiệu lực từ ngày đã chọn; giá cũ đóng lại từ
-                      ngày liền trước. Khung giờ đang hẹn giá (nhãn{" "}
-                      <span className="font-semibold text-amber-600">
-                        Chờ áp dụng
-                      </span>
-                      ) chỉ đổi số tiền, giữ nguyên ngày hẹn.
+                      Giá nhập bên dưới là giá bán <span className="font-semibold text-slate-700">từ ngày đã chọn</span>.
+                      Khung giờ chưa có giá bán tại ngày đó mà đang hẹn giá từ
+                      ngày sau sẽ được <span className="font-semibold text-slate-700">thêm giá bán trước</span>,
+                      giá hẹn giữ nguyên.
                     </p>
+                    {seChenTruoc.length > 0 && (
+                      <p className="mt-1 text-xs font-semibold text-emerald-700">
+                        Sẽ thêm giá bán trước cho:{" "}
+                        {seChenTruoc.map((kg) => kg.kg_ten).join(", ")}
+                      </p>
+                    )}
                   </div>
                   <input
                     type="date"
                     value={ngayApDung}
                     min={todayYmd()}
-                    onChange={(e) => setNgayApDung(e.target.value)}
+                    onChange={(e) => {
+                      setNgayApDung(e.target.value);
+                      // Đổi ngày ⇒ nạp lại giá bán của ngày mới, không giữ số đã nhập
+                      // của ngày cũ (mỗi ngày là một mức giá khác nhau).
+                      setGiaNhap({});
+                    }}
                     className="border border-slate-200 rounded-lg px-3 py-2 text-sm focus:border-blue-500 outline-none w-full sm:w-auto sm:shrink-0"
                   />
                 </div>
@@ -676,12 +761,22 @@ const PhongBangGiaSection = ({
                                 </button>
                               )}
                             </div>
-                            {laChoApDung(kg.kg_ma) && (
+                            {giaHenCua(kg.kg_ma) && (
                               <span className="mt-0.5 block text-[11px] font-semibold text-amber-600">
                                 Chờ áp dụng từ{" "}
-                                {formatDateVN(giaMacDinh[kg.kg_ma].gp_ngaybatdau)}
+                                {formatDateVN(giaHenCua(kg.kg_ma).gp_ngaybatdau)}
+                                {Number(giaHenCua(kg.kg_ma).gp_giathue) > 0
+                                  ? ` · ${formatVnd(giaHenCua(kg.kg_ma).gp_giathue)} đ`
+                                  : ""}
                               </span>
                             )}
+                            {chuaCoGiaTaiNgay(kg.kg_ma) &&
+                              !isReadOnly &&
+                              Number(giaNhapCua(kg.kg_ma)) <= 0 && (
+                                <span className="mt-0.5 block text-[11px] font-semibold text-amber-600">
+                                  Chưa có giá bán từ ngày đã chọn
+                                </span>
+                              )}
                           </td>
                           <td className="px-4 py-2 text-slate-500">
                             {slotLabel(kg)}
@@ -689,23 +784,17 @@ const PhongBangGiaSection = ({
                           <td className="px-4 py-2">
                             {isReadOnly ? (
                               <div className="text-right font-semibold text-blue-600 pr-2">
-                                {formatVnd(giaMacDinh[kg.kg_ma]?.gp_giathue)} đ
+                                {Number(giaNhapCua(kg.kg_ma)) > 0
+                                  ? `${formatVnd(giaNhapCua(kg.kg_ma))} đ`
+                                  : "Chưa có giá"}
                               </div>
                             ) : (
                               <div className="flex items-center gap-1 rounded border border-slate-200 bg-white px-2 py-1 focus-within:border-blue-500 focus-within:ring-1 focus-within:ring-blue-500/30">
                                 <PriceInput
-                                  value={giaMacDinh[kg.kg_ma]?.gp_giathue}
-                                  onChange={(v) =>
-                                    setGiaMacDinh((prev) => ({
-                                      ...prev,
-                                      [kg.kg_ma]: {
-                                        ...prev[kg.kg_ma],
-                                        gp_giathue: v,
-                                      },
-                                    }))
-                                  }
+                                  value={giaNhapCua(kg.kg_ma)}
+                                  onChange={(v) => datGiaNhap(kg.kg_ma, v)}
                                   className="w-full bg-transparent text-right font-semibold text-blue-600 focus:outline-none placeholder:font-normal placeholder:text-[11px] placeholder:text-slate-400"
-                                  placeholder="Giữ giá cũ"
+                                  placeholder="Nhập giá bán"
                                 />
                                 <span className="text-xs text-slate-400">
                                   đ
@@ -1137,7 +1226,9 @@ const PhongBangGiaSection = ({
             </h4>
             <div className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white">
               {activeKhungGios.map((kg) => {
-                const giaHienTai = Number(giaMacDinh[kg.kg_ma]?.gp_giathue);
+                const giaHienTai = Number(
+                  giaBanHomNay.get(kg.kg_ma)?.gp_giathue,
+                );
                 return (
                   <div
                     key={kg.kg_ma}

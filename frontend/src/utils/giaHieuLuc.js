@@ -67,6 +67,58 @@ export const giaChoApDung = (row, homNay = homNayYmd()) => {
 };
 
 /**
+ * Dòng giá mặc định **phủ một ngày bất kỳ**, mỗi khung giờ lấy dòng bắt đầu muộn nhất.
+ *
+ * @param {Array<object>} [lichSuGia] `lichSuGia` của hook `usePhongGia`.
+ * @param {string} [ngay] `YYYY-MM-DD`
+ * @returns {Array<object>} dòng `MẶC ĐỊNH` có `gp_giathue > 0` và
+ *   `gp_ngaybatdau <= ngay <= gp_ngayketthuc`.
+ */
+export const giaMacDinhTaiNgay = (lichSuGia = [], ngay = homNayYmd()) => {
+  const moc = ymdTu(ngay) || homNayYmd();
+  const theoKhungGio = new Map();
+  for (const row of Array.isArray(lichSuGia) ? lichSuGia : []) {
+    if (row?.gp_ten_dot !== "MẶC ĐỊNH") continue;
+    if (!(Number(row?.gp_giathue) > 0)) continue;
+    const batDau = ymdTu(row?.gp_ngaybatdau);
+    if (batDau && batDau > moc) continue;
+    const ketThuc = ymdTu(row?.gp_ngayketthuc);
+    if (ketThuc && ketThuc < moc) continue;
+
+    const cu = theoKhungGio.get(row.kg_ma);
+    if (!cu || (batDau || "") >= (ymdTu(cu.gp_ngaybatdau) || "")) {
+      theoKhungGio.set(row.kg_ma, row);
+    }
+  }
+  return Array.from(theoKhungGio.values());
+};
+
+/**
+ * Dòng giá mặc định **hẹn áp dụng sau** một ngày, mỗi khung giờ lấy dòng sớm nhất.
+ * Đây là dòng mà lần lưu tại ngày đó sẽ giữ nguyên và chèn giá bán trước.
+ *
+ * @param {Array<object>} [lichSuGia]
+ * @param {string} [ngay] `YYYY-MM-DD`
+ * @returns {Array<object>}
+ */
+export const giaMacDinhHenSauNgay = (lichSuGia = [], ngay = homNayYmd()) => {
+  const moc = ymdTu(ngay) || homNayYmd();
+  const theoKhungGio = new Map();
+  for (const row of Array.isArray(lichSuGia) ? lichSuGia : []) {
+    if (row?.gp_ten_dot !== "MẶC ĐỊNH") continue;
+    if (!(Number(row?.gp_giathue) > 0)) continue;
+    const batDau = ymdTu(row?.gp_ngaybatdau);
+    if (!batDau || batDau <= moc) continue;
+
+    const cu = theoKhungGio.get(row.kg_ma);
+    if (!cu || batDau < ymdTu(cu.gp_ngaybatdau)) {
+      theoKhungGio.set(row.kg_ma, row);
+    }
+  }
+  return Array.from(theoKhungGio.values());
+};
+
+/**
  * Dòng giá mặc định **đang hiệu lực** tại `homNay`, mỗi khung giờ lấy dòng bắt đầu muộn nhất.
  *
  * @param {Array<{ kg_ma?: string, gp_giathue?: number|string, gp_ten_dot?: string, gp_ngaybatdau?: string|null, gp_ngayketthuc?: string|null }>} [lichSuGia]
@@ -74,23 +126,8 @@ export const giaChoApDung = (row, homNay = homNayYmd()) => {
  * @param {string} [homNay] `YYYY-MM-DD`
  * @returns {Array<object>} dòng `MẶC ĐỊNH` có `gp_giathue > 0` và `gp_ngaybatdau <= homNay <= gp_ngayketthuc`.
  */
-export const giaMacDinhDangHieuLuc = (lichSuGia = [], homNay = homNayYmd()) => {
-  const theoKhungGio = new Map();
-  for (const row of Array.isArray(lichSuGia) ? lichSuGia : []) {
-    if (row?.gp_ten_dot !== "MẶC ĐỊNH") continue;
-    if (!(Number(row?.gp_giathue) > 0)) continue;
-    const batDau = ymdTu(row?.gp_ngaybatdau);
-    if (batDau && batDau > homNay) continue;
-    const ketThuc = ymdTu(row?.gp_ngayketthuc);
-    if (ketThuc && ketThuc < homNay) continue;
-
-    const cu = theoKhungGio.get(row.kg_ma);
-    if (!cu || (ymdTu(row.gp_ngaybatdau) || "") >= (ymdTu(cu.gp_ngaybatdau) || "")) {
-      theoKhungGio.set(row.kg_ma, row);
-    }
-  }
-  return Array.from(theoKhungGio.values());
-};
+export const giaMacDinhDangHieuLuc = (lichSuGia = [], homNay = homNayYmd()) =>
+  giaMacDinhTaiNgay(lichSuGia, homNay);
 
 /** Số khung giờ có giá mặc định đang hiệu lực tại `homNay` (cùng luật `phongModel.getHoSo`). */
 export const soGiaHieuLucHomNay = (lichSuGia, homNay = homNayYmd()) =>

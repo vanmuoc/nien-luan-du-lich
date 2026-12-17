@@ -202,12 +202,16 @@ const QuanLyTatCaPhong = () => {
     const soPhong = data?.so_phong || payload.phongMas.length;
     const soCapNhat = data?.so_cap_nhat || 0;
     const soGiuNguyen = data?.so_giu_nguyen || 0;
+    const soChenTruoc = data?.so_chen_truoc || 0;
     const message =
       soCapNhat === 0
         ? `Không có thay đổi: ${soGiuNguyen} phòng đã có đúng giá này.`
-        : `Đã cập nhật ${soCapNhat}/${soPhong} phòng${
-            soGiuNguyen > 0 ? `, ${soGiuNguyen} phòng đã có giá này` : ""
-          }.`;
+        : `Đã cập nhật ${soCapNhat}/${soPhong} phòng` +
+          (soChenTruoc > 0
+            ? `, ${soChenTruoc} phòng được thêm giá bán trước`
+            : "") +
+          (soGiuNguyen > 0 ? `, ${soGiuNguyen} phòng đã có giá này` : "") +
+          ".";
     showToast(message, soCapNhat > 0 ? "success" : "info");
     refreshAfterBulk();
     return data;

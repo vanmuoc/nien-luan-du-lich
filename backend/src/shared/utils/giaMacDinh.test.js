@@ -1,68 +1,162 @@
 // src/shared/utils/giaMacDinh.test.js
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { planMacDinhSave } = require('./giaMacDinh');
+const { applyMacDinhSave, findCoverNext, planMacDinhSave } = require('./giaMacDinh');
 
-const HOM_NAY = '2026-12-14';
+const HOM_NAY = '2026-12-17';
 
-test('giaMacDinh: chưa có dòng đang mở ⇒ chèn mới', () => {
-  assert.equal(
-    planMacDinhSave({ openStart: null, ngayApDung: HOM_NAY, today: HOM_NAY }),
-    'insert'
+/** Model giả: ghi lại thứ tự + tham số các lần ghi. */
+function stubModel() {
+  const calls = [];
+  return {
+    calls,
+    updateMacDinhTaiNgay: async (client, params) => calls.push(['update', params]),
+    closeMacDinhTruocNgay: async (client, params) => calls.push(['close', params]),
+    insertMacDinh: async (client, params) => calls.push(['insert', params]),
+  };
+}
+
+test('giaMacDinh: chưa có dòng nào ⇒ chèn dòng mở từ ngày áp dụng', () => {
+  assert.deepEqual(planMacDinhSave({ ngayApDung: HOM_NAY, today: HOM_NAY }), {
+    action: 'insert',
+    ngay_ket_thuc: null,
+  });
+});
+
+test('giaMacDinh: chỉ có dòng hẹn 20/12 ⇒ chèn giá bán trước tới 19/12, giữ dòng hẹn', () => {
+  // Ca thật P0000009/P0000019: hôm nay 17/12, mọi khung giờ chỉ có giá hẹn từ 18–20/12.
+  assert.deepEqual(
+    planMacDinhSave({ nextStart: '2026-12-20', ngayApDung: HOM_NAY, today: HOM_NAY }),
+    { action: 'insert_before', ngay_ket_thuc: '2026-12-19' }
+  );
+  assert.deepEqual(
+    planMacDinhSave({ nextStart: '2026-12-18', ngayApDung: HOM_NAY, today: HOM_NAY }),
+    { action: 'insert_before', ngay_ket_thuc: '2026-12-17' }
   );
 });
 
-test('giaMacDinh: giá hẹn áp dụng tương lai (17/12) ⇒ ghi đè, không sinh lịch sử', () => {
-  // Ca thật AA.101: đang hẹn 5.000.000 từ 17/12, hôm nay 14/12.
-  assert.equal(
-    planMacDinhSave({ openStart: '2026-12-17', ngayApDung: '2026-12-14', today: HOM_NAY }),
-    'overwrite'
+test('giaMacDinh: dòng phủ bắt đầu đúng ngày áp dụng ⇒ ghi đè số tiền', () => {
+  assert.deepEqual(
+    planMacDinhSave({
+      cover: { bat_dau: HOM_NAY, ket_thuc: HOM_NAY },
+      ngayApDung: HOM_NAY,
+      today: HOM_NAY,
+    }),
+    { action: 'overwrite', ngay_ket_thuc: HOM_NAY }
   );
-  assert.equal(
-    planMacDinhSave({ openStart: '2026-12-17', ngayApDung: '2026-12-17', today: HOM_NAY }),
-    'overwrite'
-  );
-});
-
-test('giaMacDinh: dòng đang mở bắt đầu hôm nay ⇒ ghi đè', () => {
-  assert.equal(
-    planMacDinhSave({ openStart: '2026-12-14', ngayApDung: '2026-12-14', today: HOM_NAY }),
-    'overwrite'
-  );
-});
-
-test('giaMacDinh: ngày áp dụng sau ngày bắt đầu ⇒ đóng dòng cũ rồi chèn dòng mới', () => {
-  // Giá đang hiệu lực từ 01/12, đổi từ 20/12: giữ 01/12–19/12 trong lịch sử.
-  assert.equal(
-    planMacDinhSave({ openStart: '2026-12-01', ngayApDung: '2026-12-20', today: HOM_NAY }),
-    'replace'
-  );
-  // Giá hẹn 17/12, đổi từ 20/12: giữ 17/12–19/12 rồi mới đổi.
-  assert.equal(
-    planMacDinhSave({ openStart: '2026-12-17', ngayApDung: '2026-12-20', today: HOM_NAY }),
-    'replace'
+  assert.deepEqual(
+    planMacDinhSave({
+      cover: { bat_dau: HOM_NAY, ket_thuc: null },
+      ngayApDung: HOM_NAY,
+      today: HOM_NAY,
+    }),
+    { action: 'overwrite', ngay_ket_thuc: null }
   );
 });
 
-test('giaMacDinh: dòng đã có hiệu lực từ quá khứ mà ngày áp dụng không sau ⇒ chặn', () => {
-  assert.equal(
-    planMacDinhSave({ openStart: '2026-12-01', ngayApDung: '2026-12-01', today: HOM_NAY }),
-    'conflict'
+test('giaMacDinh: dòng phủ bắt đầu trước ngày áp dụng ⇒ tách, giữ ngày kết thúc cũ', () => {
+  assert.deepEqual(
+    planMacDinhSave({
+      cover: { bat_dau: '2026-12-01', ket_thuc: null },
+      ngayApDung: '2026-12-20',
+      today: HOM_NAY,
+    }),
+    { action: 'replace', ngay_ket_thuc: null }
   );
+  assert.deepEqual(
+    planMacDinhSave({
+      cover: { bat_dau: '2026-12-01', ket_thuc: '2026-12-31' },
+      ngayApDung: '2026-12-20',
+      today: HOM_NAY,
+    }),
+    { action: 'replace', ngay_ket_thuc: '2026-12-31' }
+  );
+});
+
+test('giaMacDinh: ngày áp dụng trước hôm nay ⇒ chặn, kể cả khi có dòng phủ', () => {
+  assert.equal(planMacDinhSave({ ngayApDung: '2026-12-16', today: HOM_NAY }).action, 'conflict');
   assert.equal(
-    planMacDinhSave({ openStart: '2026-12-01', ngayApDung: '2026-11-25', today: HOM_NAY }),
+    planMacDinhSave({
+      cover: { bat_dau: '2026-12-01', ket_thuc: null },
+      ngayApDung: '2026-12-16',
+      today: HOM_NAY,
+    }).action,
     'conflict'
   );
 });
 
 test('giaMacDinh: nhận Date từ pg, so sánh theo ngày địa phương', () => {
-  // 17/12 00:00 giờ VN = 16/12 17:00Z.
-  assert.equal(
+  assert.deepEqual(
     planMacDinhSave({
-      openStart: new Date(2026, 11, 17),
-      ngayApDung: '2026-12-14',
+      nextStart: new Date(2026, 11, 20),
+      ngayApDung: new Date(2026, 11, 17),
       today: HOM_NAY,
     }),
-    'overwrite'
+    { action: 'insert_before', ngay_ket_thuc: '2026-12-19' }
   );
+});
+
+test('findCoverNext: chọn dòng phủ bắt đầu muộn nhất và dòng kế tiếp', () => {
+  const rows = [
+    { gp_id: 1, gp_ngaybatdau: '2026-12-01', gp_ngayketthuc: '2026-12-16' },
+    { gp_id: 2, gp_ngaybatdau: '2026-12-17', gp_ngayketthuc: '2026-12-19' },
+    { gp_id: 3, gp_ngaybatdau: '2026-12-20', gp_ngayketthuc: null },
+    { gp_id: 4, gp_ngaybatdau: '2026-12-25', gp_ngayketthuc: null },
+  ];
+  const { cover, next } = findCoverNext(rows, HOM_NAY);
+  assert.equal(cover.gp_id, 2);
+  assert.equal(next.gp_id, 3);
+});
+
+test('findCoverNext: không có dòng phủ ⇒ cover null, next là dòng hẹn sớm nhất', () => {
+  const rows = [
+    { gp_id: 3, gp_ngaybatdau: '2026-12-20', gp_ngayketthuc: null },
+    { gp_id: 2, gp_ngaybatdau: '2026-12-18', gp_ngayketthuc: null },
+  ];
+  const { cover, next } = findCoverNext(rows, HOM_NAY);
+  assert.equal(cover, null);
+  assert.equal(next.gp_id, 2);
+});
+
+test('findCoverNext: dòng phủ không có ngày bắt đầu vẫn tính là phủ', () => {
+  const { cover } = findCoverNext([{ gp_id: 9, gp_ngaybatdau: null, gp_ngayketthuc: null }], HOM_NAY);
+  assert.equal(cover.gp_id, 9);
+});
+
+test('applyMacDinhSave: ghi đè chỉ UPDATE, chèn giá bán trước kèm ngày kết thúc', async () => {
+  const chenTruoc = stubModel();
+  await applyMacDinhSave(chenTruoc, {}, {
+    phong_ma: 'P1',
+    kg_ma: 'KG1',
+    ngay_ap_dung: HOM_NAY,
+    gp_giathue: 600000,
+    so_luong: 3,
+    plan: { action: 'insert_before', ngay_ket_thuc: '2026-12-19' },
+  });
+  assert.deepEqual(chenTruoc.calls.map((call) => call[0]), ['insert']);
+  assert.equal(chenTruoc.calls[0][1].ngay_ket_thuc, '2026-12-19');
+  assert.equal(chenTruoc.calls[0][1].so_luong, 3);
+
+  const ghiDe = stubModel();
+  await applyMacDinhSave(ghiDe, {}, {
+    phong_ma: 'P1',
+    kg_ma: 'KG1',
+    ngay_ap_dung: HOM_NAY,
+    gp_giathue: 600000,
+    so_luong: 3,
+    plan: { action: 'overwrite', ngay_ket_thuc: null },
+  });
+  assert.deepEqual(ghiDe.calls.map((call) => call[0]), ['update']);
+
+  const tach = stubModel();
+  await applyMacDinhSave(tach, {}, {
+    phong_ma: 'P1',
+    kg_ma: 'KG1',
+    ngay_ap_dung: '2026-12-20',
+    gp_giathue: 600000,
+    so_luong: 1,
+    plan: { action: 'replace', ngay_ket_thuc: null },
+  });
+  assert.deepEqual(tach.calls.map((call) => call[0]), ['close', 'insert']);
+  assert.equal(tach.calls[0][1].ngay_ket_thuc, '2026-12-19');
 });

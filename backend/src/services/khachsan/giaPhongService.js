@@ -3,14 +3,9 @@ const db = require('../../config/db');
 const GiaPhongModel = require('../../models/khachsan/giaPhongModel');
 const { TEN_DOT_MAC_DINH, STMDTL_MAC_DINH } = require('../../shared/constants/giaPhong');
 const { AppError } = require('../../shared/errors/AppError');
-const { formatDateOnly, previousDateOnly, nextDateOnly } = require('../../shared/utils/dateOnly');
-const { planMacDinhSave } = require('../../shared/utils/giaMacDinh');
+const { formatDateOnly } = require('../../shared/utils/dateOnly');
+const { applyMacDinhSave, findCoverNext, planMacDinhSave } = require('../../shared/utils/giaMacDinh');
 const { giaKhachTra } = require('../../shared/utils/giaKhachTra');
-
-/** Ngày (YYYY-MM-DD) liền trước `ngay`, dùng để đóng dòng giá cũ. */
-function previousDay(ngay) {
-  return previousDateOnly(ngay);
-}
 
 /** `dd/mm/yyyy` cho message lỗi. */
 function formatVnDate(ngay) {
@@ -90,17 +85,42 @@ const GiaPhongService = {
    *
    * - Khung giờ không gửi lên (bỏ khỏi bảng hoặc để trống giá) **giữ nguyên**
    *   giá đang áp dụng — chỉ ghi đúng các khung giờ có trong `dataArray`.
-   * - Dòng đang mở nhưng chưa có hiệu lực (bắt đầu từ hôm nay/tương lai) được
-   *   **ghi đè số tiền**, giữ nguyên ngày bắt đầu (xem `planMacDinhSave`).
-   * - Dòng đã có hiệu lực từ quá khứ: đóng bằng ngày liền trước ngày áp dụng
-   *   rồi chèn dòng mới; ngày áp dụng không sau ngày bắt đầu ⇒ `422`.
+   * - Luật chọn theo **dòng phủ ngày áp dụng** (`planMacDinhSave`): dòng phủ bắt
+   *   đầu đúng ngày ⇒ ghi đè số tiền; bắt đầu trước ⇒ tách rồi chèn dòng mới; chưa
+   *   có dòng phủ mà có dòng hẹn bắt đầu sau đó ⇒ **chèn giá bán trước**, giữ nguyên
+   *   dòng hẹn. Nhờ vậy phòng chỉ có giá hẹn tương lai vẫn có giá hiệu lực hôm nay.
+   * - Ngày áp dụng trước hôm nay ⇒ `422` (không sửa lịch sử giá đã bán).
    *
    * Toàn bộ phòng trong một transaction: lỗi giữa chừng thì rollback hết.
+   *
+   * @returns {Promise<{so_khung_gio:number, so_chen_truoc:number,
+   *   so_ghi_de:number, so_tach:number}>}
    */
   saveGiaMacDinh: async (ksMa, phongMa, dataArray, ngayBatDau) => {
     await requireOwnedRoom(ksMa, phongMa);
 
     const homNay = formatDateOnly();
+    const ngayApDung = formatDateOnly(ngayBatDau);
+    if (ngayApDung < homNay) {
+      throw AppError.validation([
+        {
+          field: 'ngayBatDau',
+          message: `Ngày áp dụng phải từ hôm nay (${formatVnDate(homNay)}) trở đi.`,
+        },
+      ]);
+    }
+
+    // Một khung giờ chỉ ghi một lần dù payload lỡ gửi trùng.
+    const theoKhungGio = new Map();
+    for (const item of dataArray) theoKhungGio.set(item.kg_ma, item);
+    const danhSachGia = [...theoKhungGio.values()];
+
+    const ketQua = {
+      so_khung_gio: danhSachGia.length,
+      so_chen_truoc: 0,
+      so_ghi_de: 0,
+      so_tach: 0,
+    };
 
     const client = await db.connect();
     try {
@@ -111,60 +131,43 @@ const GiaPhongService = {
       for (const currentPhongMa of targetRooms) {
         const soLuong = currentPhongMa === phongMa ? soLuongMacDinh : 1;
 
-        for (const item of dataArray) {
-          const open = await GiaPhongModel.getOpenMacDinhByKg(
-            client,
-            currentPhongMa,
-            item.kg_ma
-          );
-          const action = planMacDinhSave({
-            openStart: open?.gp_ngaybatdau,
-            ngayApDung: ngayBatDau,
+        // Một lượt đọc dòng giá còn liên quan cho cả phòng, chia theo khung giờ.
+        const rows = await GiaPhongModel.listMacDinhTuNgay([currentPhongMa], ngayApDung, client);
+        const rowsTheoKg = new Map();
+        for (const row of rows) {
+          if (!rowsTheoKg.has(row.kg_ma)) rowsTheoKg.set(row.kg_ma, []);
+          rowsTheoKg.get(row.kg_ma).push(row);
+        }
+
+        for (const item of danhSachGia) {
+          const { cover, next } = findCoverNext(rowsTheoKg.get(item.kg_ma), ngayApDung);
+          const plan = planMacDinhSave({
+            cover,
+            nextStart: next?.gp_ngaybatdau,
+            ngayApDung,
             today: homNay,
           });
 
-          if (action === 'conflict') {
-            throw AppError.validation([
-              {
-                field: 'ngayBatDau',
-                message:
-                  `Ngày áp dụng phải sau ngày bắt đầu của giá hiện tại ` +
-                  `(${formatVnDate(open.gp_ngaybatdau)}). ` +
-                  `Chọn từ ${formatVnDate(nextDateOnly(open.gp_ngaybatdau))} trở đi.`,
-              },
-            ]);
-          }
-
-          if (action === 'overwrite') {
-            await GiaPhongModel.updateMacDinhGia(client, {
-              gp_id: open.gp_id,
-              gp_giathue: item.gp_giathue,
-              so_luong: soLuong,
-            });
-            continue;
-          }
-
-          if (action === 'replace') {
-            await GiaPhongModel.closeOpenMacDinhByKg(
-              client,
-              currentPhongMa,
-              item.kg_ma,
-              previousDay(ngayBatDau)
-            );
-          }
-
-          await GiaPhongModel.insertMacDinh(client, {
+          await applyMacDinhSave(GiaPhongModel, client, {
             phong_ma: currentPhongMa,
             kg_ma: item.kg_ma,
+            ngay_ap_dung: ngayApDung,
             gp_giathue: item.gp_giathue,
-            ngay_bat_dau: ngayBatDau,
             so_luong: soLuong,
+            plan,
           });
+
+          // Đếm theo phòng được yêu cầu (phòng đại diện), không nhân theo nhóm.
+          if (currentPhongMa === phongMa) {
+            if (plan.action === 'insert_before') ketQua.so_chen_truoc += 1;
+            else if (plan.action === 'overwrite') ketQua.so_ghi_de += 1;
+            else if (plan.action === 'replace') ketQua.so_tach += 1;
+          }
         }
       }
 
       await client.query('COMMIT');
-      return true;
+      return ketQua;
     } catch (error) {
       await client.query('ROLLBACK');
       throw error;

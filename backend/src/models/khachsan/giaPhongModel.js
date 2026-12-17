@@ -67,7 +67,7 @@ const GiaPhongModel = {
 
   /**
    * Giá mặc định **đang mở** (chưa có ngày kết thúc) của nhiều phòng.
-   * Dùng cho tổng hợp hàng loạt: đây chính là các dòng sẽ bị đóng khi lưu giá mới.
+   * Dùng cho hộp thoại cấu hình giá: đây là dòng mà lần lưu kế tiếp sẽ sửa/đóng.
    * Nếu dữ liệu cũ có nhiều dòng mở cùng khung giờ, lấy dòng mới nhất.
    */
   listOpenMacDinhByRooms: async (phongMas, client = db) => {
@@ -81,6 +81,30 @@ const GiaPhongModel = {
           AND gp_ngayketthuc IS NULL
         ORDER BY phong_ma, kg_ma, gp_ngaybatdau DESC NULLS LAST, gp_id DESC`,
       [phongMas]
+    );
+    return rows;
+  },
+
+  /**
+   * Các dòng giá mặc định **còn liên quan từ `ngay` trở đi** của nhiều phòng.
+   *
+   * Đây là nguồn duy nhất để quyết định cách lưu: dòng có `gp_ngayketthuc >= ngay`
+   * gồm cả dòng **phủ** ngày đó (bắt đầu trước hoặc đúng ngày) và dòng **hẹn** bắt đầu
+   * sau ngày (ngày kết thúc luôn ≥ ngày bắt đầu). Dòng đã đóng trước `ngay` không cần.
+   *
+   * Trần 20.000 dòng: 200 phòng × ~50 khung giờ mà mỗi cặp chỉ còn 1–3 dòng tương lai.
+   */
+  listMacDinhTuNgay: async (phongMas, ngay, client = db) => {
+    if (!phongMas.length) return [];
+    const { rows } = await client.query(
+      `SELECT phong_ma, kg_ma, gp_id, gp_giathue, gp_ngaybatdau, gp_ngayketthuc
+         FROM ${TABLE}
+        WHERE phong_ma = ANY($1)
+          AND gp_ten_dot = 'MẶC ĐỊNH'
+          AND (gp_ngayketthuc IS NULL OR gp_ngayketthuc >= $2)
+        ORDER BY phong_ma ASC, kg_ma ASC, gp_ngaybatdau ASC NULLS FIRST, gp_id ASC
+        LIMIT 20000`,
+      [phongMas, ngay]
     );
     return rows;
   },
@@ -119,55 +143,53 @@ const GiaPhongModel = {
   },
 
   /**
-   * Dòng giá mặc định **đang mở** của đúng một khung giờ — dòng sẽ được sửa
-   * hoặc đóng khi lưu bảng giá. Dữ liệu cũ có thể có nhiều dòng mở cùng khung
-   * giờ, lấy dòng mới nhất (giống `listOpenMacDinhByRooms`).
+   * Đổi số tiền của dòng giá mặc định **bắt đầu đúng `ngay`** (ghi đè, không sinh
+   * lịch sử). Chỉ đụng dòng đang phủ `ngay` để không sửa khoảng giá đã qua.
    */
-  getOpenMacDinhByKg: async (client, phongMa, kgMa) => {
-    const { rows } = await client.query(
-      `SELECT gp_id, gp_giathue, gp_ngaybatdau
-         FROM ${TABLE}
-        WHERE phong_ma = $1 AND kg_ma = $2
-          AND gp_ten_dot = 'MẶC ĐỊNH'
-          AND gp_ngayketthuc IS NULL
-        ORDER BY gp_ngaybatdau DESC NULLS LAST, gp_id DESC
-        LIMIT 1`,
-      [phongMa, kgMa]
-    );
-    return rows[0] || null;
-  },
-
-  /**
-   * Đổi số tiền của dòng giá mặc định chưa có hiệu lực (ghi đè).
-   * Giữ nguyên `gp_ngaybatdau` để không đụng tới khoảng giá đã qua.
-   */
-  updateMacDinhGia: async (client, { gp_id, gp_giathue, so_luong }) => {
+  updateMacDinhTaiNgay: async (client, { phong_ma, kg_ma, ngay, gp_giathue, so_luong }) => {
     await client.query(
-      `UPDATE ${TABLE} SET gp_giathue = $1, so_luong = $2 WHERE gp_id = $3`,
-      [gp_giathue, so_luong, gp_id]
+      `UPDATE ${TABLE} SET gp_giathue = $1, so_luong = $2
+        WHERE phong_ma = $3 AND kg_ma = $4
+          AND gp_ten_dot = 'MẶC ĐỊNH'
+          AND gp_ngaybatdau = $5::date
+          AND (gp_ngayketthuc IS NULL OR gp_ngayketthuc >= $5::date)`,
+      [gp_giathue, so_luong, phong_ma, kg_ma, ngay]
     );
   },
 
   /**
-   * Đóng dòng giá mặc định đang mở của **đúng một khung giờ**.
-   * Cập nhật hàng loạt chỉ được đụng khung giờ có nhập giá, không làm mất
-   * giá của các khung giờ còn lại.
+   * Đóng dòng giá mặc định **đang phủ `ngay` nhưng bắt đầu trước `ngay`** — tách
+   * lịch sử khi đổi giá giữa một khoảng đang mở. Dòng bắt đầu đúng `ngay` không bị
+   * đóng (nó được ghi đè bằng `updateMacDinhTaiNgay`).
    */
-  closeOpenMacDinhByKg: async (client, phongMa, kgMa, ngayKetThuc) => {
+  closeMacDinhTruocNgay: async (client, { phong_ma, kg_ma, ngay, ngay_ket_thuc }) => {
     await client.query(
       `UPDATE ${TABLE} SET gp_ngayketthuc = $1
         WHERE phong_ma = $2 AND kg_ma = $3
-          AND gp_ten_dot = 'MẶC ĐỊNH' AND gp_ngayketthuc IS NULL`,
-      [ngayKetThuc, phongMa, kgMa]
+          AND gp_ten_dot = 'MẶC ĐỊNH'
+          AND gp_ngaybatdau < $4::date
+          AND (gp_ngayketthuc IS NULL OR gp_ngayketthuc >= $4::date)`,
+      [ngay_ket_thuc, phong_ma, kg_ma, ngay]
     );
   },
 
+  /**
+   * Chèn dòng giá mặc định. `ngay_ket_thuc = null` ⇒ dòng còn mở (bán tới khi có
+   * mức giá mới); có ngày kết thúc ⇒ dòng đóng đúng hạn (giá bán trước một dòng hẹn).
+   */
   insertMacDinh: async (client, data) => {
     await client.query(
       `INSERT INTO ${TABLE}
          (phong_ma, kg_ma, gp_giathue, gp_ten_dot, gp_thoidiem, gp_ngaybatdau, gp_ngayketthuc, so_luong)
-       VALUES ($1, $2, $3, 'MẶC ĐỊNH', CURRENT_DATE, $4, NULL, $5)`,
-      [data.phong_ma, data.kg_ma, data.gp_giathue, data.ngay_bat_dau, data.so_luong]
+       VALUES ($1, $2, $3, 'MẶC ĐỊNH', CURRENT_DATE, $4, $5, $6)`,
+      [
+        data.phong_ma,
+        data.kg_ma,
+        data.gp_giathue,
+        data.ngay_bat_dau,
+        data.ngay_ket_thuc || null,
+        data.so_luong,
+      ]
     );
   },
 

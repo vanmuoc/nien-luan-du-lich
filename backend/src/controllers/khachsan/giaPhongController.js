@@ -16,8 +16,19 @@ const GiaPhongController = {
   saveGiaMacDinh: async (req, res, next) => {
     try {
       const { phongMa, dataArray, ngayBatDau } = req.body;
-      await GiaPhongService.saveGiaMacDinh(getHotelId(req), phongMa, dataArray, ngayBatDau);
-      return ok(res, null, 'Lưu giá mặc định thành công');
+      const data = await GiaPhongService.saveGiaMacDinh(
+        getHotelId(req),
+        phongMa,
+        dataArray,
+        ngayBatDau
+      );
+      return ok(
+        res,
+        data,
+        data.so_chen_truoc > 0
+          ? `Lưu giá mặc định thành công, đã thêm giá bán trước cho ${data.so_chen_truoc} khung giờ`
+          : 'Lưu giá mặc định thành công'
+      );
     } catch (error) {
       return next(error);
     }
