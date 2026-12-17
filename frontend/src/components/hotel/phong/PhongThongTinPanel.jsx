@@ -7,6 +7,7 @@ import {
 } from "./phongShared";
 import { formatDienTich } from "./phongText";
 import { moTaPhong, soPhongRieng } from "../../../utils/nhanPhong";
+import { ngayVn } from "../../../utils/giaHieuLuc";
 
 const readonlyCls =
   "w-full rounded-[4px] border border-slate-200 bg-[#f3f3f3] px-3 py-2.5 text-[15px] text-slate-700";
@@ -44,13 +45,20 @@ const ThongTinPanel = ({
     }
   };
 
+  // Mục "bảng giá" chỉ đạt khi có dòng giá hiệu lực hôm nay; giá hẹn áp dụng tương lai
+  // vẫn là mục còn thiếu nhưng nói rõ ngày để người dùng biết phải chờ (UC-KS-PHONG-01 §3).
+  const nhanBangGia =
+    !progress.gia && progress.giaChoApDung
+      ? `Bảng giá (chờ áp dụng từ ${ngayVn(progress.giaChoApDung)})`
+      : "Đã thiết lập bảng giá";
+
   const checklist = [
     { label: "Danh mục phòng", done: progress.danhMuc },
     { label: "Ngành dịch vụ", done: progress.nganhDichVu },
     { label: "Loại phòng", done: progress.loaiPhong },
     { label: "Có tiện nghi", done: progress.tienNghi },
     { label: "Có ảnh phòng", done: progress.anh },
-    { label: "Đã thiết lập bảng giá", done: progress.gia },
+    { label: nhanBangGia, done: progress.gia },
   ];
   const conThieu = checklist.filter((item) => !item.done);
   const duHoSo = conThieu.length === 0;
@@ -206,7 +214,8 @@ const ThongTinPanel = ({
           />
           <p className={noteCls}>
             * Chỉ gửi duyệt được khi hồ sơ phòng đủ 6 mục: danh mục phòng, ngành
-            dịch vụ, loại phòng, tiện nghi, ảnh phòng và bảng giá.
+            dịch vụ, loại phòng, tiện nghi, ảnh phòng và bảng giá đang hiệu lực
+            hôm nay.
           </p>
         </div>
       ) : (

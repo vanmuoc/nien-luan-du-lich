@@ -14,9 +14,18 @@ export const phongCongKhaiService = {
       .get(`/cong-khai/phong/${encodeURIComponent(phongMa)}`, { params })
       .then(unwrap),
 
-  /** GET /cong-khai/khachsan/:ksMa → trang khách sạn + phòng theo danh mục (UC-KH-KHACHSAN-01). */
-  getKhachSan: (ksMa) =>
+  /** GET /cong-khai/khachsan/:ksMa — hồ sơ khách sạn + bộ lọc (UC-KH-KHACHSAN-01). */
+  getKhachSan: (ksMa, params) =>
     axiosClient
-      .get(`/cong-khai/khachsan/${encodeURIComponent(ksMa)}`)
+      .get(`/cong-khai/khachsan/${encodeURIComponent(ksMa)}`, { params })
       .then(unwrap),
+
+  /**
+   * GET /cong-khai/khachsan/:ksMa/dich-vu — dịch vụ công khai của khách sạn,
+   * phân trang phía server, lọc theo danh mục dịch vụ (UC-KH-KHACHSAN-01 §4).
+   */
+  getDichVuKhachSan: (ksMa, params) =>
+    axiosClient
+      .get(`/cong-khai/khachsan/${encodeURIComponent(ksMa)}/dich-vu`, { params })
+      .then(unwrapPage),
 };

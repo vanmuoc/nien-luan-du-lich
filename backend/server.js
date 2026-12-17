@@ -49,6 +49,7 @@ const danhMucDichVuKSRoutes = require('./src/routes/khachsan/danhMucDichVuKSRout
 const dichVuKSRoutes = require('./src/routes/khachsan/dichVuKSRoutes');
 const tienNghiPhongRoutes = require('./src/routes/khachsan/tienNghiPhongRoutes');
 const hinhAnhPhongRoutes = require('./src/routes/khachsan/hinhAnhPhongRoutes');
+const hinhAnhKhachSanRoutes = require('./src/routes/khachsan/hinhAnhKhachSanRoutes');
 const maGiamGiaKhachSanRoutes = require('./src/routes/khachsan/maGiamGiaKhachSanRoutes');
 const khachSanRoutes = require('./src/routes/khachsan/khachSanRoutes');
 const thongBaoKSRoutes = require('./src/routes/khachsan/thongBaoKSRoutes');
@@ -126,6 +127,7 @@ app.use('/api/danh-muc-dich-vu-ks', danhMucDichVuKSRoutes);
 app.use('/api/dich-vu-ks', dichVuKSRoutes);
 app.use('/api/tien-nghi-phong', tienNghiPhongRoutes);
 app.use('/api/hinh-anh-phong', hinhAnhPhongRoutes);
+app.use('/api/hinh-anh-khach-san', hinhAnhKhachSanRoutes);
 app.use('/api/ma-giam-gia-khachsan', maGiamGiaKhachSanRoutes);
 app.use('/api/khachsan', khachSanRoutes);
 app.use('/api/thong-bao-ks', thongBaoKSRoutes);

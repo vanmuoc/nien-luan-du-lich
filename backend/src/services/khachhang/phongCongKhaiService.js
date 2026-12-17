@@ -11,13 +11,9 @@ const { conLaiPhong } = require('../../shared/utils/tonPhong');
 const { normalizeMapUrl } = require('../../shared/utils/mapLink');
 const { groupTienNghi } = require('../../shared/utils/tienNghiCongKhai');
 const { gomThuVienTheoPhong } = require('../../shared/utils/thuVienAnhPhong');
-const { gomPhongTheoDanhMuc } = require('../../shared/utils/phongTheoDanhMuc');
 const { buildTonTheoNgay, gomTonTheoDichVu } = require('../../shared/utils/tonDichVu');
 
 const SO_NGAY_MAC_DINH = 14;
-
-/** Trang khách sạn trả tối đa bao nhiêu phòng mỗi danh mục (UC-KH-KHACHSAN-01 §2). */
-const SO_PHONG_MOI_DANH_MUC = 12;
 
 /** `numeric` của PostgreSQL trả về chuỗi ⇒ đổi sang số cho FE (null giữ nguyên). */
 function toNumber(value) {
@@ -70,6 +66,21 @@ function toItem(row, phanTramPhu = 0, anhList = []) {
   };
 }
 
+/** Gom ảnh dịch vụ (rows phẳng) thành `Map<dvks_ma, Array<{link, mota, anhchinh}>>`. */
+function gomAnhTheoDichVu(rows = []) {
+  const ketQua = new Map();
+  for (const row of rows) {
+    const list = ketQua.get(row.dvks_ma) || [];
+    list.push({
+      link: row.link,
+      mota: row.mota,
+      anhchinh: Boolean(row.anhchinh),
+    });
+    ketQua.set(row.dvks_ma, list);
+  }
+  return ketQua;
+}
+
 const PhongCongKhaiService = {
   /**
    * Danh sách phòng công khai (phân trang phía server).
@@ -111,11 +122,13 @@ const PhongCongKhaiService = {
   },
 
   /**
-   * Trang khách sạn công khai (UC-KH-KHACHSAN-01): thông tin khách sạn + phòng đang bán nhóm theo
-   * danh mục phòng của khách sạn đó.
+   * Trang khách sạn công khai (UC-KH-KHACHSAN-01): hồ sơ khách sạn + **bộ lọc** của hai tab.
    *
-   * Đọc song song khách sạn + danh mục + phòng, rồi **một lượt** phí sàn và ảnh cho cả trang — cùng
-   * cách với danh sách phòng nên `gia_tu` và thư viện ảnh của thẻ phòng khớp tuyệt đối (`PERF-07`).
+   * Trang **không trả danh sách phòng/dịch vụ**: lưới phòng phân trang qua
+   * `GET /cong-khai/phong?ks=`, danh sách dịch vụ qua `GET /cong-khai/khachsan/:ksMa/dich-vu` —
+   * mỗi tab một lượt phân trang phía server, không tải hết rồi cắt (`FE-PAG-01`).
+   *
+   * Danh mục 0 phòng/0 dịch vụ bị ẩn ở đây (một chỗ duy nhất) để FE không vẽ chip rỗng.
    */
   getChiTietKhachSan: async (ksMa) => {
     const khachSan = await PhongCongKhaiModel.findKhachSanCongKhai(ksMa);
@@ -123,43 +136,31 @@ const PhongCongKhaiService = {
       throw AppError.notFound('Không tìm thấy khách sạn');
     }
 
-    const [danhMucRows, phongRows] = await Promise.all([
+    const [danhMucPhongRows, danhMucDichVuRows, anhRows] = await Promise.all([
       PhongCongKhaiModel.getDanhMucCongKhai(ksMa),
-      PhongCongKhaiModel.listPhongTheoKhachSan(ksMa, SO_PHONG_MOI_DANH_MUC),
+      PhongCongKhaiModel.getDanhMucDichVuCongKhai(ksMa),
+      PhongCongKhaiModel.getAnhKhachSan(ksMa),
     ]);
 
-    const maPhong = phongRows.map((row) => row.phong_ma);
-    const [phiTheoNganh, anhPhongRows, tienNghiRows] = await Promise.all([
-      PhiSanModel.getTheoNganh(phongRows.map((row) => row.ndv_ma)),
-      maPhong.length ? PhongCongKhaiModel.getAnhPhongTheoDanhSach(maPhong) : [],
-      maPhong.length ? PhongCongKhaiModel.getAnhTienNghiTheoDanhSach(maPhong) : [],
-    ]);
-    const thuVienTheoPhong = gomThuVienTheoPhong({ anhPhongRows, tienNghiRows });
+    const danhMucPhong = danhMucPhongRows
+      .map((row) => ({
+        dmp_ma: row.dmp_ma,
+        dmp_ten: row.dmp_ten,
+        dmp_mota: row.dmp_mota,
+        dmp_icon: row.dmp_icon,
+        dmp_danhgia: toNumber(row.dmp_danhgia),
+        so_phong: toNumber(row.so_phong) ?? 0,
+      }))
+      .filter((row) => row.so_phong > 0);
 
-    const itemTheoPhong = new Map(
-      phongRows.map((row) => [
-        row.phong_ma,
-        toItem(
-          row,
-          phiTheoNganh.get(row.ndv_ma) ?? 0,
-          thuVienTheoPhong.get(row.phong_ma) ?? []
-        ),
-      ])
-    );
-
-    const danhMuc = gomPhongTheoDanhMuc(
-      danhMucRows,
-      phongRows,
-      toNumber(khachSan.so_phong_khong_danh_muc)
-    ).map((nhom) => ({
-      dmp_ma: nhom.dmp_ma,
-      dmp_ten: nhom.dmp_ten,
-      dmp_mota: nhom.dmp_mota,
-      dmp_icon: nhom.dmp_icon,
-      dmp_danhgia: toNumber(nhom.dmp_danhgia),
-      so_phong: toNumber(nhom.so_phong) ?? nhom.phong.length,
-      phong: nhom.phong.map((row) => itemTheoPhong.get(row.phong_ma)).filter(Boolean),
-    }));
+    const danhMucDichVu = danhMucDichVuRows
+      .map((row) => ({
+        dmdvks_ma: row.dmdvks_ma,
+        dmdvks_ten: row.dmdvks_ten,
+        dmdvks_icon: row.dmdvks_icon,
+        so_dich_vu: toNumber(row.so_dich_vu) ?? 0,
+      }))
+      .filter((row) => row.so_dich_vu > 0);
 
     return {
       khachSan: {
@@ -172,11 +173,69 @@ const PhongCongKhaiService = {
         th_ten: khachSan.th_ten,
         // Link bản đồ khách sạn tự nhập (`dia_chi.dc_gps`); chỉ nhận http(s), sai ⇒ null.
         map_url: normalizeMapUrl(khachSan.dc_gps),
-        // Ảnh phòng công khai đầu tiên (bảng `hinhanhkhachsan` chưa có dữ liệu).
-        anh_bia: khachSan.anh_bia,
+        // Ảnh chính khách sạn tự tải lên; chưa có ⇒ ảnh phòng công khai đầu tiên (bìa không trống).
+        anh_bia: khachSan.anh_bia_hks || khachSan.anh_bia_phong || null,
+        // Thư viện ảnh giới thiệu (ảnh chính đứng đầu) cho khối ảnh của trang.
+        anh_list: anhRows.map((row) => ({
+          haks_ma: row.haks_ma,
+          link: row.haks_link,
+          mota: row.haks_mota,
+          anhchinh: Boolean(row.haks_anhchinh),
+        })),
         so_phong_dang_ban: toNumber(khachSan.so_phong_dang_ban) ?? 0,
+        so_dich_vu: toNumber(khachSan.so_dich_vu) ?? 0,
       },
-      danhMuc,
+      danhMucPhong,
+      danhMucDichVu,
+    };
+  },
+
+  /**
+   * Dịch vụ công khai của một khách sạn — lưới tab “Dịch vụ” (UC-KH-KHACHSAN-01 §4).
+   *
+   * Giá trả về là **giá khách trả** (`giaKhachTra` với % phí sàn của ngành dịch vụ), cùng quy tắc
+   * với dịch vụ ở trang chi tiết phòng (UC-KH-GIA-01) — FE không tự cộng phí.
+   *
+   * @param {string} ksMa
+   * @param {{page:number, pageSize:number, limit:number, offset:number, dmdvks?:string|null}} query
+   */
+  getDichVuKhachSan: async (ksMa, query) => {
+    const conTonTai = await PhongCongKhaiModel.existsKhachSan(ksMa);
+    if (!conTonTai) {
+      throw AppError.notFound('Không tìm thấy khách sạn');
+    }
+
+    const { items, total } = await PhongCongKhaiModel.listDichVuCongKhai({
+      ksMa,
+      dmdvks: query.dmdvks,
+      limit: query.limit,
+      offset: query.offset,
+    });
+
+    const maDichVu = items.map((row) => row.dvks_ma);
+    const [phiTheoNganh, anhRows] = await Promise.all([
+      PhiSanModel.getTheoNganh(items.map((row) => row.ndv_ma)),
+      maDichVu.length ? PhongCongKhaiModel.getAnhDichVuTheoDanhSach(maDichVu) : [],
+    ]);
+    const anhTheoDichVu = gomAnhTheoDichVu(anhRows);
+
+    return {
+      data: items.map((row) => ({
+        dvks_ma: row.dvks_ma,
+        dvks_ten: row.dvks_ten,
+        dvks_mota: row.dvks_mota,
+        dmdvks_ma: row.dmdvks_ma,
+        dmdvks_ten: row.dmdvks_ten,
+        dmdvks_icon: row.dmdvks_icon,
+        anh_chinh: row.anh_chinh,
+        // Toàn bộ ảnh để popup chi tiết xem được hết, không chỉ ảnh chính.
+        anh_list: anhTheoDichVu.get(row.dvks_ma) || [],
+        gio_bat_dau: row.gio_bat_dau,
+        gio_ket_thuc: row.gio_ket_thuc,
+        soluot_toi_da: toNumber(row.dvks_soluotphucphutoidatrongngay) ?? 0,
+        gia: giaKhachTra(toNumber(row.gia), phiTheoNganh.get(row.ndv_ma) ?? 0),
+      })),
+      meta: buildMeta({ page: query.page, pageSize: query.pageSize }, total),
     };
   },
 
@@ -252,23 +311,13 @@ const PhongCongKhaiService = {
     // Tồn theo ngày (UC-KH-DATPHONG-02) lấy cùng lượt, cũng **một** truy vấn cho cả khu.
     const dvksMaList = dichVuRows.map((row) => row.dvks_ma);
     const [anhDichVu, tonRows] = await Promise.all([
-      PhongCongKhaiModel.getAnhDichVuTheoKhu(dvksMaList),
+      PhongCongKhaiModel.getAnhDichVuTheoDanhSach(dvksMaList),
       TonDichVuModel.getTheoKhoang(dvksMaList, tuNgay, denNgay),
     ]);
     const tonTheoDv = gomTonTheoDichVu(tonRows);
     // Cùng bộ ngày với bảng giá ⇒ khách chọn dịch vụ đúng những ngày đang thấy.
     const ngayList = lichGia.map((item) => item.ngay);
-
-    const anhTheoDvks = new Map();
-    for (const row of anhDichVu) {
-      const list = anhTheoDvks.get(row.dvks_ma) || [];
-      list.push({
-        link: row.link,
-        mota: row.mota,
-        anhchinh: Boolean(row.anhchinh),
-      });
-      anhTheoDvks.set(row.dvks_ma, list);
-    }
+    const anhTheoDvks = gomAnhTheoDichVu(anhDichVu);
 
     return {
       phong: {

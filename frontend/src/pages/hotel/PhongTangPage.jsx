@@ -32,6 +32,7 @@ import {
 } from "../../components/hotel/phong/phongShared";
 import { useConfirm } from "../../contexts/ConfirmContext";
 import { moTaPhong } from "../../utils/nhanPhong";
+import { soGiaHieuLucHomNay, tongHopGiaMacDinh } from "../../utils/giaHieuLuc";
 
 const EMPTY_STATS = { tong: 0, choDuyet: 0, daDuyet: 0 };
 
@@ -274,15 +275,21 @@ const PhongTangPage = () => {
     [currentTnData, draftImages, hinhAnh.data, isCreating],
   );
 
+  // Backend chỉ coi "đã có bảng giá" khi có dòng MẶC ĐỊNH hiệu lực **hôm nay**; dòng hẹn
+  // áp dụng tương lai không tính (UC-KS-PHONG-01 §3 mục 6) — checklist phải theo đúng luật đó.
+  // Đếm trên `lichSuGia`: `giaMacDinh` chỉ giữ dòng đang mở của mỗi khung giờ nên dòng hẹn
+  // áp dụng tương lai sẽ che mất dòng còn hiệu lực hôm nay.
+  const tongHopGia = tongHopGiaMacDinh(currentGia.giaMacDinh);
+  const soGiaHieuLuc = soGiaHieuLucHomNay(currentGia.lichSuGia);
+
   const progress = {
     danhMuc: Boolean(selectedPhong?.dmp_ma),
     nganhDichVu: Boolean(selectedPhong?.ndv_ma),
     loaiPhong: Boolean(selectedPhong?.lp_ma),
     anh: galleryImages.length > 0,
     tienNghi: currentTnData.length > 0,
-    gia: Object.values(currentGia.giaMacDinh).some(
-      (v) => Number(v?.gp_giathue) > 0,
-    ),
+    gia: soGiaHieuLuc > 0,
+    giaChoApDung: tongHopGia.ngayChoApDung,
   };
 
   const title = isCreating
@@ -630,6 +637,7 @@ const PhongTangPage = () => {
                   gia={currentGia}
                   showToast={showToast}
                   expectedQuantity={draftQuantity}
+                  soPhongVatLy={childRooms.length}
                 />
 
                 <PhongLichGia

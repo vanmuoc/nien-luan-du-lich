@@ -4,6 +4,7 @@ import { profileService } from "../../services/khachsan/profileService";
 import ToastNotification from "../../components/common/Crud/ToastNotification";
 import PasswordInput from "../../components/common/PasswordInput";
 import HotelAddress from "./HotelAddress";
+import HotelHinhAnhSection from "../../components/hotel/HotelHinhAnhSection";
 import TaiKhoanNhanTienSection from "../../components/common/TaiKhoanNhanTienSection";
 
 /** Đổ hồ sơ API vào form (chỉ các trường được phép sửa). */
@@ -405,6 +406,13 @@ const HotelProfile = ({ isReadOnly = false, ksId = null }) => {
       {!isReadOnly && (
         <div className="mt-8">
           <HotelAddress />
+        </div>
+      )}
+
+      {/* ẢNH GIỚI THIỆU KHÁCH SẠN (UC-KS-HINHANHKS-01) — chỉ chủ khách sạn */}
+      {!isReadOnly && (
+        <div className="mt-8">
+          <HotelHinhAnhSection showToast={showToast} />
         </div>
       )}
 

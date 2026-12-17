@@ -37,6 +37,7 @@ Khách sạn duyệt toàn bộ phòng của mình theo **cây Khu → Tầng** 
 - Bảng giá hàng loạt dùng `GET /phong/bulk-gia/summary` để biết **khung giờ + giá mặc định đang mở** của từng phòng đã chọn; mỗi khung giờ có nhãn `x/N phòng` (đủ ghi **Đủ N/N**, chưa có ghi **Chưa phòng nào có giá**) bấm được để xem chi tiết. Khi nhập giá mới, chi tiết tách **Đã đúng giá** / **Sẽ đổi**.
 - Lưu bảng giá chỉ đóng dòng giá của **đúng khung giờ được sửa**; phòng đã đúng mức giá mới được bỏ qua (không sinh dòng lịch sử), kết quả báo **"Đã cập nhật X/N phòng, Y phòng đã có giá này"**.
 - Ngày áp dụng phải sau ngày bắt đầu của giá đang mở; vướng thì chặn **cả lô** bằng `422`, message nêu tên phòng và ngày sớm nhất hợp lệ. Phòng vật lý được quy về phòng đại diện khi so sánh/ghi giá.
+- `so_luong` (trần bán) của phòng đại diện = **số phòng con của nhóm** (`expandRoomList` trả cả đại diện nên phải trừ chính nó), cùng công thức với `saveGiaMacDinh`/`getCauHinhGia`; phòng con luôn ghi `1`. Nhóm 1 đại diện + 3 phòng vật lý ⇒ trần `3`, không phải `4`.
 - Ảnh tiện nghi tải lên trước qua `POST /phong/upload-image`; mỗi tiện nghi tối đa 10 ảnh, một ảnh chính. Giới hạn một lần lưu: **200 phòng × 50 tiện nghi**; vượt ⇒ `422` (`VALIDATION_ERROR`).
 - Phòng vật lý được quy về phòng đại diện của nhóm trước khi ghi; tiện nghi của phòng vật lý đọc ké của đại diện.
 - Thêm/xoá tiện nghi chỉ đưa phòng **Đã duyệt** (`TTDP03`) về **Chờ duyệt** (`TTDP02`) kèm lý do; phòng **Chưa gửi duyệt** (`TTDP01`), đang **Chờ duyệt** (`TTDP02`), **Đình chỉ** (`TTDP04`) hoặc chưa có dòng trạng thái giữ nguyên (chốt 17/12/2026).
@@ -296,6 +297,7 @@ Khi `gomNhom=true`, `meta.total` là **số mục** (nhóm/phòng độc lập),
 - [ ] Given đại diện thuộc tầng khác phạm vi đang chọn, Then thẻ có nhãn **Đại diện ở Tầng X**; cùng tầng thì không có nhãn này.
 - [ ] Given nhóm không có phòng đại diện, Then phòng hiển thị như phòng độc lập, tick được và không có nhãn "Thuộc".
 - [ ] Given tick nhiều phòng đại diện, When sửa bảng giá/tiện nghi hàng loạt, Then toast đúng kết quả, bỏ tick, danh sách + số đếm tải lại.
+- [ ] Given nhóm 1 đại diện + 3 phòng vật lý, When lưu bảng giá hàng loạt, Then dòng giá của đại diện ghi `so_luong = 3` (không phải 4), phòng con ghi `1`; tra cứu tồn phòng thấy trần `3`.
 - [ ] Given mở popup bảng giá hàng loạt, Then banner nêu số phòng + chip tên từng phòng; mỗi khung giờ có nhãn `x/N phòng` (đủ ghi **Đủ N/N**, chưa có ghi **Chưa phòng nào có giá**) và khoảng giá hiện tại; nhãn bấm được.
 - [ ] Given bấm nhãn khung giờ, Then popover hiện **Đã có (x) / Chưa có (N−x)** hoặc **Đã đúng giá (x) / Sẽ đổi (N−x)** khi đã nhập giá; `Esc`/bấm ngoài/cuộn chỉ đóng popover, hộp thoại và giá đã nhập còn nguyên.
 - [ ] Given màn hình < 640px, Then mỗi khung giờ là một khối, chi tiết mở ngay bên dưới, không cuộn ngang.

@@ -4,6 +4,7 @@ import { khungGioService } from "../../../services/san/khungGioService";
 import { AuthContext } from "../../../contexts/AuthContext";
 import { useConfirm } from "../../../contexts/ConfirmContext";
 import { moTaPhong } from "../../../utils/nhanPhong";
+import { ngayVn, tongHopGiaMacDinh } from "../../../utils/giaHieuLuc";
 import {
   Modal,
   PriceInput,
@@ -97,6 +98,7 @@ const PhongBangGiaSection = ({
   gia,
   showToast,
   expectedQuantity = 1, // ✅ NHẬN PROP NÀY (Mặc định là 1)
+  soPhongVatLy = 0,
 }) => {
   const confirm = useConfirm();
   const { user } = useContext(AuthContext);
@@ -166,11 +168,33 @@ const PhongBangGiaSection = ({
     return Boolean(batDau) && String(batDau).slice(0, 10) > todayYmd();
   };
 
+  /**
+   * "Tồn kho" của phòng đại diện = số phòng vật lý của nhóm (`children.length`).
+   * Backend tự tính lại đúng số này khi đọc và khi lưu (`soLuongMacDinh`), nên
+   * giao diện phải hiện sẵn **trước** khi lưu, không đợi dữ liệu trả về.
+   * Phòng đang tạo dùng số phòng sắp tạo (`expectedQuantity`).
+   */
+  const tonKhoCuaKhung = (kgMa) => {
+    if (isCreating) return Math.max(Number(expectedQuantity) || 1, 1);
+
+    // Số phòng vật lý là sự thật gốc: backend cũng ghi đè `so_luong` bằng đúng số
+    // này khi đọc (`getCauHinhGia`) và khi lưu (`saveGiaMacDinh`). Ưu tiên nó để
+    // dòng giá cũ lỡ lưu sai vẫn hiện đúng; chỉ khi chưa tải được danh sách phòng
+    // con mới đọc `so_luong` do API trả về.
+    const soPhongVatLyThat = Number(soPhongVatLy) || 0;
+    if (soPhongVatLyThat > 0) return soPhongVatLyThat;
+
+    return Math.max(Number(giaMacDinh?.[kgMa]?.so_luong) || 1, 1);
+  };
+
   const handleAddKhungGio = () => {
     if (!selectedKgToAdd) return;
     setGiaMacDinh((prev) => ({
       ...prev,
-      [selectedKgToAdd]: { gp_giathue: "", so_luong: 1 },
+      [selectedKgToAdd]: {
+        gp_giathue: "",
+        so_luong: tonKhoCuaKhung(selectedKgToAdd),
+      },
     }));
     setSelectedKgToAdd("");
   };
@@ -197,7 +221,9 @@ const PhongBangGiaSection = ({
         .map((kg_ma) => ({
           kg_ma,
           gp_giathue: Number(giaMacDinh[kg_ma]?.gp_giathue || 0),
-          so_luong: 1,
+          // Backend vẫn tự tính lại (`soLuongMacDinh`), gửi đúng số đang hiện
+          // để payload không nói một đằng giao diện hiện một nẻo.
+          so_luong: tonKhoCuaKhung(kg_ma),
         }))
         .filter((item) => item.gp_giathue > 0);
 
@@ -214,6 +240,7 @@ const PhongBangGiaSection = ({
       showToast(
         `Đã lưu bảng giá mặc định cho ${dataToSave.length} khung giờ.`,
       );
+      setIsPopupOpen(false);
 
       if (refreshGiaMacDinh) await refreshGiaMacDinh();
     } catch (e) {
@@ -367,9 +394,18 @@ const PhongBangGiaSection = ({
     }
   };
 
-  const daCoGia = activeKhungGios.filter(
-    (kg) => Number(giaMacDinh[kg.kg_ma]?.gp_giathue) > 0,
-  ).length;
+  // Tổng hợp theo luật backend: "hiệu lực hôm nay" tách khỏi "hẹn áp dụng tương lai"
+  // để thẻ này không báo "đã có giá" trong khi nút Gửi duyệt còn thiếu bảng giá.
+  const tongHopGia = useMemo(
+    () =>
+      tongHopGiaMacDinh(
+        Object.fromEntries(
+          activeKhungGios.map((kg) => [kg.kg_ma, giaMacDinh[kg.kg_ma]]),
+        ),
+      ),
+    [activeKhungGios, giaMacDinh],
+  );
+  const soKhungGioDaDatGia = tongHopGia.soHieuLuc + tongHopGia.soChoApDung;
 
   return (
     <section>
@@ -383,13 +419,21 @@ const PhongBangGiaSection = ({
             </span>
             <div>
               <p className="font-bold text-slate-800 text-lg">
-                {locked ? "Chưa thiết lập" : `${daCoGia} khung giờ đã có giá`}
+                {locked
+                  ? "Chưa thiết lập"
+                  : `${soKhungGioDaDatGia} khung giờ đã thiết lập giá`}
               </p>
               <p className="text-sm text-slate-500">
                 {groupedCacDotGia.length > 0
                   ? `Đang có ${groupedCacDotGia.length} đợt giá đặc biệt`
                   : "Chưa có đợt giá đặc biệt nào"}
               </p>
+              {!locked && tongHopGia.soChoApDung > 0 && (
+                <p className="text-sm font-medium text-amber-600">
+                  {tongHopGia.soChoApDung} khung giờ chờ áp dụng từ{" "}
+                  {ngayVn(tongHopGia.ngayChoApDung)}
+                </p>
+              )}
             </div>
           </div>
         </div>
@@ -674,12 +718,10 @@ const PhongBangGiaSection = ({
                             <td className="px-4 py-2">
                               <div
                                 className="w-full rounded border border-slate-200 bg-slate-50 px-2 py-1.5 text-center font-bold text-slate-600 cursor-not-allowed"
-                                title="Tự động tính bằng tổng số phòng vật lý"
+                                title="Tự động tính bằng số phòng vật lý của nhóm"
+                                aria-label={`Tồn kho ${tonKhoCuaKhung(kg.kg_ma)} phòng vật lý`}
                               >
-                                {/* ✅ FIX: NẾU ĐANG TẠO THÌ DÙNG expectedQuantity, NGƯỢC LẠI LẤY TỪ DB */}
-                                {isCreating
-                                  ? expectedQuantity
-                                  : giaMacDinh[kg.kg_ma]?.so_luong || 1}
+                                {tonKhoCuaKhung(kg.kg_ma)}
                               </div>
                             </td>
                           )}

@@ -10,6 +10,7 @@ const {
   validatePhongMaParam,
   validateKsMaParam,
   validateChiTietPhongQuery,
+  validateDichVuKhachSanQuery,
 } = require('../../validators/khachhang/congKhaiValidator');
 const { validateDanhGiaCongKhaiQuery } = require('../../validators/khachhang/danhGiaValidator');
 
@@ -29,6 +30,13 @@ router.get(
   '/khachsan/:ksMa',
   validateParam('ksMa', validateKsMaParam),
   CongKhaiController.getChiTietKhachSan
+);
+// Tab “Dịch vụ” của trang khách sạn, phân trang phía server (UC-KH-KHACHSAN-01 §4).
+router.get(
+  '/khachsan/:ksMa/dich-vu',
+  validateParam('ksMa', validateKsMaParam),
+  validateQuery(validateDichVuKhachSanQuery),
+  CongKhaiController.getDichVuKhachSan
 );
 
 // Nhận xét công khai của phòng / khách sạn (UC-KH-DANHGIA-02)

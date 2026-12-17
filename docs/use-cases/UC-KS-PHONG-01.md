@@ -39,6 +39,7 @@ Khách sạn chọn nhanh một phòng trong tầng ở **cột trái**, xem và
   5. **hình ảnh** — ≥ 1 ảnh phòng (`hinhanhphong.haphong_link` khác rỗng) **hoặc** ≥ 1 ảnh tiện nghi (`tiennghi_phong.pha_link` khác rỗng);
   6. **bảng giá** — ≥ 1 khung giờ có giá mặc định (`gp_ten_dot = 'MẶC ĐỊNH'`) đang hiệu lực tại ngày hiện tại với `gp_giathue > 0`.
 - Thiếu bất kỳ mục nào: nút **Gửi duyệt** bị khoá, panel liệt kê mục còn thiếu; gọi API trực tiếp trả `422` kèm danh sách mục thiếu và **không** ghi bản ghi trạng thái.
+- Phòng **chưa có dòng** `chi_tiet_tt_duyet_phong` được coi là **Chưa gửi duyệt** (`TTDP01`) nên vẫn gửi duyệt được — cùng cách `EFFECTIVE_STATUS_JOIN` và `countByKhuTang` coi `NULL` là chưa gửi (`choPhepGuiDuyet` trong `duyetPhongTrangThai.js`).
 - Phòng đang xem không thuộc trang/từ khoá hiện tại vẫn hiện thành dòng ghim **Đang mở** ở đầu danh sách.
 - URL giữ cả `phong` (phòng đang xem) và `phongPage`/`phongPageSize`/`q`; đổi phòng không xoá tham số phân trang.
 - Thêm/sửa/gửi duyệt/xoá phòng cập nhật lại danh sách, số đếm và phòng đang xem.
@@ -164,6 +165,11 @@ Cấu hình giá (`GET /api/gia-phong/cau-hinh`):
 
 `gp_ngaybatdau` là ngày bắt đầu của **dòng đang mở** (dòng sẽ bị sửa khi lưu); lớn hơn hôm nay ⇒ giao diện ghi thêm **Chờ áp dụng từ dd/mm/yyyy**.
 
+`so_luong` của phòng đại diện = **số phòng vật lý của nhóm** (`children.length`), không phải 1:
+backend tự tính lại con số này khi đọc (`soLuongMacDinh` trong `getCauHinhGia`) và khi lưu
+(`saveGiaMacDinh`), nên FE hiện sẵn trong ô **Tồn kho** ngay khi mở hộp thoại, kể cả khi phòng
+chưa có dòng giá nào.
+
 ## §6. Luồng chính
 
 1. Vào `/hotel/khu-tang/tang/:tangStt`: breadcrumb `Khu & Tầng / <Khu> / Tầng <ten>` + 3 badge thống kê lấy từ `GET /phong/thong-ke`.
@@ -179,6 +185,7 @@ Cấu hình giá (`GET /api/gia-phong/cau-hinh`):
 11. Panel thông tin hiện **checklist 6 mục hồ sơ** (danh mục phòng, ngành dịch vụ, loại phòng, tiện nghi, hình ảnh, bảng giá) cập nhật ngay khi thêm ảnh phòng/tiện nghi/giá; nút **Gửi duyệt** chỉ bấm được khi đủ 6 mục, dưới nút ghi rõ các mục còn thiếu.
 12. Khối **Thư viện ảnh phòng** nằm phía trên mục Tiện nghi: thêm/sửa mô tả/xoá/đổi thứ tự/đặt ảnh chính (hợp đồng tại `UC-KS-PHONG-04`); gallery đầu trang gộp ảnh phòng + ảnh tiện nghi và khử trùng URL.
 13. Khối **Tiện nghi phòng** có nút **Thêm tiện nghi** mở hộp thoại lưới card: tìm theo tên (không dấu vẫn khớp), bấm card để chọn nhiều tiện nghi, vùng **Đã chọn (N)** cho tải ảnh + mô tả + **Ảnh chính** + đổi thứ tự ảnh ngay trong hộp thoại; lưu một lần gọi `POST /tien-nghi-phong/bulk`. Nút **+ Thêm ảnh** trên từng khối mở lại hộp thoại ở chế độ chỉ thêm ảnh cho tiện nghi đó.
+14. Bấm **Cấu hình bảng giá** mở hộp thoại nổi giữa vùng nội dung: ô **Tồn kho** của phòng đại diện hiện ngay **số phòng vật lý của nhóm** (VD 1 phòng đại diện + 3 phòng vật lý ⇒ `3`), không chờ lưu; **Lưu giá mặc định** thành công thì toast báo số khung giờ đã lưu, hộp thoại **tự đóng**, thẻ *Bảng giá phòng* và checklist hồ sơ cập nhật ngay. Lưu lỗi (`422`) thì hộp thoại **giữ nguyên** để sửa.
 
 ## §7. Luồng thay thế
 
@@ -224,10 +231,10 @@ Cấu hình giá (`GET /api/gia-phong/cau-hinh`):
 | Controller | `backend/src/controllers/khachsan/phongController.js` (`getStats`, `getById`) |
 | Route | `backend/src/routes/khachsan/phongRoutes.js` (`GET /phong/thong-ke`, `GET /phong/:id` khai báo trước `/:id` khác) |
 | Test | `backend/src/validators/khachsan/phongValidator.test.js`; `backend/src/validators/khachsan/tienNghiPhongValidator.test.js` (mới — `validateBulkAddBody`); `backend/src/shared/utils/phongCompleteness.test.js` (mới) |
-| Kiểm hồ sơ gửi duyệt | `backend/src/shared/utils/phongCompleteness.js` (`ROOM_REQUIREMENTS`, `missingRoomInfo` — dùng chung cho service và test), `backend/src/models/khachsan/phongModel.js` (`getHoSo`), `backend/src/services/khachsan/phongService.js` (`submitForApproval` chặn `422`) |
+| Kiểm hồ sơ gửi duyệt | `backend/src/shared/utils/phongCompleteness.js` (`ROOM_REQUIREMENTS`, `missingRoomInfo` — dùng chung cho service và test), `backend/src/models/khachsan/phongModel.js` (`getHoSo`), `backend/src/services/khachsan/phongService.js` (`submitForApproval` chặn `422`), `backend/src/shared/utils/duyetPhongTrangThai.js` (`choPhepGuiDuyet` — trạng thái rỗng coi là `TTDP01`) |
 | FE Service | `frontend/src/services/khachsan/phongService.js` (`getById`, `getStatsByTang`) |
 | FE Hook | `frontend/src/hooks/usePagedList.js`, `useDebouncedValue.js`, `frontend/src/hooks/useColumnResize.js` (mới) |
-| FE Component | `frontend/src/components/hotel/phong/PhongChonDanhSach.jsx` (mới), `PhongChonDrawer.jsx` (mới), `PhongHinhAnhSection.jsx` (mới — thư viện ảnh phòng), `PhongThongTinPanel.jsx` (checklist 6 mục + khoá nút Gửi duyệt), `frontend/src/components/common/Pagination.jsx` (thêm prop `stacked`) |
+| FE Component | `frontend/src/components/hotel/phong/PhongChonDanhSach.jsx` (mới), `PhongChonDrawer.jsx` (mới), `PhongHinhAnhSection.jsx` (mới — thư viện ảnh phòng), `PhongThongTinPanel.jsx` (checklist 6 mục + khoá nút Gửi duyệt), `frontend/src/components/common/Pagination.jsx` (thêm prop `stacked`), `frontend/src/utils/giaHieuLuc.js` (luật "giá mặc định hiệu lực hôm nay" dùng chung cho checklist + bộ đếm khung giờ) |
 | FE Page | `frontend/src/pages/hotel/PhongTangPage.jsx` |
 | Bảng giá mặc định | `backend/src/shared/utils/giaMacDinh.js` (`planMacDinhSave` — quyết định insert/overwrite/replace/conflict, có test), `backend/src/services/khachsan/giaPhongService.js` (`getCauHinhGia` gộp dòng đang mở + dòng đang hiệu lực, `saveGiaMacDinh`), `backend/src/models/khachsan/giaPhongModel.js` (`getOpenMacDinhByKg`, `updateMacDinhGia`, `closeOpenMacDinhByKg`, `insertMacDinh`), `frontend/src/components/hotel/phong/PhongBangGiaSection.jsx`, `frontend/src/hooks/usePhongGia.js`, `frontend/src/services/khachsan/giaPhongService.js` |
 | Tạo phòng (3 chế độ) | `frontend/src/components/hotel/phong/ThemPhongPanel.jsx`, `PhongTienNghiSection.jsx`, `TienNghiPickerModal.jsx` (hộp thoại chọn nhiều tiện nghi dùng chung), `frontend/src/services/khachsan/phongService.js` (`create`, `uploadImage`) — hợp đồng tại `UC-KS-PHONG-03` |
@@ -243,6 +250,9 @@ Cấu hình giá (`GET /api/gia-phong/cau-hinh`):
 - [ ] Given đang xem phòng vật lý, Then panel hiện trạng thái của phòng đại diện, không có nút Gửi duyệt, có ghi chú kế thừa.
 - [ ] Given phòng đại diện ở `TTDP01`/`TTDP04` **và đủ 6 mục hồ sơ**, When gửi duyệt, Then tạo bản ghi `TTDP02`; mọi phòng vật lý cùng nhóm hiển thị `TTDP02` khi tải lại.
 - [ ] Given phòng thiếu danh mục phòng/ngành dịch vụ/loại phòng, chưa có tiện nghi, chưa có ảnh phòng lẫn ảnh tiện nghi hoặc chưa có giá mặc định đang hiệu lực, Then checklist đánh dấu mục thiếu, nút **Gửi duyệt** bị khoá.
+- [ ] Given phòng chỉ có dòng giá mặc định hẹn áp dụng từ 18/12 (hôm nay 17/12), Then checklist ghi **Bảng giá (chờ áp dụng từ 18/12/2026)**, nút **Gửi duyệt** bị khoá, lịch giá ghi `0/5 khung giờ` hiệu lực hôm nay + `5/5 khung giờ chờ áp dụng từ 18/12/2026` (khớp `422` của backend, không còn bấm được rồi bị chặn).
+- [ ] Given phòng có dòng giá mặc định **còn hiệu lực hôm nay** (17–18/12) **và** dòng hẹn áp dụng từ 19/12, Then checklist đánh dấu ✓ **Đã thiết lập bảng giá**, nút **Gửi duyệt** bấm được, lịch giá ghi `5/5 khung giờ` hiệu lực hôm nay + `5/5 khung giờ chờ áp dụng từ 19/12/2026` (khớp `so_gia` của backend).
+- [ ] Given phòng đại diện chưa có dòng `chi_tiet_tt_duyet_phong` và đủ 6 mục, When gửi duyệt, Then `200` và tạo bản ghi `TTDP02` (coi trạng thái rỗng là `TTDP01`).
 - [ ] Given gọi trực tiếp `PUT /api/phong/:id/submit` khi hồ sơ thiếu, Then `422 VALIDATION_ERROR`, message liệt kê đúng mục thiếu, `errors[]` có từng trường, và **không** phát sinh bản ghi `chi_tiet_tt_duyet_phong`.
 - [ ] Given phòng thiếu đúng 1 mục (ví dụ chỉ thiếu bảng giá), Then message lỗi chỉ nêu mục đó.
 - [ ] Given gọi `PUT /api/phong/:id/submit` với id phòng vật lý, Then `409` và không ghi bản ghi trạng thái.
@@ -262,6 +272,8 @@ Cấu hình giá (`GET /api/gia-phong/cau-hinh`):
 - [ ] Given lưu bảng giá ngày 14/12 cho khung giờ đang hẹn 18/12, Then `200`, dòng đó chỉ đổi `gp_giathue` (giữ `gp_ngaybatdau = 18/12`), không sinh dòng lịch sử mới và không trả `422`.
 - [ ] Given dòng giá đang mở đã hiệu lực từ 01/12, When lưu ngày 20/12, Then dòng cũ có `gp_ngayketthuc = 19/12` và có dòng mới từ 20/12.
 - [ ] Given bảng có 2 khung giờ, When bỏ 1 khung giờ (hoặc để trống ô giá) rồi Lưu, Then khung giờ đó **không** bị đóng, giá đang áp dụng giữ nguyên và hiện lại khi mở hộp thoại.
+- [ ] Given phòng đại diện có 3 phòng vật lý và chưa có dòng giá, When mở **Cấu hình bảng giá** rồi thêm khung giờ, Then ô **Tồn kho** hiện `3` ngay (không phải 1), lưu xong dòng giá ghi `so_luong = 3`, hộp thoại **tự đóng** và thẻ Bảng giá phòng/checklist hồ sơ cập nhật ngay.
+- [ ] Given lưu bảng giá bị `422`, Then hộp thoại **không** đóng, message lỗi hiện trong hộp thoại để sửa.
 - [ ] Given lưu với ngày áp dụng không sau ngày bắt đầu của dòng đã hiệu lực từ quá khứ, Then `422`, message nêu ngày theo `dd/mm/yyyy` hiện ngay trong hộp thoại và không ghi phòng nào.
 - [ ] Given kéo vách ngăn/←/→/Home/End/double-click, Then bề rộng cột trái đổi trong 240–400px, tải lại trang vẫn giữ; dưới 1024px không cho kéo.
 - [ ] Given màn hình 320 / 375 / 768 / 1024 / 1280 / 1920 / 2560 / 3440px, Then không cuộn ngang, không cắt chữ, popup chọn phòng **nổi giữa** `max-w-[min(92vw,400px)]` cao theo nội dung (trần 80dvh).
@@ -284,6 +296,10 @@ Cấu hình giá (`GET /api/gia-phong/cau-hinh`):
 - Trước đây lưu bảng giá **đóng mọi khung giờ** rồi chỉ chèn lại các khung giờ còn trong bảng, nên bỏ một khung giờ là mất giá khung đó; nay chỉ ghi các khung giờ gửi lên (`closeOpenMacDinhByKg` / `updateMacDinhGia`).
 - Trước đây tab **Lịch sử giá** / **Đợt Giá Đặc Biệt** trong hộp thoại cắt chuỗi ISO của backend (`...T17:00:00.000Z`) nên hiện **sớm hơn một ngày** so với ngày thật (dòng từ 18/12 hiện 17/12); nay đổi ngày theo giờ địa phương (`ymdLocal`) như tab “Lịch giá theo khung giờ”.
 - Trước đây sửa thông tin phòng đẩy **mọi** trạng thái khác `TTDP02` (kể cả `TTDP01` chưa gửi duyệt và `TTDP04` đang bị đình chỉ) sang `TTDP02`; nay chỉ phòng **Đã duyệt** (`TTDP03`) mới chuyển, các trạng thái khác giữ nguyên (chốt 17/12/2026, `BE-BR-05`). Cùng luật áp cho tiện nghi phòng và ảnh phòng, hợp nhất qua `phaiDuyetLai` — xem `UC-KS-PHONG-02` và `UC-KS-PHONG-04`.
+- Trước đây FE kiểm mục **bảng giá** bằng "có dòng giá đang mở với `gp_giathue > 0`", nên phòng chỉ có giá hẹn áp dụng tương lai vẫn hiện ✓ *Đã thiết lập bảng giá*, cho bấm **Gửi duyệt** rồi bị backend chặn `422`; các bộ đếm cũng ghi *Đã có giá 5/5* trong khi lịch giá để trống ngày hôm nay. Nay `frontend/src/utils/giaHieuLuc.js` áp đúng luật "hiệu lực tại hôm nay" (`gp_ngaybatdau <= hôm nay`): checklist ghi **Bảng giá (chờ áp dụng từ dd/mm/yyyy)** và khoá nút, lịch giá tách *Có giá hiệu lực hôm nay x/y* + *n khung giờ chờ áp dụng từ dd/mm/yyyy*, thẻ Bảng giá phòng ghi *n khung giờ đã thiết lập giá* kèm dòng chờ áp dụng.
+- Trước đây ô **Tồn kho** của phòng đại diện chỉ hiện đúng sau khi lưu: dòng nháp thêm từ ô chọn khung giờ gán cứng `so_luong: 1`, ô hiển thị đọc `so_luong || 1`, nên lần đầu mở hộp thoại luôn thấy `1` dù nhóm có 3 phòng vật lý; lưu xong hộp thoại vẫn mở. Nay FE lấy **số phòng vật lý của nhóm** (`childRooms.length` truyền xuống qua prop `soPhongVatLy`) làm mặc định cho dòng nháp và ô hiển thị, gửi đúng số đó trong payload (backend vẫn tự tính lại `soLuongMacDinh`), và **tự đóng** hộp thoại sau khi lưu thành công.
+- Trước đây sau khi hẹn giá mới từ một ngày tương lai (VD cập nhật hàng loạt từ 19/12), checklist lại báo **Bảng giá (chờ áp dụng từ 19/12/2026)** và khoá **Gửi duyệt** dù giá 17–18/12 vẫn còn hiệu lực. Nguyên nhân: FE đọc `giaMacDinh` của `GET /gia-phong/cau-hinh` — map chỉ giữ **dòng đang mở** của mỗi khung giờ nên dòng hẹn đè mất dòng đang hiệu lực. Nay checklist và bộ đếm *Có giá hiệu lực hôm nay* đọc thẳng `lichSuGia` (`soGiaHieuLucHomNay` trong `frontend/src/utils/giaHieuLuc.js`, bỏ qua đợt giá và dòng đã đóng), khớp `so_gia` của `phongModel.getHoSo`.
+- Trước đây `submitForApproval` chỉ nhận `TTDP01`/`TTDP04`, nên phòng đại diện **chưa có dòng trạng thái** (dữ liệu seed/import) hiện *Chưa gửi duyệt* nhưng bấm Gửi duyệt lại bị `409`. Nay dùng `choPhepGuiDuyet` (`duyetPhongTrangThai.js`) coi trạng thái rỗng là `TTDP01`.
 
 ## §12. Câu hỏi mở
 

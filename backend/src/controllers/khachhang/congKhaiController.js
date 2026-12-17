@@ -26,11 +26,24 @@ const CongKhaiController = {
     }
   },
 
-  /** GET /api/cong-khai/khachsan/:ksMa — trang khách sạn công khai (UC-KH-KHACHSAN-01) */
+  /** GET /api/cong-khai/khachsan/:ksMa — hồ sơ khách sạn + bộ lọc (UC-KH-KHACHSAN-01) */
   getChiTietKhachSan: async (req, res, next) => {
     try {
       const data = await PhongCongKhaiService.getChiTietKhachSan(req.params.ksMa);
       return ok(res, data);
+    } catch (error) {
+      return next(error);
+    }
+  },
+
+  /** GET /api/cong-khai/khachsan/:ksMa/dich-vu — dịch vụ công khai, phân trang server */
+  getDichVuKhachSan: async (req, res, next) => {
+    try {
+      const { data, meta } = await PhongCongKhaiService.getDichVuKhachSan(
+        req.params.ksMa,
+        req.validatedQuery || {}
+      );
+      return paginated(res, data, meta);
     } catch (error) {
       return next(error);
     }

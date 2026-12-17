@@ -14,7 +14,7 @@ const { buildBulkGiaPlan } = require('../../shared/utils/bulkGia');
 const { formatDateOnly, previousDateOnly } = require('../../shared/utils/dateOnly');
 const { removeUploadedFile } = require('../../shared/utils/fileStorage');
 const { missingRoomInfo } = require('../../shared/utils/phongCompleteness');
-const { phaiDuyetLai } = require('../../shared/utils/duyetPhongTrangThai');
+const { phaiDuyetLai, choPhepGuiDuyet } = require('../../shared/utils/duyetPhongTrangThai');
 
 const TABLE = 'phong';
 const COLUMN = 'phong_ma';
@@ -23,7 +23,6 @@ const PAD = 7;
 
 const TTDP_CHUA_GUI = 'TTDP01';
 const TTDP_CHO_DUYET = 'TTDP02';
-const TTDP_DINH_CHI = 'TTDP04';
 
 const LY_DO_DOI_THONG_TIN = 'Tự động chuyển sang chờ duyệt do có thay đổi thông tin.';
 const LY_DO_DOI_TIEN_NGHI = 'Tự động chuyển sang chờ duyệt do có cập nhật tiện nghi.';
@@ -463,7 +462,8 @@ const PhongService = {
     }
 
     const status = await PhongModel.getLatestStatus(id);
-    if (status !== TTDP_CHUA_GUI && status !== TTDP_DINH_CHI) {
+    // Trạng thái rỗng = phòng chưa từng gửi duyệt (coi như `TTDP01`) — xem `choPhepGuiDuyet`.
+    if (!choPhepGuiDuyet(status)) {
       throw new AppError(
         'INVALID_STATUS',
         409,
@@ -593,6 +593,10 @@ const PhongService = {
         }
 
         const soLuongTheoNhom = physical.reduce((map, room) => {
+          // Phòng đại diện **không** phải phòng vật lý: trần bán của nhóm chỉ đếm
+          // các phòng con (giống `saveGiaMacDinh` và `getCauHinhGia`), nếu không
+          // nhóm 1 đại diện + 3 phòng vật lý sẽ bị khai trần 4.
+          if (room.phong_ma === room.dai_dien_ma) return map;
           map.set(room.dai_dien_ma, (map.get(room.dai_dien_ma) || 0) + 1);
           return map;
         }, new Map());
@@ -601,7 +605,9 @@ const PhongService = {
           const giaTheoKg = theoNhom.get(room.dai_dien_ma);
           if (!giaTheoKg) continue;
           const laDaiDien = room.dai_dien_ma === room.phong_ma;
-          const soLuong = laDaiDien ? soLuongTheoNhom.get(room.dai_dien_ma) || 1 : 1;
+          const soLuong = laDaiDien
+            ? Math.max(soLuongTheoNhom.get(room.dai_dien_ma) || 1, 1)
+            : 1;
 
           for (const [kgMa, gia] of giaTheoKg) {
             await GiaPhongModel.closeOpenMacDinhByKg(

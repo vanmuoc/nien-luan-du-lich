@@ -6,6 +6,7 @@ import {
   sectionTitleCls,
 } from "./phongShared";
 import { moTaPhong } from "../../../utils/nhanPhong";
+import { ngayVn, soGiaHieuLucHomNay, tongHopGiaMacDinh } from "../../../utils/giaHieuLuc";
 
 const DAYS = 30;
 const THU = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
@@ -113,9 +114,24 @@ const PhongLichGia = ({ phong, gia }) => {
     return Array.from(map.values());
   }, [lichSuGia]);
 
-  const daCoGia = activeKhungGios.filter(
-    (kg) => Number(giaMacDinh[kg.kg_ma]?.gp_giathue) > 0,
-  ).length;
+  // Bộ đếm theo đúng luật backend: chỉ khung giờ có giá **hiệu lực hôm nay** mới tính là
+  // đã có giá; khung giờ hẹn áp dụng tương lai hiện riêng (UC-KS-PHONG-01 §3 mục 6).
+  // Đếm trên `lichSuGia` vì `giaMacDinh` chỉ giữ dòng đang mở (dòng hẹn tương lai che mất
+  // dòng còn hiệu lực hôm nay).
+  const tongHopGia = useMemo(
+    () =>
+      tongHopGiaMacDinh(
+        Object.fromEntries(
+          activeKhungGios.map((kg) => [kg.kg_ma, giaMacDinh[kg.kg_ma]]),
+        ),
+      ),
+    [activeKhungGios, giaMacDinh],
+  );
+
+  const soGiaHieuLuc = useMemo(
+    () => soGiaHieuLucHomNay(lichSuGia),
+    [lichSuGia],
+  );
 
   return (
     <section>
@@ -356,13 +372,21 @@ const PhongLichGia = ({ phong, gia }) => {
           </div>
 
           <div className="mt-3 flex justify-end">
-            <div className="flex w-full max-w-[320px] items-center justify-between rounded-lg border border-slate-200 bg-white px-4 py-3 shadow-sm">
-              <span className="text-sm font-semibold text-slate-800">
-                Đã có giá
-              </span>
-              <span className="text-lg font-bold text-blue-600">
-                {daCoGia}/{activeKhungGios.length} khung giờ
-              </span>
+            <div className="w-full max-w-[320px] rounded-lg border border-slate-200 bg-white px-4 py-3 shadow-sm">
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-sm font-semibold text-slate-800">
+                  Có giá hiệu lực hôm nay
+                </span>
+                <span className="text-lg font-bold text-blue-600">
+                  {soGiaHieuLuc}/{activeKhungGios.length} khung giờ
+                </span>
+              </div>
+              {tongHopGia.soChoApDung > 0 && (
+                <p className="mt-1 text-xs font-medium text-amber-600">
+                  {tongHopGia.soChoApDung}/{activeKhungGios.length} khung giờ
+                  chờ áp dụng từ {ngayVn(tongHopGia.ngayChoApDung)}
+                </p>
+              )}
             </div>
           </div>
         </>

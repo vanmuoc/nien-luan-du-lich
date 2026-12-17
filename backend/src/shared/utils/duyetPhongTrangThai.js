@@ -34,7 +34,22 @@ function phaiDuyetLai(current) {
   return current === TTDP.DA_DUYET;
 }
 
+/**
+ * Trạng thái hiện tại có được bấm **Gửi duyệt** không (`UC-KS-PHONG-01` §3).
+ *
+ * Phòng **chưa có dòng** `chi_tiet_tt_duyet_phong` được coi là **Chưa gửi duyệt**
+ * (`TTDP01`) — cùng cách `EFFECTIVE_STATUS_JOIN` và `countByKhuTang` coi `NULL` là
+ * chưa gửi — nên vẫn gửi duyệt được. Trước đây service chỉ nhận `TTDP01`/`TTDP04`
+ * khiến phòng dữ liệu seed/import hiện *Chưa gửi duyệt* mà bấm lại bị `409`.
+ *
+ * @param {string|null|undefined} current `ttdp_ma` mới nhất của phòng đại diện
+ * @returns {boolean}
+ */
+function choPhepGuiDuyet(current) {
+  return !current || current === TTDP.CHUA_GUI || current === TTDP.DINH_CHI;
+}
+
 /** Tên cũ (chỉ áp cho tiện nghi) — giữ để không vỡ chỗ đang import. */
 const phaiDuyetLaiKhiSuaTienNghi = phaiDuyetLai;
 
-module.exports = { TTDP, phaiDuyetLai, phaiDuyetLaiKhiSuaTienNghi };
+module.exports = { TTDP, phaiDuyetLai, phaiDuyetLaiKhiSuaTienNghi, choPhepGuiDuyet };

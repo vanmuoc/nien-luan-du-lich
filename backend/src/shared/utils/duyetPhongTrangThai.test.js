@@ -1,7 +1,7 @@
 // src/shared/utils/duyetPhongTrangThai.test.js
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { TTDP, phaiDuyetLai, phaiDuyetLaiKhiSuaTienNghi } = require('./duyetPhongTrangThai');
+const { TTDP, phaiDuyetLai, phaiDuyetLaiKhiSuaTienNghi, choPhepGuiDuyet } = require('./duyetPhongTrangThai');
 
 test('duyetPhongTrangThai: mã trạng thái khớp trang_thai_duyet_phong', () => {
   assert.deepEqual({ ...TTDP }, {
@@ -31,4 +31,16 @@ test('duyetPhongTrangThai: tên cũ giữ nguyên hành vi', () => {
   assert.equal(phaiDuyetLaiKhiSuaTienNghi, phaiDuyetLai);
   assert.equal(phaiDuyetLaiKhiSuaTienNghi(TTDP.DA_DUYET), true);
   assert.equal(phaiDuyetLaiKhiSuaTienNghi(TTDP.CHUA_GUI), false);
+});
+
+test('duyetPhongTrangThai: gửi duyệt nhận Chưa gửi duyệt, Bị đình chỉ và trạng thái rỗng', () => {
+  assert.equal(choPhepGuiDuyet(null), true);
+  assert.equal(choPhepGuiDuyet(undefined), true);
+  assert.equal(choPhepGuiDuyet(''), true);
+  assert.equal(choPhepGuiDuyet(TTDP.CHUA_GUI), true);
+  assert.equal(choPhepGuiDuyet(TTDP.DINH_CHI), true);
+
+  assert.equal(choPhepGuiDuyet(TTDP.CHO_DUYET), false);
+  assert.equal(choPhepGuiDuyet(TTDP.DA_DUYET), false);
+  assert.equal(choPhepGuiDuyet('TTDP99'), false);
 });

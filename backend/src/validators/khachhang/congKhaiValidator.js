@@ -21,7 +21,7 @@ function fail(errors) {
 
 /**
  * Query danh sách phòng công khai: phân trang + tìm theo tên phòng/khách sạn + lọc tỉnh.
- * `ks`/`dmp` là filter của trang khách sạn (nút “Xem tất cả”, UC-KH-KHACHSAN-01 §4).
+ * `ks`/`dmp` là filter của trang khách sạn (tab Phòng, UC-KH-KHACHSAN-01 §4).
  * `page`/`pageSize` do `parsePaging` kẹp về khoảng hợp lệ (API-07).
  */
 function validatePhongCongKhaiListQuery(query = {}) {
@@ -93,10 +93,31 @@ function validateChiTietPhongQuery(query = {}) {
   return { soNgay: soNgay ?? SO_NGAY_MAC_DINH };
 }
 
+/**
+ * Query tab “Dịch vụ” của trang khách sạn: phân trang + lọc theo danh mục dịch vụ.
+ * `dmdvks` rỗng ⇒ tất cả dịch vụ của khách sạn.
+ */
+function validateDichVuKhachSanQuery(query = {}) {
+  const errors = [];
+
+  const dmdvks = str(query.dmdvks);
+  if (dmdvks.length > MA_DANH_MUC_MAX || (dmdvks && !MA_HOP_LE.test(dmdvks))) {
+    errors.push({ field: 'dmdvks', message: 'Mã danh mục dịch vụ không hợp lệ' });
+  }
+
+  if (errors.length) fail(errors);
+
+  return {
+    ...parsePaging(query),
+    dmdvks: dmdvks || null,
+  };
+}
+
 module.exports = {
   validatePhongCongKhaiListQuery,
   validatePhongMaParam,
   validateKsMaParam,
   validateChiTietPhongQuery,
+  validateDichVuKhachSanQuery,
   SO_NGAY_MAC_DINH,
 };
