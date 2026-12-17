@@ -1,0 +1,208 @@
+{
+  "source": {
+    "url": "https://vinpearl.com/vi/hotels/vinpearl-beachfront-nha-trang/rooms",
+    "hotelName": "Vinpearl Beachfront Nha Trang",
+    "collectedAt": "2026-12-17",
+    "collectedVia": "Trình duyệt (trang trả HTTP 403 với curl/fetch, chỉ đọc được bằng trình duyệt)",
+    "uniqueImages": 88,
+    "urlHash": "9d35bf03f309f18d2b4f6a463e1f60cb5679d15f9071584c1f3eaa4898cdea5d",
+    "urlHashAlgo": "sha256 của 88 URL ảnh đã sắp xếp, nối bằng \\n",
+    "note": "Chỉ lấy tên hạng phòng, diện tích và ảnh. KHÔNG lấy tiện nghi, KHÔNG lấy giá. Ảnh thuộc bản quyền Vinpearl, chỉ dùng cho môi trường test nội bộ, không đưa lên môi trường công khai."
+  },
+  "target": {
+    "ksMa": "KS00000002",
+    "khuTen": "Khu A",
+    "ndvMa": "NDV_2537",
+    "childrenPerType": 3,
+    "floors": ["AA-1", "AA-2", "AA-3", "AA-4"]
+  },
+  "roomTypes": [
+    {
+      "slug": "studio-tp-2gdon",
+      "name": "Studio Hướng Thành Phố 2 Giường Đơn",
+      "area": 42,
+      "capacity": 2,
+      "lpMa": "STU",
+      "dmpMa": "DMP0000004",
+      "floor": "AA-1",
+      "images": [
+        "https://booking-static.vinpearl.com/room_types/e285e44e535d4571b1888bc7ec96d7d6_4.PNG",
+        "https://booking-static.vinpearl.com/room_types/5c782eb2669440d99ab3ea51cee22e39_6.PNG",
+        "https://booking-static.vinpearl.com/room_types/0f0e74cded5e43f5a5bb8c456678137d_5.PNG",
+        "https://booking-static.vinpearl.com/room_types/bb7806afc651482a90a51c069f12b01e_3.jpg",
+        "https://booking-static.vinpearl.com/room_types/456160a2c94144eeb26b0d4ae32767d4_8.jpg",
+        "https://booking-static.vinpearl.com/room_types/1f8d3d4171ce4933bfde014d8e596c80_2.jpg",
+        "https://booking-static.vinpearl.com/room_types/2b1e13b9f88c4f4a81603db0950bc937_1.jpg"
+      ]
+    },
+    {
+      "slug": "studio-bien-2gdon",
+      "name": "Studio Hướng Biển 2 Giường Đơn",
+      "area": 42,
+      "capacity": 2,
+      "lpMa": "STU",
+      "dmpMa": "DMP0000003",
+      "floor": "AA-1",
+      "images": [
+        "https://booking-static.vinpearl.com/room_types/b3843225500949f7924cc875f5f6f559_3.jpg",
+        "https://booking-static.vinpearl.com/room_types/f4b5fa3526704c028c6c400397aa5866_5.jpg",
+        "https://booking-static.vinpearl.com/room_types/94d073534b8d498dbe3c7e16efcccad9_9.jpg",
+        "https://booking-static.vinpearl.com/room_types/9d3176fe4b9d4af984f923c6b248f494_4.jpg",
+        "https://booking-static.vinpearl.com/room_types/eddac24bfef44c038ab93839388f1422_6.jpg",
+        "https://booking-static.vinpearl.com/room_types/c230e6bba1804761b50011f13c8eadaa_1.jpg",
+        "https://booking-static.vinpearl.com/room_types/1345b7ab77ff42368be2a9cead7446e9_8.jpg",
+        "https://booking-static.vinpearl.com/room_types/0db514bafcb6443293192d7dccc859b8_7.jpg",
+        "https://booking-static.vinpearl.com/room_types/708b3abe1b1d48c2b961dfd34e287242_2.jpg"
+      ]
+    },
+    {
+      "slug": "studio-bien-gdoi",
+      "name": "Studio Hướng Biển Giường Đôi",
+      "area": 42,
+      "capacity": 2,
+      "lpMa": "STU",
+      "dmpMa": "DMP0000001",
+      "floor": "AA-1",
+      "images": [
+        "https://booking-static.vinpearl.com/room_types/2415063da86a41e1a193c800725dff07_5.jpg",
+        "https://booking-static.vinpearl.com/room_types/7175ea957e934185bd4ede68b77a2323_3.jpg",
+        "https://booking-static.vinpearl.com/room_types/0301c9583dde42fdbfe14652dd5dd908_7.jpg",
+        "https://booking-static.vinpearl.com/room_types/937b140dfbfb40fcb5d5cd6c2d0fdf7d_4.jpg",
+        "https://booking-static.vinpearl.com/room_types/7974b9095a5a448e9b39f7854b44fc46_2.jpg",
+        "https://booking-static.vinpearl.com/room_types/e2e40d41adac47a8adef703c26b5a3e5_1.jpg",
+        "https://booking-static.vinpearl.com/room_types/4321f4f355164482a19ccf6fdb715b14_6.jpg"
+      ]
+    },
+    {
+      "slug": "studio-truc-dien-bien-gdoi",
+      "name": "Studio Hướng Trực Diện Biển Giường Đôi",
+      "area": 42,
+      "capacity": 2,
+      "lpMa": "STU",
+      "dmpMa": "DMP0000001",
+      "floor": "AA-2",
+      "images": [
+        "https://booking-static.vinpearl.com/room_types/b85af12d0783482a863b430b3377b1fd_4.png",
+        "https://booking-static.vinpearl.com/room_types/ce051e0c3fae4d2b9872a331211de0fe_1.PNG",
+        "https://booking-static.vinpearl.com/room_types/8451433134244b9aa320f20ef8097fb2_2.PNG",
+        "https://booking-static.vinpearl.com/room_types/24f70af3d3ee4d568dbf3e2ffbc25fe9_5.PNG",
+        "https://booking-static.vinpearl.com/room_types/efa8b38a2b114a45a715cb2b43a9e76e_6.PNG",
+        "https://booking-static.vinpearl.com/room_types/300738f16c6c4ecc806eb8853fc4cb74_3.PNG",
+        "https://booking-static.vinpearl.com/room_types/0ecac713b97741c58bf882594635f49e_7.jpg"
+      ]
+    },
+    {
+      "slug": "studio-truc-dien-bien-2gdon",
+      "name": "Studio Hướng Trực Diện Biển Hai Giường Đơn",
+      "area": 42,
+      "capacity": 2,
+      "lpMa": "STU",
+      "dmpMa": "DMP0000003",
+      "floor": "AA-2",
+      "images": [
+        "https://booking-static.vinpearl.com/room_types/46b830201351447eab027a73aa2ce537_3.JPG",
+        "https://booking-static.vinpearl.com/room_types/79e0d539164143b8b060dd3f110cbe2f_5.PNG",
+        "https://booking-static.vinpearl.com/room_types/613bab0b00084c5d9b9c492bf1751751_4.PNG",
+        "https://booking-static.vinpearl.com/room_types/db8e2296fff843e98176c4db86cdd1d2_2.PNG",
+        "https://booking-static.vinpearl.com/room_types/2c68f8223baa4662af6f504ff8223d9e_6.PNG",
+        "https://booking-static.vinpearl.com/room_types/992cfc1917e549fcbdde10b607a19ab6_1.PNG",
+        "https://booking-static.vinpearl.com/room_types/45d6be147c7c48ee859cc576c954d298_7.jpg"
+      ]
+    },
+    {
+      "slug": "can-ho-lon-huong-bien",
+      "name": "Căn Hộ Lớn Hướng Biển",
+      "area": 54,
+      "capacity": 2,
+      "lpMa": "SUI",
+      "dmpMa": "DMP0000001",
+      "floor": "AA-3",
+      "images": [
+        "https://booking-static.vinpearl.com/room_types/c4f67477c99841949905aa18bca1887a_15.PNG",
+        "https://booking-static.vinpearl.com/room_types/17b6c2ee9963499c81fa068481376cf1_4.png",
+        "https://booking-static.vinpearl.com/room_types/fc6c738d9398440db827d56f756f2ca9_11.png",
+        "https://booking-static.vinpearl.com/room_types/9323608a7ff549bc9024ddaaf485bc4d_3.png",
+        "https://booking-static.vinpearl.com/room_types/28a3e12fb8e640869502151f34a0300c_5.png",
+        "https://booking-static.vinpearl.com/room_types/49ac850f5a7042e8aa9841466738d797_2.png",
+        "https://booking-static.vinpearl.com/room_types/9196d41f8982465f983e2b12aa06989d_1.PNG",
+        "https://booking-static.vinpearl.com/room_types/3c11cc7adb3a4c7ea2382f654d91d1cc_7.PNG",
+        "https://booking-static.vinpearl.com/room_types/0fbb17da50cc44ae8b845239a6490f0c_8.PNG",
+        "https://booking-static.vinpearl.com/room_types/c93200f3f9fb459aba95b5c1e81b486c_9.PNG",
+        "https://booking-static.vinpearl.com/room_types/4ddfd392f47247a781b4a6593e8a7176_6.PNG",
+        "https://booking-static.vinpearl.com/room_types/4640c88231404352aae930c6601097db_17.PNG",
+        "https://booking-static.vinpearl.com/room_types/63592b35832d4612a6705111cb58cfb8_10.PNG",
+        "https://booking-static.vinpearl.com/room_types/26d03c93a31e414bb52a6067fac0c3ac_16.PNG",
+        "https://booking-static.vinpearl.com/room_types/e326ea4f3e0e4cea9ac6c878cd7be19d_18.PNG",
+        "https://booking-static.vinpearl.com/room_types/aedbca479c2d4d5381c0755c73740657_19.PNG",
+        "https://booking-static.vinpearl.com/room_types/081bddfd8c6849a98cd1e9c71d9a134a_12.PNG"
+      ]
+    },
+    {
+      "slug": "can-ho-2pn-huong-bien",
+      "name": "Căn Hộ 2 Phòng Ngủ Hướng Biển",
+      "area": 67.2,
+      "capacity": 4,
+      "lpMa": "SUI",
+      "dmpMa": "DMP0000001",
+      "floor": "AA-3",
+      "images": [
+        "https://booking-static.vinpearl.com/room_types/d33d7f59d3ef4c2a895afd2ce9b58f5b_IMG_5675.PNG",
+        "https://booking-static.vinpearl.com/room_types/adbe4686c4c3422cae67430a82dedf87_1.PNG",
+        "https://booking-static.vinpearl.com/room_types/06302d45ed9f4ef3aee344f79d65d714_3.PNG",
+        "https://booking-static.vinpearl.com/room_types/28b0b06141184c9c9453e5915908f6d9_2.PNG",
+        "https://booking-static.vinpearl.com/room_types/ca091ea8ae884e4682131b67f0e2adfc_8.PNG",
+        "https://booking-static.vinpearl.com/room_types/f023c4c8758d435da29168a089fda499_4.PNG",
+        "https://booking-static.vinpearl.com/room_types/af612f2592d04b5fa292ccd3af8f1e8e_7.PNG",
+        "https://booking-static.vinpearl.com/room_types/e252934a7c9c4b10b163dd6572f00693_9.PNG",
+        "https://booking-static.vinpearl.com/room_types/2f1d9214cd07457cbdaf039959f3d50e_5.PNG",
+        "https://booking-static.vinpearl.com/room_types/124ed4b844fc434bb2552ff4bec55245_12.PNG",
+        "https://booking-static.vinpearl.com/room_types/5415b5de10044ad2a9cdb433b2ed014c_6.PNG",
+        "https://booking-static.vinpearl.com/room_types/7373905915ae4f62929310014483fb3b_11.PNG",
+        "https://booking-static.vinpearl.com/room_types/5ad7f2dfd9e1419eb2065ba6a2880514_10.PNG",
+        "https://booking-static.vinpearl.com/room_types/3ace578f9f9b448bb25182c7dbb8499d_14.PNG"
+      ]
+    },
+    {
+      "slug": "can-ho-lon-2pn-huong-bien",
+      "name": "Căn Hộ Lớn 2 Phòng Ngủ Hướng Biển",
+      "area": 81.6,
+      "capacity": 4,
+      "lpMa": "SUI",
+      "dmpMa": "DMP0000001",
+      "floor": "AA-4",
+      "images": [
+        "https://booking-static.vinpearl.com/room_types/10e484e5b7ad47fb846864eaa37c71fe_GRAND%202%20BEDROOM%20OCEAN%20VIEW%20-%205.png",
+        "https://booking-static.vinpearl.com/room_types/f4e422dff3b04f05b6160e23886aa1ed_GRAND%202%20BEDROOM%20OCEAN%20VIEW%20-%204.png",
+        "https://booking-static.vinpearl.com/room_types/75ad852ef3c545b9a26fa9cffd17daf5_GRAND%202%20BEDROOM%20OCEAN%20VIEW%20-%208.png",
+        "https://booking-static.vinpearl.com/room_types/38c8dc55ad8949999bd8d46771da3f91_GRAND%202%20BEDROOM%20OCEAN%20VIEW%20-%203.png",
+        "https://booking-static.vinpearl.com/room_types/161e9cb151284a7eb60e864b4ca8f16e_GRAND%202%20BEDROOM%20OCEAN%20VIEW%20-%201.png",
+        "https://booking-static.vinpearl.com/room_types/768da0568977413b8f007706141dde2d_GRAND%202%20BEDROOM%20OCEAN%20VIEW%20-%207.png",
+        "https://booking-static.vinpearl.com/room_types/e18c078851794adb9e7628e174ad08a5_GRAND%202%20BEDROOM%20OCEAN%20VIEW%20-%202.png",
+        "https://booking-static.vinpearl.com/room_types/907f797d68fc4a80b774be91c9132fbe_GRAND%202%20BEDROOM%20OCEAN%20VIEW(1).png",
+        "https://booking-static.vinpearl.com/room_types/213c7f65f61b4883ba2deb46273dbdb8_GRAND%202%20BEDROOM%20OCEAN%20VIEW.png",
+        "https://booking-static.vinpearl.com/room_types/25feb1903b954124b4778d17578f1a02_IMG_7860.PNG"
+      ]
+    },
+    {
+      "slug": "studio-tp-gdoi",
+      "name": "Studio Hướng Thành Phố Giường Đôi",
+      "area": 42,
+      "capacity": 2,
+      "lpMa": "STU",
+      "dmpMa": "DMP0000002",
+      "floor": "AA-4",
+      "images": [
+        "https://booking-static.vinpearl.com/room_types/374d46d7fbb24a6da7e0869f72efae09_5.png",
+        "https://booking-static.vinpearl.com/room_types/fb0728febf5843e097f7f540e85122ad_6.png",
+        "https://booking-static.vinpearl.com/room_types/192c53f2156e474d8e2b6d9e952bb7db_1.png",
+        "https://booking-static.vinpearl.com/room_types/28be5bace37f4e5e9c9c6e5470485a00_IMG_5631.PNG",
+        "https://booking-static.vinpearl.com/room_types/d496665b65414ab78b62312cec56847e_7.png",
+        "https://booking-static.vinpearl.com/room_types/ceafa1a7a2d84b41836025a2d52f638b_3.png",
+        "https://booking-static.vinpearl.com/room_types/f4b198b271134a9f999bd4bddfc3fd22_IMG_5630.PNG",
+        "https://booking-static.vinpearl.com/room_types/e2e39c6d0d544c4c837ed4ea68cabaed_4.png",
+        "https://booking-static.vinpearl.com/room_types/7e993e80951f4f1a846a800de9a6240d_2.jpg",
+        "https://booking-static.vinpearl.com/room_types/fba5e41e3f534f7a941422d1c31c5bc7_8.jpg"
+      ]
+    }
+  ]
+}
