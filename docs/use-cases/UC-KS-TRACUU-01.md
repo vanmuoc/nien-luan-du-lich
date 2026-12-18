@@ -8,7 +8,7 @@
 | Actor | `khachsan` (role `hotel`) |
 | API | Đọc: `GET /api/ton-phong-ks`, `GET /api/ton-phong-ks/chi-tiet`, `GET /api/ton-dich-vu-ks`. Ghi (qua luồng đang chạy, không có endpoint mới): `POST /api/auth/customer/orders` (gán phòng), `POST /api/auth/customer/orders/:hdksMa/cancel` + webhook + quét quá hạn (nhả phòng) |
 | Màn hình | `/hotel/tra-cuu-phong` — nhóm menu **Quản lý kinh doanh** |
-| Quy tắc liên quan | `TON-01..TON-20` (§7.16), `BE-AUTH-10`, `BE-SQL-04`, `BE-SV-03`, `FE-PAG-01..14`, `FE-LZY-01..08`, `FE-RSP-01..18`, `E2E-01..07`, `DB-RO-03..05` |
+| Quy tắc liên quan | `TON-01..TON-20` (§7.16), `TT-03..TT-05` (§7.21), `BE-AUTH-10`, `BE-SQL-04`, `BE-SV-03`, `FE-PAG-01..14`, `FE-LZY-01..08`, `FE-RSP-01..18`, `E2E-01..07`, `DB-RO-03..05` |
 | Trạng thái | `draft` (chờ chạy migration `029` rồi mới code) |
 
 ## §1. Mục tiêu
@@ -30,7 +30,7 @@ Lễ tân / tư vấn viên của khách sạn mở **một** màn và trả l�
 
 - **Màn tra cứu**: không ghi dữ liệu nghiệp vụ; chỉ được gọi `ThanhToanService.huyDonQuaHan()` (quét lazy) trước khi đọc, đúng như luồng khách, để đơn quá hạn nhả phòng (`TON-11`). Lỗi quét chỉ `console.warn`, không làm hỏng trang.
 - **Khi khách đặt phòng** (`UC-KH-DATPHONG-03`): trong **cùng transaction** với `phong_ton_ngay`, `phong_da_dat` có đúng `Σ cthd_phong_soluong` dòng của đơn; mỗi dòng là một phòng vật lý × khung giờ × ngày; cùng một `pdd_donvi` giữ **một** phòng xuyên các ngày của đơn (`TON-06`).
-- **Khi huỷ đơn / quá hạn 15 phút / hoàn tiền** (`UC-KH-THANHTOAN-01`): mọi dòng `phong_da_dat` của đơn bị **xoá** trong cùng transaction hoàn tồn (`TON-09`).
+- **Khi huỷ đơn / quá hạn 2 phút / hoàn tiền** (`UC-KH-THANHTOAN-01`): mọi dòng `phong_da_dat` của đơn bị **xoá** trong cùng transaction hoàn tồn (`TON-09`). Với đơn tạm, đơn bị **xoá cứng** luôn (`TT-04`, `TT-05`) nên lưới trả ô về `TRONG` ngay lần đọc kế tiếp.
 - **Khi xem**: mỗi ô (phòng vật lý × khung giờ) của ngày đang chọn có đúng một trạng thái `TRONG` / `DA_BAN` / `GIU_CHO` / `KHONG_BAN` / `LOI_CAU_HINH` (`TON-13`); thẻ tổng quan và bảng dịch vụ 7 ngày khớp dữ liệu tại thời điểm trả về.
 - Không thêm/sửa cột của `phong`, `phong_ton_ngay`, `chitiethd_phong`, `gia_phong`, `dichvuks`, `dichvutonngay`.
 
@@ -182,13 +182,15 @@ Quy ước:
     "so_phong_vat_ly": 5,
     "don": {
       "hdks_ma": "HD00000013",
+      "don_vi": 1,
       "hdks_tenkhach": "Nguyễn Văn A",
       "hdks_sdt": "0912345678",
       "hdks_trangthai_tt": "CHUA_THANH_TOAN",
       "hdks_hanthanhtoan": "2026-12-16T09:45:00.000Z",
       "hdks_thoidiemlaphd": "2026-12-16T09:30:00.000Z",
       "so_phong_vat_ly_cua_don": 2,
-      "so_phong_cua_don": 2
+      "so_phong_cua_don": 2,
+      "checkin": null
     }
   },
   "message": "OK"
@@ -200,6 +202,11 @@ Quy ước:
   — đơn 2 phòng × 2 đêm trả `2`. Lễ tân dùng số này để biết đơn chiếm bao nhiêu phòng.
 - `so_phong_cua_don` = tổng `cthd_phong_soluong` của đơn (phòng × ngày) — đơn 2 phòng × 2 đêm trả `4`;
   giữ lại để biết đơn còn suất phòng khác ngoài ô đang xem.
+- `don_vi` = `phong_da_dat.pdd_donvi` của **đúng ô** đang xem (suất thứ mấy của đơn), dùng để ghi
+  “Suất 2” và để FE gọi nhận phòng/huỷ nhận phòng (`UC-KS-CHECKIN-01`).
+- `checkin` = `{ luc, so_khach, ghi_chu }` khi khách **đã tới** (`checkin_hdks`), `null` khi chưa —
+  tính theo **giờ server**. Đây là dữ liệu chỉ khách sạn thấy (`CI-12`); không ảnh hưởng
+  `trang_thai` của ô (`TON-13` giữ nguyên 5 giá trị).
 - Chuỗi **Sao chép tình trạng** do FE dựng từ payload này, đúng một trong ba dạng:
   - `AA.105 · Phòng Phổ Thông · 16/12/2026 · 18:00–06:00: còn trống.`
   - `AA.105 · Phòng Phổ Thông · 16/12/2026 · 18:00–06:00: đã bán (HD00000013).`
@@ -245,8 +252,8 @@ Quy ước:
 |---|---|---|
 | A1 | Ngày chưa có dòng giá cho phòng bán được | Ô `KHONG_BAN` hiện `—`; phòng đó không vào `cong_suat` |
 | A2 | Trần bảng giá = 0 | Như A1 (không bán được) |
-| A3 | Đơn chưa thanh toán còn hạn | Ô `GIU_CHO`, chi tiết ghi hạn giữ chỗ; tự chuyển `DA_BAN` khi webhook xác nhận tiền |
-| A4 | Đơn quá 15 phút | Lần đọc kế tiếp quét `huyDonQuaHan` ⇒ dòng gán bị xoá, ô trở lại `TRONG` |
+| A3 | Đơn chưa thanh toán còn hạn | Ô `GIU_CHO`, chi tiết ghi hạn giữ chỗ (**tối đa 2 phút**); tự chuyển `DA_BAN` khi webhook xác nhận tiền. Đây là **nơi duy nhất** khách sạn thấy phiên giữ chỗ — đơn tạm không có trong **Đơn đặt phòng** (`TT-03`) |
+| A4 | Phiên giữ chỗ quá 2 phút (hoặc khách đóng hộp thoại) | Đơn tạm bị xoá, dòng gán bị xoá, ô trở lại `TRONG` ngay lần đọc kế tiếp (`TT-04`, `TT-05`) |
 | A5 | Nhóm có trần bảng giá **lớn hơn** số phòng vật lý (tự tăng `so_luong` một dòng giá để thử; dữ liệu hiện tại không còn nhóm vượt trần) | Ô `LOI_CAU_HINH`, cảnh báo đầu trang; trần bán kẹp về số phòng vật lý, khách chỉ mua được đúng số phòng vật lý và **không** bị `409` (`TON-05`) |
 | A6 | Phòng độc lập có trần bảng giá > 1 | Như A5 — bán tối đa 1 (một phòng vật lý) |
 | A7 | Phòng đại diện không có phòng vật lý nào | Nhóm không có dòng phòng; cảnh báo `Nhóm … chưa có phòng vật lý` |
@@ -279,7 +286,7 @@ Quy ước:
 |---|---|
 | Migration | `backend/db/migrations/029_phong_da_dat.sql` + `029_phong_da_dat.down.sql` (đã soạn, **chờ người dùng chạy** — AI không tự chạy DDL) |
 | DML (dữ liệu) | `backend/db/migrations/030_sua_gia_phong_p0000140.sql` — hạ `gia_phong.so_luong` của P0000140 từ 6 về 5 (chỉ còn ý nghĩa với dữ liệu cũ; DB hiện tại không có phòng P0000140) |
-| Model (mới) | `backend/src/models/khachsan/tonPhongKSModel.js` — `getPhongPage`, `countPhong`, `getTongQuan`, `getCanhBao`, `getKhungGio`, `getKhungGioTheoMa`, `getGiaChonTheoNgay`, `getGanTheoNgay`, `getChiTietPhong`, `getDonCuaO`, `getDichVu` |
+| Model (mới) | `backend/src/models/khachsan/tonPhongKSModel.js` — `getPhongPage`, `countPhong`, `getTongQuan`, `getCanhBao`, `getKhungGio`, `getKhungGioTheoMa`, `getGiaChonTheoNgay`, `getGanTheoNgay`, `getChiTietPhong`, `getDonCuaO` (trả thêm `pdd_donvi` + `checkin` của suất), `getDichVu` |
 | Model (mới) | `backend/src/models/shared/phongDaDatModel.js` — `insertNhieu`, `xoaTheoDon`, `getPhongVatLyTheoPhongBan`, `getDaGanTheoNgay`, `getLichSuDung` (đặt ở `shared` vì cả luồng khách đặt/huỷ và màn khách sạn cùng dùng, giống `shared/thanhToanModel.js`) |
 | Service (mới) | `backend/src/services/khachsan/tonPhongKSService.js` — `getLuoi`, `getChiTietO`, `getTonDichVu` |
 | Service (sửa) | `backend/src/services/khachhang/datPhongService.js` — `chonPhongChoDon` + `dungDongGan` gọi sau `tangTonPhong`; `backend/src/models/shared/thanhToanModel.js` — `hoanTonPhong` gọi `PhongDaDatModel.xoaTheoDon` (huỷ đơn / quá hạn / hoàn tiền) |
@@ -306,10 +313,11 @@ Quy ước:
 - [ ] Given nhóm khai trần 6 nhưng có 5 phòng, When khách đặt 1 phòng, Then `409` với message nêu 6 và 5, **không** tạo đơn.
 - [ ] Given bảng giá khai trần 3 nhưng có 5 phòng, When đặt 3 phòng, Then thành công; đặt phòng thứ 4 trong cùng khung/ngày ⇒ `409` hết phòng.
 - [ ] Given đơn 2 phòng nhưng chỉ còn 1 phòng trống cho cả đêm, Then `409` và rollback (không có hoá đơn, không có dòng tồn thừa).
-- [ ] Given huỷ đơn hoặc quá hạn 15 phút, Then mọi dòng `phong_da_dat` của đơn bị xoá trong cùng transaction; lưới trả ô về `TRONG` ở lần đọc sau.
+- [ ] Given huỷ đơn hoặc phiên giữ chỗ quá **2 phút**, Then mọi dòng `phong_da_dat` của đơn bị xoá trong cùng transaction; lưới trả ô về `TRONG` ở lần đọc sau.
 - [ ] Given `GET /api/ton-phong-ks` với khách sạn KS0000001, Then chỉ trả 5 phòng vật lý của KS0000001 (không lẫn KS00000002), không trả phòng đại diện.
 - [ ] Given ngày không có dòng giá, Then ô `KHONG_BAN`, `tran: null`, không tính vào công suất.
 - [ ] Given đơn chưa thanh toán còn hạn, Then ô `GIU_CHO` kèm `han_thanh_toan`; chi tiết ô trả khách + SĐT + `so_phong_vat_ly_cua_don`.
+- [ ] Given khách đã nhận phòng, Then chi tiết ô có `checkin` (giờ nhận, số khách, ghi chú) và `don_vi`; ô vẫn `DA_BAN` — nhận phòng **không** đổi trạng thái ô.
 - [ ] Given `pageSize=100`, đổi trang, đổi bộ lọc, Then URL giữ bộ lọc, huỷ response cũ không ghi đè.
 - [ ] Given tab bị ẩn 60 giây, Then không có request tự làm mới; hiện lại tab ⇒ có đúng 1 request ngay.
 - [ ] Given mất mạng khi tự làm mới, Then bảng giữ số cũ + nhãn `Mất kết nối, đang thử lại`, không xoá trắng.
@@ -333,4 +341,5 @@ Quy ước:
 
 - Không có. Đã chốt 16/12/2026: phòng vật lý; đại diện không phải phòng vật lý; gán tự động khi đặt; chọn hạt nhân lâu chưa dùng + mở rộng kề (cùng tầng, số liền); đo “lâu chưa dùng” bằng ngày trả phòng gần nhất; bắt buộc cùng phòng suốt đơn; giao giờ ⇒ chặn; huỷ/quá hạn ⇒ xoá dòng gán; giữ `ptn_daban` làm nguồn “đã bán”; tự làm mới 20 giây; chỉ tra cứu; dùng chung role `hotel`.
 - Chốt 17/12/2026: trần bảng giá **lớn hơn** số phòng vật lý chỉ còn **cảnh báo** (`LOI_CAU_HINH`); trần bán thực tế bị kẹp về số phòng vật lý nên đơn không còn `409` cấu hình.
+- Chốt 18/12/2026 (`TT-03`): phiên giữ chỗ chỉ **2 phút** và **không** có trong **Đơn đặt phòng**; lưới tồn phòng là nơi duy nhất khách sạn thấy ô `GIU_CHO` đang giữ.
 - Chờ người dùng: chạy migration `029` (file `030` chỉ còn ý nghĩa với dữ liệu cũ — DB hiện tại không có phòng P0000140).

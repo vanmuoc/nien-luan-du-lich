@@ -1,5 +1,4 @@
 // src/components/khachhang/datPhong.js
-import { phutTrongNgay } from './phongLichGia';
 
 /** Số lượng tối đa cho một dịch vụ (chưa có đơn vị tính nên chặn ở mức hợp lý). */
 export const SO_LUONG_TOI_DA = 99;
@@ -290,72 +289,22 @@ export const chuanHoaSoLuongPhong = (soLuong, toiDa) => {
   return Math.min(so, tran);
 };
 
-/* ====== Ngày trả phòng + ngày được mua dịch vụ (UC-KH-DATPHONG-03, L5/L6) ====== */
+/* ====== Ngày được mua dịch vụ (UC-KH-DATPHONG-03, L5) ====== */
 
 /**
- * Ngày liền sau `YYYY-MM-DD` theo lịch địa phương (không dùng `toISOString()` — lệch ngày
- * ở UTC+7). Chuỗi hỏng ⇒ `''`.
+ * Tập ngày mà khách **được mua dịch vụ**: đúng những ngày có ô phòng đã chọn — khung qua đêm
+ * **không** mở thêm ngày trả phòng (chốt 18/12/2026). Khớp `tapNgayDichVuHopLe` bên BE.
  *
- * @param {string} ngay
- * @returns {string}
- */
-export const ngayKeTiep = (ngay) => {
-  const [nam, thang, ngayTrongThang] = String(ngay || '')
-    .split('-')
-    .map(Number);
-  if (!nam || !thang || !ngayTrongThang) return '';
-
-  const sau = new Date(nam, thang - 1, ngayTrongThang + 1);
-  const thangSau = String(sau.getMonth() + 1).padStart(2, '0');
-  const ngaySau = String(sau.getDate()).padStart(2, '0');
-  return `${sau.getFullYear()}-${thangSau}-${ngaySau}`;
-};
-
-/**
- * Khung giờ có kéo sang hôm sau không: giờ trả `<=` giờ nhận (bằng nhau = trọn 24 giờ).
- * Cùng quy ước với `khungGioChongNhau.js` / `ngayDichVu.js` bên BE.
- *
- * @param {{kg_checkin?:string, kg_checkout?:string}|null|undefined} kg
- * @returns {boolean}
- */
-export const laKhungQuaDem = (kg) => {
-  const vao = phutTrongNgay(kg?.kg_checkin);
-  const ra = phutTrongNgay(kg?.kg_checkout);
-  if (vao === null || ra === null) return false;
-  return ra <= vao;
-};
-
-/**
- * Ngày trả phòng của một ô: khung qua đêm ⇒ ngày kế tiếp, khung trong ngày ⇒ `''`.
- *
- * @param {string} ngay
- * @param {object|null|undefined} kg
- * @returns {string}
- */
-export const ngayTraPhongCuaO = (ngay, kg) => (laKhungQuaDem(kg) ? ngayKeTiep(ngay) : '');
-
-/**
- * Tập ngày mà khách **được mua dịch vụ**: mọi ngày có ô phòng đã chọn, cộng ngày trả phòng
- * (`D+1`) của các ô qua đêm. Khớp `tapNgayDichVuHopLe` bên BE.
- *
- * @param {{daChon?: Set<string>, khungGio?: Array}} input
+ * @param {{daChon?: Set<string>}} input
  * @returns {Set<string>}
  */
-export const tapNgayPhongHopLe = ({ daChon, khungGio = [] } = {}) => {
+export const tapNgayPhongHopLe = ({ daChon } = {}) => {
   const tap = new Set();
   if (!daChon || typeof daChon.forEach !== 'function') return tap;
 
-  const kgTheoMa = new Map((khungGio || []).map((kg) => [kg.kg_ma, kg]));
   daChon.forEach((khoa) => {
-    const [ngay, kgMa] = String(khoa).split('|');
-    if (!ngay) return;
-
-    tap.add(ngay);
-    const kg = kgTheoMa.get(kgMa);
-    if (!kg) return;
-
-    const ngayTra = ngayTraPhongCuaO(ngay, kg);
-    if (ngayTra) tap.add(ngayTra);
+    const ngay = String(khoa).split('|')[0];
+    if (ngay) tap.add(ngay);
   });
 
   return tap;

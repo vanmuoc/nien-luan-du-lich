@@ -1,12 +1,19 @@
 // src/routes/khachsan/datPhongKSRoutes.js
 const express = require('express');
 const DatPhongKSController = require('../../controllers/khachsan/datPhongKSController');
+const CheckinKSController = require('../../controllers/khachsan/checkinKSController');
 const { verifyToken, requireRole } = require('../../middlewares/auth');
-const { validateQuery, validateParam } = require('../../middlewares/validate');
+const { validate, validateQuery, validateParam } = require('../../middlewares/validate');
 const {
   validateHdksMa,
   validateDonCuaKhachSanQuery,
 } = require('../../validators/khachhang/datPhongValidator');
+const {
+  validateCheckinBody,
+  validateKhachBody,
+  validateCheckoutBody,
+  validateDonViParam,
+} = require('../../validators/khachsan/checkinKSValidator');
 
 const router = express.Router();
 
@@ -22,6 +29,43 @@ router.get(
   '/:hdksMa',
   validateParam('hdksMa', validateHdksMa),
   DatPhongKSController.getChiTiet
+);
+
+// Nhận phòng theo **suất** (UC-KS-CHECKIN-01, CI-11): lưu nhiều suất trong một lượt,
+// mỗi suất kèm danh sách khách lưu trú (CI-21).
+router.post(
+  '/:hdksMa/checkin',
+  validateParam('hdksMa', validateHdksMa),
+  validate(validateCheckinBody),
+  CheckinKSController.checkin
+);
+// Sửa **toàn bộ** danh sách khách của một suất đang ở (CI-24).
+router.put(
+  '/:hdksMa/checkin/:donVi/khach',
+  validateParam('hdksMa', validateHdksMa),
+  validateParam('donVi', validateDonViParam),
+  validate(validateKhachBody),
+  CheckinKSController.suaKhach
+);
+router.delete(
+  '/:hdksMa/checkin/:donVi',
+  validateParam('hdksMa', validateHdksMa),
+  validateParam('donVi', validateDonViParam),
+  CheckinKSController.huyCheckin
+);
+
+// Trả phòng theo **suất** (UC-KS-TRAPHONG-01, CI-13..CI-19): lưu nhiều suất trong một lượt.
+router.post(
+  '/:hdksMa/checkout',
+  validateParam('hdksMa', validateHdksMa),
+  validate(validateCheckoutBody),
+  CheckinKSController.checkout
+);
+router.delete(
+  '/:hdksMa/checkout/:donVi',
+  validateParam('hdksMa', validateHdksMa),
+  validateParam('donVi', validateDonViParam),
+  CheckinKSController.huyCheckout
 );
 
 module.exports = router;

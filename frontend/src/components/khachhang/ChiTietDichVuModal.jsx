@@ -43,7 +43,7 @@ const ChiTietDichVuModal = ({
   dichVu = null,
   khu = null,
   soLuongTheoNgay = {},
-  /** Tập ngày khách **đã chọn khung giờ phòng** (L5/L6) — chỉ ngày trong tập mới thêm suất. */
+  /** Tập ngày khách **đã chọn khung giờ phòng** (L5) — chỉ ngày trong tập mới thêm suất. */
   ngayDaChon,
   onDong,
   onDoiChon,

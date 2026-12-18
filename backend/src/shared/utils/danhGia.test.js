@@ -7,6 +7,8 @@ const {
   ngayTraDon,
   ngayDungDichVu,
   ngayDungMuonNhat,
+  daTraPhong,
+  daTraHetPhong,
   coTheDanhGiaPhong,
   coTheDanhGiaDichVu,
   coTheDanhGiaTieuChi,
@@ -60,16 +62,20 @@ test('ngayDungMuonNhat: gộp phòng + dịch vụ, đơn rỗng ⇒ null', () =
   assert.equal(ngayDungMuonNhat([], []), null);
 });
 
-test('coTheDanhGiaPhong: cần đã thanh toán và ngày trả đã qua', () => {
+test('coTheDanhGiaPhong: cần đã thanh toán và (đã trả phòng HOẶC ngày trả đã qua)', () => {
   assert.equal(coTheDanhGiaPhong('DA_THANH_TOAN', '2026-12-15', HOM_NAY), true);
   assert.equal(coTheDanhGiaPhong('CHUA_THANH_TOAN', '2026-12-15', HOM_NAY), false);
   assert.equal(coTheDanhGiaPhong('DA_THANH_TOAN', '2026-12-16', HOM_NAY), false);
+  // Trả phòng sớm trong ngày ⇒ mở đánh giá ngay (DG-01).
+  assert.equal(coTheDanhGiaPhong('DA_THANH_TOAN', '2026-12-16', HOM_NAY, true), true);
+  assert.equal(coTheDanhGiaPhong('CHUA_THANH_TOAN', '2026-12-16', HOM_NAY, true), false);
 });
 
-test('coTheDanhGiaDichVu: cần đã thanh toán và ngày dùng đã qua', () => {
+test('coTheDanhGiaDichVu: cần đã thanh toán và (cả đơn đã trả HOẶC ngày dùng đã qua)', () => {
   assert.equal(coTheDanhGiaDichVu('DA_THANH_TOAN', '2026-12-15', HOM_NAY), true);
   assert.equal(coTheDanhGiaDichVu('CHUA_THANH_TOAN', '2026-12-15', HOM_NAY), false);
   assert.equal(coTheDanhGiaDichVu('DA_THANH_TOAN', '2026-12-18', HOM_NAY), false);
+  assert.equal(coTheDanhGiaDichVu('DA_THANH_TOAN', '2026-12-18', HOM_NAY, true), true);
 });
 
 test('coTheDanhGiaTieuChi: cần đã thanh toán và MỌI ngày dùng đã qua (DG-16)', () => {
@@ -79,6 +85,36 @@ test('coTheDanhGiaTieuChi: cần đã thanh toán và MỌI ngày dùng đã qua
   assert.equal(coTheDanhGiaTieuChi('DA_THANH_TOAN', [], dv, HOM_NAY), false);
   assert.equal(coTheDanhGiaTieuChi('CHUA_THANH_TOAN', phong, [], HOM_NAY), false);
   assert.equal(coTheDanhGiaTieuChi('DA_THANH_TOAN', [], [], HOM_NAY), false);
+  // Trả hết phòng ⇒ mở ngay trong ngày.
+  assert.equal(coTheDanhGiaTieuChi('DA_THANH_TOAN', [], dv, HOM_NAY, true), true);
+});
+
+test('daTraPhong: chỉ true khi suất đã có giờ trả', () => {
+  assert.equal(daTraPhong({ cko_luc: '2026-12-18 09:00' }), true);
+  assert.equal(daTraPhong({ cko_luc: null }), false);
+  assert.equal(daTraPhong(null), false);
+});
+
+test('daTraHetPhong: chỉ đúng khi MỌI phòng vật lý của đơn đã trả phòng', () => {
+  const phong = [{ phong_ma: 'P1' }, { phong_ma: 'P1' }, { phong_ma: 'P2' }];
+  assert.equal(daTraHetPhong(phong, []), false);
+  assert.equal(daTraHetPhong(phong, [{ phong_ma: 'P1', cko_luc: '2026-12-18 09:00' }]), false);
+  assert.equal(
+    daTraHetPhong(phong, [
+      { phong_ma: 'P1', cko_luc: '2026-12-18 09:00' },
+      { phong_ma: 'P2', cko_luc: '2026-12-18 10:00' },
+    ]),
+    true
+  );
+  // Dòng nhận phòng chưa trả thì không tính.
+  assert.equal(
+    daTraHetPhong(phong, [
+      { phong_ma: 'P1', cko_luc: '2026-12-18 09:00' },
+      { phong_ma: 'P2', cko_luc: null },
+    ]),
+    false
+  );
+  assert.equal(daTraHetPhong([], [{ phong_ma: 'P1', cko_luc: '2026-12-18 09:00' }]), false);
 });
 
 test('docSao: chỉ nhận số nguyên 1..5', () => {

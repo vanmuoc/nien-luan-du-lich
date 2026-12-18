@@ -29,8 +29,10 @@ const HOTEL_MENU = [
     title: "Quản lý kinh doanh",
     children: [
       { title: "Tra cứu phòng trống", path: "/hotel/tra-cuu-phong" },
+      { title: "Lễ tân", path: "/hotel/le-tan" },
 
       { title: "Đơn đặt phòng", path: "/hotel/dat-phong" },
+      { title: "Chuyển tiền trễ", path: "/hotel/chuyen-tien-tre" },
       { title: "Nhận xét của khách", path: "/hotel/danh-gia" },
       { title: "Phí sàn phải trả", path: "/hotel/phi-san" },
     ],
@@ -43,7 +45,7 @@ const HOTEL_MENU = [
     ],
   },
   {
-    title: "Thóng kê và báo cáo",
+    title: "Thống kê và báo cáo",
     children: [
       { title: "Thống kê doanh thu", path: "/hotel/thong-ke-doanh-thu" },
       {

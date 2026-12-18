@@ -14,10 +14,11 @@ import { copyText } from '../../utils/clipboard';
  * - BE dựng QR và **số tiền/nội dung** là nguồn sự thật của server; FE chỉ hiển thị.
  * - Mở hộp thoại ⇒ tạo (hoặc lấy lại) giao dịch; hỏi trạng thái mỗi 5 giây cho tới khi
  *   tiền về hoặc đơn bị huỷ.
- * - Đếm ngược hạn giữ chỗ chạy cục bộ mỗi giây, không gọi API.
+ * - Đếm ngược hạn giữ chỗ chạy cục bộ mỗi giây, không gọi API. Hết **2 phút** ⇒ tự
+ *   đóng hộp thoại và huỷ giữ chỗ (`TT-05`).
  * - `huyKhiDong` (dùng ở bước **đặt phòng**): đóng hộp thoại khi chưa trả tiền ⇒ gọi
- *   `POST .../cancel` để huỷ đơn + hoàn tồn, và chỉ báo "Đặt phòng thành công" khi
- *   webhook xác nhận tiền về.
+ *   `POST .../cancel` để xoá đơn tạm + hoàn tồn (`TT-04`), và chỉ báo "Đặt phòng thành
+ *   công" khi webhook xác nhận tiền về.
  * - Chỉ nhận props + hook, không gọi axios (FE-CP-01).
  *
  * @param {{don: object|null, open: boolean, onClose: () => void, onPaid?: () => void,
@@ -33,7 +34,7 @@ const ThanhToanQR = ({
   onDaHuy,
 }) => {
   const hdksMa = don?.hdks_ma;
-  const { thanhToan, trangThai, loading, error, daThanhToan, daHuy, thuLai, huyDon } =
+  const { thanhToan, trangThai, loading, error, daThanhToan, daHuy, hetPhien, thuLai, huyDon } =
     useThanhToanDon(hdksMa, { active: open });
 
   const [conLai, setConLai] = useState(null);
@@ -41,12 +42,13 @@ const ThanhToanQR = ({
   const [dangHuy, setDangHuy] = useState(false);
   const [loiHuy, setLoiHuy] = useState('');
   const daBao = useRef(false);
+  const daDongTuDong = useRef(false);
 
   const han = thanhToan?.het_han_luc ?? don?.han_thanh_toan ?? null;
 
   /**
    * Đóng hộp thoại. Ở bước **đặt phòng** (`huyKhiDong`), đóng khi chưa trả tiền = huỷ
-   * đơn giữ chỗ: gọi API huỷ (BE hoàn tồn + `TTD02`) rồi mới đóng.
+   * đơn giữ chỗ: gọi API huỷ (BE hoàn tồn + xoá đơn tạm) rồi mới đóng.
    */
   const dong = useCallback(async () => {
     if (dangHuy) return;
@@ -66,6 +68,13 @@ const ThanhToanQR = ({
       return;
     }
 
+    // Đơn đã bị dọn ở luồng khác (hết hạn) ⇒ phiên giữ chỗ kết thúc, không phải lỗi.
+    if (ketQua.error?.status === 404) {
+      onDaHuy?.();
+      onClose?.();
+      return;
+    }
+
     // Tiền về đúng lúc bấm huỷ: BE chặn `409` thay vì huỷ đơn đã trả tiền. Giữ hộp thoại
     // mở, nhịp hỏi trạng thái 5 giây kế tiếp sẽ chuyển sang màn "Đặt phòng thành công".
     if (ketQua.error?.status === 409) {
@@ -73,14 +82,13 @@ const ThanhToanQR = ({
       return;
     }
 
-    setLoiHuy(
-      `${ketQua.error?.message || 'Không huỷ được đơn'} — đơn sẽ tự huỷ khi hết hạn giữ chỗ.`
-    );
+    setLoiHuy(`${ketQua.error?.message || 'Không huỷ được đơn'} — vui lòng thử lại.`);
   }, [dangHuy, huyKhiDong, daThanhToan, daHuy, huyDon, onClose, onDaHuy]);
 
-  // Mở lại hộp thoại cho đơn khác ⇒ cho phép báo "đã thanh toán" lần nữa.
+  // Mở lại hộp thoại cho đơn khác ⇒ cho phép báo "đã thanh toán" / tự đóng lần nữa.
   useEffect(() => {
     daBao.current = false;
+    daDongTuDong.current = false;
   }, [open, hdksMa]);
 
   // Đếm ngược hạn giữ chỗ: tính trong callback của timer (không đọc đồng hồ khi render,
@@ -97,6 +105,19 @@ const ThanhToanQR = ({
       window.clearInterval(id);
     };
   }, [open, han]);
+
+  /**
+   * Hết **2 phút** giữ chỗ ⇒ tự đóng hộp thoại và huỷ giữ chỗ luôn (`TT-05`), không để
+   * khách quét tiếp một mã QR đã hết hiệu lực (tiền về sau đó chỉ vào tab Chuyển tiền
+   * trễ, không thành đơn).
+   */
+  useEffect(() => {
+    if (!open || conLai === null || conLai > 0) return;
+    if (daThanhToan || daHuy || daDongTuDong.current) return;
+
+    daDongTuDong.current = true;
+    dong();
+  }, [open, conLai, daThanhToan, daHuy, dong]);
 
   // Đóng bằng Esc (ở bước đặt phòng: Esc = huỷ đơn giữ chỗ, giống nút Huỷ đơn)
   useEffect(() => {
@@ -138,7 +159,13 @@ const ThanhToanQR = ({
   ];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-0 sm:p-4">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-0 sm:p-4"
+      onClick={(event) => {
+        // Bấm nền = đóng (ở bước đặt phòng là huỷ giữ chỗ ngay — `TT-04`).
+        if (event.target === event.currentTarget) dong();
+      }}
+    >
       <div
         role="dialog"
         aria-modal="true"
@@ -189,8 +216,14 @@ const ThanhToanQR = ({
           ) : daHuyDon ? (
             <div className="flex flex-col items-center gap-2 rounded-xl border border-error/40 bg-error-container px-4 py-10 text-center text-on-error-container">
               <span className="material-symbols-outlined text-5xl">cancel</span>
-              <p className="text-base font-semibold">Đơn đã huỷ</p>
-              <p className="text-sm">Đơn này không thanh toán được nữa. Vui lòng đặt lại đơn mới.</p>
+              <p className="text-base font-semibold">
+                {hetPhien ? 'Phiên giữ chỗ đã kết thúc' : 'Đơn đã huỷ'}
+              </p>
+              <p className="max-w-reading text-sm">
+                {hetPhien
+                  ? 'Đã quá 2 phút giữ phòng nên phòng được trả lại và đơn không được tạo. Nếu bạn đã chuyển tiền, khách sạn sẽ liên hệ để hoàn lại.'
+                  : 'Đơn này không thanh toán được nữa. Vui lòng đặt lại đơn mới.'}
+              </p>
               <button
                 type="button"
                 onClick={dong}
@@ -257,7 +290,7 @@ const ThanhToanQR = ({
                     {conLai === null
                       ? 'Đang kiểm tra hạn giữ chỗ…'
                       : hetHan
-                        ? 'Đã hết hạn giữ chỗ — đơn sẽ tự huỷ và hoàn phòng.'
+                        ? 'Đã hết hạn giữ chỗ — đang trả phòng…'
                         : `Còn ${formatDemNguoc(conLai)} để hoàn tất thanh toán`}
                   </div>
 

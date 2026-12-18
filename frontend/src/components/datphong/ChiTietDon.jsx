@@ -8,6 +8,7 @@ import {
   nhanTrangThai,
   nhanTrangThaiTien,
 } from '../../utils/donDatPhong';
+import { NHAN_GIOI_TINH, NHAN_LOAI_GIAY_TO } from '../../utils/leTan';
 
 /**
  * Khối chi tiết một đơn đặt phòng + dịch vụ, dùng chung cho màn **khách**
@@ -16,12 +17,17 @@ import {
  * - Chỉ nhận props, không gọi API (FE-CP-01).
  * - `hienPhong = false` cho màn khách: BE đã bỏ `phong_ten`/`phong_so` khỏi payload nên
  *   component cũng không vẽ hai trường đó; bảng phòng chỉ hiện khung giờ, ngày, số lượng, tiền.
+ *   Màn khách **không bao giờ** nhận `phongVatLy`/khách lưu trú (`CI-12`, `CI-25`).
  * - `hienPhong = true` cho màn khách sạn: hiện tên/số phòng và **giá khách sạn nhận**
- *   (`giathue`) để đối soát với phần khách trả (`dongia`), kèm **phí sàn** của đơn.
+ *   (`giathue`) để đối soát với phần khách trả (`dongia`), kèm **phí sàn** của đơn,
+ *   khối **khách lưu trú** đã khai của từng suất và nút **Sửa khách** khi suất đang ở.
  * - `thanhToanSlot` là chỗ trang khách gắn nút/hộp thoại thanh toán QR; component không
  *   tự gọi API thanh toán (FE-CP-01).
+ * - `onSuaKhach` do trang khách sạn truyền vào (mở hộp thoại sửa khách); component chỉ
+ *   gọi lại, không tự lưu (`CI-24`).
  *
- * @param {{don: object, hienPhong?: boolean, thanhToanSlot?: import('react').ReactNode}} props
+ * @param {{don: object, hienPhong?: boolean, thanhToanSlot?: import('react').ReactNode,
+ *   onSuaKhach?: ((suat: object) => void)|null}} props
  */
 
 const O_NHAN = 'min-w-0';
@@ -86,12 +92,19 @@ const BangChiTiet = ({ caption, cot, dong, rong }) => {
   );
 };
 
-const ChiTietDon = ({ don, hienPhong = false, thanhToanSlot = null }) => {
+const ChiTietDon = ({
+  don,
+  hienPhong = false,
+  thanhToanSlot = null,
+  onSuaKhach = null,
+}) => {
   if (!don) return null;
 
   const phong = Array.isArray(don.phong) ? don.phong : [];
   const dichVu = Array.isArray(don.dichVu) ? don.dichVu : [];
   const lichSu = Array.isArray(don.lichSuTrangThai) ? don.lichSuTrangThai : [];
+  // Chỉ màn khách sạn: từng suất = phòng vật lý + lần nhận phòng thực tế (UC-KS-CHECKIN-01).
+  const phongVatLy = Array.isArray(don.phongVatLy) ? don.phongVatLy : [];
 
   const cotPhong = [
     { key: 'ngay', nhan: 'Ngày' },
@@ -207,6 +220,261 @@ const ChiTietDon = ({ don, hienPhong = false, thanhToanSlot = null }) => {
           rong="Đơn không có dòng phòng nào."
         />
       </section>
+
+      {/* ===== Phòng vật lý & nhận phòng (chỉ màn khách sạn — UC-KS-CHECKIN-01) ===== */}
+      {hienPhong && (
+        <section className="space-y-2">
+          <h3 className="text-base font-semibold text-on-surface">
+            Phòng vật lý &amp; nhận phòng
+            <span className="ml-2 text-sm font-normal text-on-surface-variant">
+              {phongVatLy.length} suất
+            </span>
+          </h3>
+          {phongVatLy.length ? (
+            <div className="overflow-x-auto rounded-xl border border-outline-variant/60">
+              <table className="w-full min-w-[40rem] border-collapse text-sm">
+                <caption className="sr-only">
+                  Từng suất phòng vật lý và lần nhận phòng thực tế
+                </caption>
+                <thead>
+                  <tr className="bg-surface-container-low text-on-surface">
+                    <th
+                      scope="col"
+                      className="border-b border-outline-variant/60 px-3 py-2 text-left font-semibold"
+                    >
+                      Suất
+                    </th>
+                    <th
+                      scope="col"
+                      className="border-b border-outline-variant/60 px-3 py-2 text-left font-semibold"
+                    >
+                      Phòng
+                    </th>
+                    <th
+                      scope="col"
+                      className="border-b border-outline-variant/60 px-3 py-2 text-left font-semibold"
+                    >
+                      Khung giờ
+                    </th>
+                    <th
+                      scope="col"
+                      className="border-b border-outline-variant/60 px-3 py-2 text-right font-semibold"
+                    >
+                      Khách
+                    </th>
+                    <th
+                      scope="col"
+                      className="border-b border-outline-variant/60 px-3 py-2 text-left font-semibold"
+                    >
+                      Nhận phòng
+                    </th>
+                    <th
+                      scope="col"
+                      className="border-b border-outline-variant/60 px-3 py-2 text-left font-semibold"
+                    >
+                      Trả phòng
+                    </th>
+                    <th
+                      scope="col"
+                      className="border-b border-outline-variant/60 px-3 py-2 text-left font-semibold"
+                    >
+                      Ghi chú
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {phongVatLy.map((suat) => {
+                    const khungGio = Array.isArray(suat.khung_gio) ? suat.khung_gio : [];
+                    return (
+                      <tr key={suat.don_vi} className="align-top">
+                        <td className="border-b border-outline-variant/40 px-3 py-2 font-semibold text-on-surface">
+                          {suat.don_vi}
+                        </td>
+                        <td className="border-b border-outline-variant/40 px-3 py-2">
+                          <span className="font-medium text-on-surface">
+                            {suat.phong_so || suat.phong_ma || '—'}
+                          </span>
+                          <span className="block text-xs text-on-surface-variant">
+                            {suat.phong_ten || ''}
+                          </span>
+                        </td>
+                        <td className="border-b border-outline-variant/40 px-3 py-2 text-xs text-on-surface">
+                          {khungGio.length ? (
+                            <ul className="space-y-0.5">
+                              {khungGio.map((kg, index) => (
+                                <li key={`${kg.kg_ma}-${kg.ngay}-${index}`}>
+                                  {kg.kg_ten || kg.kg_ma} · {formatNgay(kg.ngay)} ·{' '}
+                                  {kg.gio_vao}–{kg.gio_ra}
+                                  {kg.qua_dem ? ' (+1 ngày)' : ''}
+                                </li>
+                              ))}
+                            </ul>
+                          ) : (
+                            '—'
+                          )}
+                        </td>
+                        <td className="border-b border-outline-variant/40 px-3 py-2 text-right tabular-nums text-on-surface">
+                          {suat.checkin
+                            ? `${suat.checkin.so_khach}${
+                                suat.phong_succhua ? `/${suat.phong_succhua}` : ''
+                              }`
+                            : `—${suat.phong_succhua ? `/${suat.phong_succhua}` : ''}`}
+                        </td>
+                        <td className="border-b border-outline-variant/40 px-3 py-2 text-xs">
+                          {suat.checkin ? (
+                            <span className="font-medium text-tertiary">
+                              {formatThoiDiem(suat.checkin.luc) || '—'}
+                            </span>
+                          ) : (
+                            <span className="text-on-surface-variant">Chưa nhận phòng</span>
+                          )}
+                        </td>
+                        <td className="border-b border-outline-variant/40 px-3 py-2 text-xs">
+                          {suat.checkout ? (
+                            <>
+                              <span className="font-medium text-on-surface">
+                                {formatThoiDiem(suat.checkout.luc) || '—'}
+                              </span>
+                              {suat.checkout.ghi_chu && (
+                                <span className="block text-on-surface-variant">
+                                  {suat.checkout.ghi_chu}
+                                </span>
+                              )}
+                            </>
+                          ) : (
+                            <span className="text-on-surface-variant">
+                              {suat.checkin ? 'Đang ở' : '—'}
+                            </span>
+                          )}
+                        </td>
+                        <td className="border-b border-outline-variant/40 px-3 py-2 text-xs text-on-surface-variant">
+                          {suat.checkin?.ghi_chu || '—'}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="rounded-xl border border-dashed border-outline-variant bg-surface-container-low px-4 py-5 text-center text-sm text-on-surface-variant">
+              Đơn chưa được gán phòng vật lý — chưa thể nhận / trả phòng.
+            </p>
+          )}
+        </section>
+      )}
+
+      {/* ===== Khách lưu trú theo suất (chỉ màn khách sạn — UC-KS-CHECKIN-01, CI-21..CI-25) ===== */}
+      {hienPhong && phongVatLy.length > 0 && (
+        <section className="space-y-2">
+          <h3 className="text-base font-semibold text-on-surface">Khách lưu trú</h3>
+          <div className="space-y-2">
+            {phongVatLy.map((suat) => {
+              const khach = Array.isArray(suat.khach) ? suat.khach : [];
+              const dangO = Boolean(suat.checkin) && !suat.checkout;
+              return (
+                <div
+                  key={`khach-${suat.don_vi}`}
+                  className="rounded-xl border border-outline-variant/60 bg-surface-container-lowest p-3"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-on-surface">
+                        Suất {suat.don_vi} · {suat.phong_so || suat.phong_ma || '—'}
+                      </p>
+                      <p className="text-xs text-on-surface-variant">
+                        {khach.length
+                          ? `${khach.length} khách đã khai`
+                          : suat.checkin
+                            ? 'Chưa khai báo khách'
+                            : 'Chưa nhận phòng'}
+                      </p>
+                    </div>
+                    {dangO && onSuaKhach && (
+                      <button
+                        type="button"
+                        onClick={() => onSuaKhach(suat)}
+                        className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-outline-variant px-3 text-xs font-semibold text-on-surface hover:bg-surface-container-low sm:min-h-9"
+                      >
+                        <span className="material-symbols-outlined text-[18px]">edit</span>
+                        Sửa khách
+                      </button>
+                    )}
+                  </div>
+
+                  {khach.length ? (
+                    <div className="mt-2 overflow-x-auto rounded-lg border border-outline-variant/60">
+                      <table className="w-full min-w-[46rem] border-collapse text-sm">
+                        <caption className="sr-only">
+                          Khách lưu trú của suất {suat.don_vi}
+                        </caption>
+                        <thead>
+                          <tr className="bg-surface-container-low text-left text-on-surface">
+                            <th
+                              scope="col"
+                              className="sticky left-0 z-10 bg-surface-container-low border-b border-outline-variant/60 px-2 py-2 font-semibold"
+                            >
+                              #
+                            </th>
+                            {[
+                              'Họ tên',
+                              'Giấy tờ',
+                              'Ngày sinh',
+                              'Giới tính',
+                              'Quốc tịch',
+                              'Quê quán',
+                              'Thường trú',
+                            ].map((nhan) => (
+                              <th
+                                key={nhan}
+                                scope="col"
+                                className="border-b border-outline-variant/60 px-2 py-2 font-semibold"
+                              >
+                                {nhan}
+                              </th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {khach.map((nguoi, index) => (
+                            <tr key={`${suat.don_vi}-${nguoi.stt ?? index}`}>
+                              <td className="sticky left-0 z-10 bg-surface-container-lowest border-b border-outline-variant/40 px-2 py-2 tabular-nums text-on-surface-variant">
+                                {nguoi.stt ?? index + 1}
+                              </td>
+                              <td className="border-b border-outline-variant/40 px-2 py-2 font-medium text-on-surface">
+                                {nguoi.ho_ten || '—'}
+                              </td>
+                              <td className="border-b border-outline-variant/40 px-2 py-2 text-on-surface">
+                                {NHAN_LOAI_GIAY_TO[nguoi.loai_giay_to] || nguoi.loai_giay_to || '—'}
+                                {nguoi.so_giay_to ? ` · ${nguoi.so_giay_to}` : ''}
+                              </td>
+                              <td className="border-b border-outline-variant/40 px-2 py-2 text-on-surface">
+                                {nguoi.ngay_sinh ? formatNgay(nguoi.ngay_sinh) : '—'}
+                              </td>
+                              <td className="border-b border-outline-variant/40 px-2 py-2 text-on-surface">
+                                {NHAN_GIOI_TINH[nguoi.gioi_tinh] || nguoi.gioi_tinh || '—'}
+                              </td>
+                              <td className="border-b border-outline-variant/40 px-2 py-2 text-on-surface">
+                                {nguoi.quoc_tich || '—'}
+                              </td>
+                              <td className="border-b border-outline-variant/40 px-2 py-2 text-on-surface">
+                                {nguoi.que_quan || '—'}
+                              </td>
+                              <td className="border-b border-outline-variant/40 px-2 py-2 text-on-surface">
+                                {nguoi.thuong_tru || '—'}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* ===== Chi tiết dịch vụ ===== */}
       <section className="space-y-2">

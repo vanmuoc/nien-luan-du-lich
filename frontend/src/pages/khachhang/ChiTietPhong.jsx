@@ -181,14 +181,28 @@ const ChiTietPhongNoiDung = ({ phongMa, soNgay, onDoiSoNgay }) => {
   const danhGia = useDanhGiaCongKhai("phong", phongMa);
 
   /**
-   * Ngày mà khách **được mua dịch vụ**: mọi ngày có ô phòng đã chọn, cộng ngày trả phòng
-   * `D+1` của các ô **qua đêm** (L5/L6, chốt 17/12/2026). Cùng quy tắc với BE
+   * Ngày mà khách **được mua dịch vụ**: đúng những ngày có ô phòng đã chọn — khung qua đêm
+   * **không** mở thêm ngày trả phòng (L5, chốt 18/12/2026). Cùng quy tắc với BE
    * (`ngayDichVu.js`) để FE khoá chip và BE chặn `422` không lệch nhau.
    */
   const ngayPhongDaChon = useMemo(
-    () => tapNgayPhongHopLe({ daChon, khungGio: data?.khungGio || [] }),
-    [daChon, data],
+    () => tapNgayPhongHopLe({ daChon }),
+    [daChon],
   );
+
+  /**
+   * Có ô **qua đêm** trong lựa chọn ⇒ hiện ghi chú "chỉ mua được dịch vụ của ngày nhận
+   * phòng" ngay trong khối dịch vụ (chốt 18/12/2026). `describeSlot` đã có cờ `overnight`.
+   */
+  const coOQuaDem = useMemo(() => {
+    if (!daChon?.size) return false;
+    const kgTheoMa = new Map((data?.khungGio || []).map((kg) => [kg.kg_ma, kg]));
+    for (const khoa of daChon) {
+      const kg = kgTheoMa.get(String(khoa).split("|")[1]);
+      if (kg && describeSlot(kg.kg_checkin, kg.kg_checkout).overnight) return true;
+    }
+    return false;
+  }, [daChon, data]);
 
   /**
    * Thư viện ảnh gộp (chốt 15/12/2026): ảnh phòng + ảnh của **mọi** tiện nghi, bỏ ảnh trùng
@@ -544,6 +558,7 @@ const ChiTietPhongNoiDung = ({ phongMa, soNgay, onDoiSoNgay }) => {
             soLuongTheoNgay={soLuongTheoNgay}
             onDoiSoLuong={doiSoLuongDichVu}
             ngayDaChon={ngayPhongDaChon}
+            coQuaDem={coOQuaDem}
           />
 
           <section aria-labelledby="khung-gio-heading" className="space-y-3">

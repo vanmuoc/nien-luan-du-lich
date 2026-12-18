@@ -169,6 +169,52 @@ export const NoiDungChiTiet = ({ chiTiet, loading = false, error = '', onThuLai 
               <dt className="text-outline">Tổng suất phòng (phòng × ngày):</dt>
               <dd className="text-on-surface">{don.so_phong_cua_don ?? '—'}</dd>
             </div>
+            <div className="flex flex-wrap gap-1">
+              <dt className="text-outline">Suất đang xem:</dt>
+              <dd className="text-on-surface">{don.don_vi ?? '—'}</dd>
+            </div>
+            <div className="flex flex-wrap gap-1">
+              <dt className="text-outline">Nhận phòng:</dt>
+              <dd className={don.checkin ? 'text-tertiary' : 'text-on-surface-variant'}>
+                {don.checkin
+                  ? `${formatThoiDiem(don.checkin.luc) || '—'} · ${don.checkin.so_khach} khách`
+                  : 'Chưa nhận phòng'}
+              </dd>
+            </div>
+            {don.checkin && (
+              <div className="flex flex-wrap gap-1">
+                <dt className="text-outline">Khách lưu trú:</dt>
+                <dd className="min-w-0 text-on-surface">
+                  {don.checkin.da_khai_khach
+                    ? `${don.checkin.so_khach} khách${
+                        don.checkin.khach_dai_dien ? ` · ${don.checkin.khach_dai_dien}` : ''
+                      }`
+                    : 'Chưa khai báo khách'}
+                </dd>
+              </div>
+            )}
+            {don.checkin?.ghi_chu && (
+              <div className="flex flex-wrap gap-1">
+                <dt className="text-outline">Ghi chú nhận phòng:</dt>
+                <dd className="min-w-0 text-on-surface">{don.checkin.ghi_chu}</dd>
+              </div>
+            )}
+            <div className="flex flex-wrap gap-1">
+              <dt className="text-outline">Trả phòng:</dt>
+              <dd className={don.checkout ? 'text-on-surface' : 'text-on-surface-variant'}>
+                {don.checkout
+                  ? formatThoiDiem(don.checkout.luc) || '—'
+                  : don.checkin
+                    ? 'Đang ở'
+                    : '—'}
+              </dd>
+            </div>
+            {don.checkout?.ghi_chu && (
+              <div className="flex flex-wrap gap-1">
+                <dt className="text-outline">Ghi chú trả phòng:</dt>
+                <dd className="min-w-0 text-on-surface">{don.checkout.ghi_chu}</dd>
+              </div>
+            )}
           </dl>
 
           <Link

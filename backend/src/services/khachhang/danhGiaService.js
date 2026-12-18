@@ -12,6 +12,7 @@ const {
   daThanhToan,
   ngayTraDon,
   ngayDungDichVu,
+  daTraHetPhong,
   coTheDanhGiaPhong,
   coTheDanhGiaDichVu,
   coTheDanhGiaTieuChi,
@@ -23,7 +24,8 @@ const {
 /** Lý do đơn chưa đánh giá được — FE hiện đúng một câu, không tự đoán. */
 const LY_DO = {
   CHUA_THANH_TOAN: 'Đơn chưa thanh toán nên chưa thể đánh giá.',
-  CHUA_QUA_NGAY: 'Chỉ đánh giá được sau khi đã qua ngày trả phòng / ngày dùng dịch vụ.',
+  CHUA_QUA_NGAY:
+    'Chỉ đánh giá được sau khi trả phòng hoặc sau ngày trả phòng / ngày dùng dịch vụ.',
   DA_DANH_GIA: 'Bạn đã đánh giá đủ phòng, dịch vụ, vệ sinh và phục vụ của đơn này.',
 };
 
@@ -88,10 +90,11 @@ const DanhGiaService = {
     }
 
     const phongMaList = [...new Set(don.phongRows.map((row) => row.phong_ma))];
-    const [daCo, nhanPhongRows, anhRows] = await Promise.all([
+    const [daCo, nhanPhongRows, anhRows, traPhongRows] = await Promise.all([
       DanhGiaModel.getDanhGiaTheoDon(hdksMa),
       DanhGiaModel.getNhanPhong(phongMaList),
       HinhAnhDanhGiaModel.getTheoDon(hdksMa),
+      DanhGiaModel.getTraPhong(hdksMa),
     ]);
 
     const mapAnh = gomAnh(anhRows);
@@ -101,11 +104,16 @@ const DanhGiaService = {
     const daCoTieuChi = gomTheoMa(daCo.tieuChi, 'loai');
     const homNay = formatDateOnly();
     const daTraTien = daThanhToan(don.dau.hdks_trangthai_tt);
+    // Phòng đã trả mở đánh giá **ngay trong ngày**; mục dịch vụ/vệ sinh/phục vụ mở khi
+    // **mọi** phòng của đơn đã trả (DG-01, DG-16).
+    const phongDaTra = new Set(traPhongRows.map((row) => row.phong_ma));
+    const daTraHet = daTraHetPhong(don.phongRows, traPhongRows);
     const tieuChiDuoc = coTheDanhGiaTieuChi(
       don.dau.hdks_trangthai_tt,
       don.phongRows,
       don.dvRows,
-      homNay
+      homNay,
+      daTraHet
     );
 
     // Phòng: một dòng cho mỗi phòng vật lý; ngày trả = ngày lớn nhất của phòng đó.
@@ -122,7 +130,8 @@ const DanhGiaService = {
         dmp_ten: nhan?.dmp_ten ?? null,
         ngay_tra: ngayTra,
         co_the_danh_gia:
-          !daDanhGia && coTheDanhGiaPhong(don.dau.hdks_trangthai_tt, ngayTra, homNay),
+          !daDanhGia &&
+          coTheDanhGiaPhong(don.dau.hdks_trangthai_tt, ngayTra, homNay, phongDaTra.has(phongMa)),
         da_danh_gia: Boolean(daDanhGia),
         ...(toNhanXet(daDanhGia) || NHAN_XET_RONG),
       };
@@ -139,7 +148,8 @@ const DanhGiaService = {
         dvks_ten: dong?.dvks_ten ?? dvksMa,
         ngay: ngayDung,
         co_the_danh_gia:
-          !daDanhGia && coTheDanhGiaDichVu(don.dau.hdks_trangthai_tt, ngayDung, homNay),
+          !daDanhGia &&
+          coTheDanhGiaDichVu(don.dau.hdks_trangthai_tt, ngayDung, homNay, daTraHet),
         da_danh_gia: Boolean(daDanhGia),
         ...(toNhanXet(daDanhGia) || NHAN_XET_RONG),
       };
@@ -215,6 +225,11 @@ const DanhGiaService = {
     );
     const dvksCuaDon = new Set(don.dvRows.map((row) => row.dvks_ma));
 
+    // Trả phòng sớm mở đánh giá ngay: phòng đã trả, hoặc cả đơn đã trả (DG-01, DG-16).
+    const traPhongRows = await DanhGiaModel.getTraPhong(hdksMa);
+    const phongDaTra = new Set(traPhongRows.map((row) => row.phong_ma));
+    const daTraHet = daTraHetPhong(don.phongRows, traPhongRows);
+
     const loi = [];
     for (const item of body.phong) {
       if (!phongCuaDon.has(item.phong_ma)) {
@@ -225,12 +240,13 @@ const DanhGiaService = {
         !coTheDanhGiaPhong(
           don.dau.hdks_trangthai_tt,
           phongCuaDon.get(item.phong_ma),
-          homNay
+          homNay,
+          phongDaTra.has(item.phong_ma)
         )
       ) {
         loi.push({
           field: 'phong',
-          message: 'Chưa qua ngày trả phòng nên chưa đánh giá được phòng này',
+          message: 'Phòng chưa trả và chưa qua ngày trả phòng nên chưa đánh giá được',
         });
       }
     }
@@ -243,12 +259,13 @@ const DanhGiaService = {
         !coTheDanhGiaDichVu(
           don.dau.hdks_trangthai_tt,
           ngayDungDichVu(don.dvRows, item.dvks_ma),
-          homNay
+          homNay,
+          daTraHet
         )
       ) {
         loi.push({
           field: 'dichVu',
-          message: 'Chưa qua ngày dùng dịch vụ nên chưa đánh giá được',
+          message: 'Chưa trả hết phòng và chưa qua ngày dùng dịch vụ nên chưa đánh giá được',
         });
       }
     }
@@ -322,18 +339,21 @@ const DanhGiaService = {
     if (!daThanhToan(don.dau.hdks_trangthai_tt)) {
       throw new AppError('CONFLICT', 409, LY_DO.CHUA_THANH_TOAN);
     }
+    const traPhongRows = await DanhGiaModel.getTraPhong(hdksMa);
     if (
       !coTheDanhGiaTieuChi(
         don.dau.hdks_trangthai_tt,
         don.phongRows,
         don.dvRows,
-        formatDateOnly()
+        formatDateOnly(),
+        daTraHetPhong(don.phongRows, traPhongRows)
       )
     ) {
       throw AppError.validation([
         {
           field: 'loai',
-          message: 'Chưa qua ngày trả phòng / ngày dùng dịch vụ nên chưa đánh giá được',
+          message:
+            'Chưa trả hết phòng và chưa qua ngày trả phòng / ngày dùng dịch vụ nên chưa đánh giá được',
         },
       ]);
     }

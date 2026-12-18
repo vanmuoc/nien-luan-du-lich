@@ -418,21 +418,35 @@ const TonPhongKSModel = {
 
   /**
    * Đơn đang chiếm một ô (phòng, khung giờ, ngày) — chi tiết ô (§5.2).
-   * Kèm tổng số phòng của đơn để lễ tân biết đơn còn phòng khác.
+   * Kèm tổng số phòng của đơn để lễ tân biết đơn còn phòng khác, nhận phòng thực tế
+   * của **đúng suất** đang xem (`checkin_hdks`) và **khách lưu trú** đã khai của suất đó
+   * (`checkin_khach`, UC-KS-CHECKIN-01 §5.5).
    */
   getDonCuaO: async (phongMa, kgMa, ngay) => {
     const { rows } = await db.query(
       `SELECT d.hdks_ma, d.pdd_donvi,
               h.hdks_tenkhach, h.hdks_sdt, h.hdks_trangthai_tt,
               h.hdks_hanthanhtoan, h.hdks_thoidiemlaphd,
-              (SELECT COALESCE(SUM(c.cthd_phong_soluong), 0)::int
-                 FROM chitiethd_phong c
-                WHERE c.hdks_ma = h.hdks_ma) AS so_phong_cua_don,
+              c.cki_luc, c.cki_so_khach, c.cki_ghi_chu,
+              c.cko_luc, c.cko_ghi_chu,
+              kk.khach_dai_dien, kk.so_khach_khai,
+              (SELECT COALESCE(SUM(c2.cthd_phong_soluong), 0)::int
+                 FROM chitiethd_phong c2
+                WHERE c2.hdks_ma = h.hdks_ma) AS so_phong_cua_don,
               (SELECT count(DISTINCT x.phong_ma)::int
                  FROM phong_da_dat x
                 WHERE x.hdks_ma = h.hdks_ma) AS so_phong_vat_ly_cua_don
          FROM phong_da_dat d
          JOIN hoadonkhachsan h ON h.hdks_ma = d.hdks_ma
+         LEFT JOIN checkin_hdks c
+           ON c.hdks_ma = d.hdks_ma AND c.pdd_donvi = d.pdd_donvi
+         LEFT JOIN LATERAL (
+           SELECT (array_agg(k.ckk_hoten ORDER BY k.ckk_stt))[1] AS khach_dai_dien,
+                  count(*)::int AS so_khach_khai
+             FROM checkin_khach k
+            WHERE k.hdks_ma = d.hdks_ma
+              AND k.pdd_donvi = d.pdd_donvi
+         ) kk ON TRUE
         WHERE d.phong_ma = $1
           AND d.kg_ma = $2
           AND d.pdd_ngay = $3::date

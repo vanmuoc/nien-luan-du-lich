@@ -3,8 +3,10 @@
  * Quy tắc đánh giá phòng, dịch vụ, vệ sinh, phục vụ dùng chung
  * (UC-KH-DANHGIA-01, UC-KH-DANHGIA-02, UC-KS-DANHGIA-02).
  *
- * Hàm thuần, không truy vấn CSDL (BE-SV-01). Điều kiện đánh giá (chốt 16/12/2026):
- * đơn đã thanh toán **và** ngày dùng đã qua hẳn — hôm nay vẫn chưa đánh giá được.
+ * Hàm thuần, không truy vấn CSDL (BE-SV-01). Điều kiện đánh giá (chốt 18/12/2026):
+ * đơn đã thanh toán **và** hoặc là phòng đó đã trả phòng (`checkin_hdks.cko_luc`),
+ * hoặc là ngày dùng đã qua hẳn. Mục dịch vụ/vệ sinh/phục vụ chỉ mở sớm khi **mọi**
+ * phòng của đơn đã trả phòng (`DG-01`, `DG-16`).
  */
 
 const TT_DA_THANH_TOAN = 'DA_THANH_TOAN';
@@ -64,19 +66,50 @@ function ngayDungMuonNhat(phongRows, dvRows) {
   return ds.length ? ds.reduce((max, ngay) => (ngay > max ? ngay : max)) : null;
 }
 
-/** Phòng đánh giá được khi đơn đã thanh toán và ngày trả của phòng đã qua. */
-function coTheDanhGiaPhong(trangThaiTt, ngayTra, homNay) {
-  return daThanhToan(trangThaiTt) && daQuaNgay(ngayTra, homNay);
+/** Suất đã trả phòng thật sự (`checkin_hdks.cko_luc` có giá trị). */
+function daTraPhong(row) {
+  return Boolean(row && row.cko_luc);
 }
 
-/** Dịch vụ đánh giá được khi đơn đã thanh toán và ngày dùng muộn nhất đã qua. */
-function coTheDanhGiaDichVu(trangThaiTt, ngayDung, homNay) {
-  return daThanhToan(trangThaiTt) && daQuaNgay(ngayDung, homNay);
+/**
+ * **Mọi** phòng vật lý của đơn đã trả phòng chưa — điều kiện mở sớm dịch vụ / vệ sinh /
+ * phục vụ (`DG-01`, `DG-16`). Đơn không có phòng ⇒ `false` (giữ luật "qua ngày").
+ *
+ * @param {Array<{phong_ma:string}>} phongRows mọi dòng phòng của đơn (lặp theo ngày)
+ * @param {Array<{phong_ma:string, cko_luc:any}>} checkoutRows dòng đã trả phòng (lặp theo ngày)
+ */
+function daTraHetPhong(phongRows, checkoutRows = []) {
+  const phongCuaDon = new Set(
+    (Array.isArray(phongRows) ? phongRows : [])
+      .map((row) => row && row.phong_ma)
+      .filter(Boolean)
+  );
+  if (!phongCuaDon.size) return false;
+
+  const daTra = new Set(
+    (Array.isArray(checkoutRows) ? checkoutRows : [])
+      .filter((row) => row && row.phong_ma && daTraPhong(row))
+      .map((row) => row.phong_ma)
+  );
+  return [...phongCuaDon].every((phongMa) => daTra.has(phongMa));
 }
 
-/** Vệ sinh/phục vụ đánh giá được khi đơn đã thanh toán và **mọi** ngày dùng đã qua. */
-function coTheDanhGiaTieuChi(trangThaiTt, phongRows, dvRows, homNay) {
-  return daThanhToan(trangThaiTt) && daQuaNgay(ngayDungMuonNhat(phongRows, dvRows), homNay);
+/** Phòng đánh giá được khi đơn đã thanh toán và (phòng đã trả **hoặc** ngày trả đã qua). */
+function coTheDanhGiaPhong(trangThaiTt, ngayTra, homNay, daTraRoi = false) {
+  return daThanhToan(trangThaiTt) && (daTraRoi || daQuaNgay(ngayTra, homNay));
+}
+
+/** Dịch vụ đánh giá được khi đơn đã thanh toán và (cả đơn đã trả phòng **hoặc** ngày dùng đã qua). */
+function coTheDanhGiaDichVu(trangThaiTt, ngayDung, homNay, daTraHet = false) {
+  return daThanhToan(trangThaiTt) && (daTraHet || daQuaNgay(ngayDung, homNay));
+}
+
+/** Vệ sinh/phục vụ đánh giá được khi đơn đã thanh toán và (cả đơn đã trả phòng **hoặc** mọi ngày dùng đã qua). */
+function coTheDanhGiaTieuChi(trangThaiTt, phongRows, dvRows, homNay, daTraHet = false) {
+  return (
+    daThanhToan(trangThaiTt) &&
+    (daTraHet || daQuaNgay(ngayDungMuonNhat(phongRows, dvRows), homNay))
+  );
 }
 
 /** Số sao hợp lệ (số nguyên 1..5) hoặc `null` (CHECK `dgp_sao`/`dgdv_ks_sao`). */
@@ -141,6 +174,8 @@ module.exports = {
   ngayTraDon,
   ngayDungDichVu,
   ngayDungMuonNhat,
+  daTraPhong,
+  daTraHetPhong,
   coTheDanhGiaPhong,
   coTheDanhGiaDichVu,
   coTheDanhGiaTieuChi,

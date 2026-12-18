@@ -197,12 +197,12 @@ const DatPhongService = {
         }
       }
 
-      // Luật L5/L6 (chốt 17/12/2026): dịch vụ chỉ mua cho ngày khách **đã thuê phòng**
-      // (khung qua đêm mở thêm ngày trả phòng D+1). Kiểm trước khi trừ tồn.
+      // Luật L5 (chốt 17/12/2026, siết lại 18/12/2026): dịch vụ chỉ mua cho **đúng ngày**
+      // khách đã thuê phòng — đơn qua đêm **không** mở thêm ngày trả phòng. Kiểm trước khi
+      // trừ tồn để lỗi `422` không để lại tồn bị trừ dở.
       const ngaySai = ngayDichVuKhongHopLe({
         phong: body.phong,
         dichVu: body.dichVu,
-        khungGioTheoMa: kgTheoMa,
       });
       if (ngaySai.length) {
         throw AppError.validation(

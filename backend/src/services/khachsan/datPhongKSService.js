@@ -4,6 +4,7 @@ const { AppError } = require('../../shared/errors/AppError');
 const { buildMeta } = require('../../shared/utils/paging');
 const ThanhToanService = require('../khachhang/thanhToanService');
 const { toDonItem, toDonChiTiet } = require('../../shared/utils/donDatPhong');
+const { TT_CHUA_THANH_TOAN } = require('../../shared/constants/thanhToan');
 
 /**
  * Khách sạn xem đơn khách đặt (UC-KS-DONHANG-01). Chỉ đọc.
@@ -33,8 +34,14 @@ const DatPhongKSService = {
   getDetail: async (ksMa, hdksMa) => {
     await ThanhToanService.quetDonQuaHan();
 
-    const don = await DatPhongModel.getChiTietDayDu(hdksMa);
-    if (!don || don.dau.ks_ma !== ksMa) {
+    // `phongVatLy`: từng suất = phòng vật lý + nhận phòng thực tế (UC-KS-CHECKIN-01).
+    const don = await DatPhongModel.getChiTietDayDu(hdksMa, { phongVatLy: true });
+    // Đơn tạm đang giữ 2 phút là phiên QR của khách, không phải đơn của khách sạn (`TT-03`).
+    if (
+      !don ||
+      don.dau.ks_ma !== ksMa ||
+      don.dau.hdks_trangthai_tt === TT_CHUA_THANH_TOAN
+    ) {
       throw AppError.notFound('Không tìm thấy đơn');
     }
     return toDonChiTiet(don, { anThongTinNoiBo: false });

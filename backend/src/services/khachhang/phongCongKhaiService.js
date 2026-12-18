@@ -3,6 +3,7 @@ const PhongCongKhaiModel = require('../../models/khachhang/phongCongKhaiModel');
 const PhiSanModel = require('../../models/shared/phiSanModel');
 const TonDichVuModel = require('../../models/shared/tonDichVuModel');
 const PhongDaDatModel = require('../../models/shared/phongDaDatModel');
+const ThanhToanService = require('./thanhToanService');
 const db = require('../../config/db');
 const { AppError } = require('../../shared/errors/AppError');
 const { buildMeta } = require('../../shared/utils/paging');
@@ -264,6 +265,10 @@ const PhongCongKhaiService = {
    * @param {number} soNgay 1..30
    */
   getChiTietPhong: async (phongMa, soNgay = SO_NGAY_MAC_DINH) => {
+    // Đơn giữ chỗ quá 2 phút phải nhả phòng **trước** khi đọc tồn (`TT-05`): khách mở
+    // trang phòng là một trong những chỗ khác cũng phải tự dọn, vì không có job nền.
+    await ThanhToanService.quetDonQuaHan();
+
     const phong = await PhongCongKhaiModel.findCongKhai(phongMa);
     if (!phong) {
       throw AppError.notFound('Không tìm thấy phòng');

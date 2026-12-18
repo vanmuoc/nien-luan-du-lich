@@ -1,18 +1,28 @@
 // src/services/shared/webhookSepayService.js
 const db = require('../../config/db');
 const ThanhToanModel = require('../../models/shared/thanhToanModel');
+const LanThanhToanModel = require('../../models/shared/lanThanhToanModel');
 const PhieuThuPhiSanModel = require('../../models/shared/phieuThuPhiSanModel');
 const TaiKhoanNhanTienService = require('../khachsan/taiKhoanNhanTienService');
 const TaiKhoanNhanTienSanService = require('../san/taiKhoanNhanTienSanService');
 const { verifySignature } = require('../../shared/utils/sepaySignature');
 const { timMaThanhToan, timMaPhieuThu } = require('../../shared/utils/vietqr');
-const { PTTT_CHUYEN_KHOAN, TTD_DA_HUY } = require('../../shared/constants/thanhToan');
+const {
+  PTTT_CHUYEN_KHOAN,
+  TT_CHUA_THANH_TOAN,
+  TT_DA_THANH_TOAN,
+  LTT_DANG_GIU,
+  LTT_DA_THANH_TOAN,
+  LTT_TRA_TRE,
+  LTT_DA_HOAN_TIEN,
+  LTT_BO_QUA,
+} = require('../../shared/constants/thanhToan');
 const { TTPS_CHUA_THANH_TOAN } = require('../../shared/constants/phiSan');
 const { KET_QUA, nenXuLyLai } = require('../../shared/constants/webhook');
 
 /**
  * Nhận webhook chuyển khoản của SePay và tự cập nhật trạng thái đã thanh toán
- * (UC-KH-THANHTOAN-01 §4, UC-ADM-PHISAN-01 §7).
+ * (UC-KH-THANHTOAN-01 §4, §7.21 `TT-07..TT-11`, UC-ADM-PHISAN-01 §7).
  *
  * Hai loại chủ tài khoản dùng chung một luồng xác thực:
  * - `ks` — khách trả tiền đơn phòng cho **khách sạn** (mã `TT########`), và cả **phí sàn**
@@ -27,6 +37,8 @@ const { KET_QUA, nenXuLyLai } = require('../../shared/constants/webhook');
  *   lại là đơn/phiếu tự tất toán (`nenXuLyLai`).
  * - **Không tin payload**: mã phải khớp một dòng trong CSDL, đúng chủ tài khoản trên URL,
  *   đúng số tài khoản nhận, và đủ tiền mới ghi nhận.
+ * - **Không hồi sinh đơn tạm**: tiền về sau 2 phút giữ chỗ chỉ ghi sổ `TRA_TRE`
+ *   (`TT-08`), khách sạn xử lý ở tab Chuyển tiền trễ.
  * - **Luôn trả 200 + `{ success: true }`** cho các trường hợp đã xử lý/không xử lý được
  *   (sai mã, thiếu tiền, trùng) để SePay ngừng gửi lại; chỉ trả `401` khi chữ ký sai và
  *   `500` khi lỗi hệ thống (để SePay gửi lại).
@@ -36,6 +48,12 @@ const { KET_QUA, nenXuLyLai } = require('../../shared/constants/webhook');
 function soNguyen(value) {
   const so = Number(value);
   return Number.isFinite(so) && so > 0 ? Math.trunc(so) : null;
+}
+
+/** `850000` ⇒ `850.000đ` (ghi chú hệ thống cho khách sạn đọc). */
+function formatTien(value) {
+  const so = Number(value) || 0;
+  return `${so.toLocaleString('vi-VN')}đ`;
 }
 
 /** Ghi nhật ký webhook (dùng pool riêng, không phụ thuộc transaction xử lý). */
@@ -54,7 +72,50 @@ async function ghiLog({ ksMa = null, stmdtlMa = null, nhgMa, sepayId, noiDung, s
 }
 
 /**
+ * Đơn tạm còn tồn tại nhưng **không** được thanh toán (hết hạn / sổ đã đóng): trả tồn
+ * phòng + dịch vụ rồi xoá cứng đơn — cùng việc mà sweep làm (`TT-05`, `TT-08`).
+ *
+ * Không làm bước này thì lần giữ chỗ lỡ hạn sẽ treo tồn vĩnh viễn: dòng sổ vừa sang
+ * `TRA_TRE` nên sweep (`DANG_GIU` + quá hạn) không còn nhìn thấy nó nữa.
+ *
+ * @returns {Promise<boolean>} `true` nếu có đơn bị xoá
+ */
+async function donDonTamNeuCon(client, hdksMa) {
+  const don = await ThanhToanModel.khoaDonTheoMa(client, hdksMa);
+  if (!don || don.hdks_trangthai_tt !== TT_CHUA_THANH_TOAN) return false;
+
+  await ThanhToanModel.hoanTonPhong(client, hdksMa);
+  await ThanhToanModel.hoanTonDichVu(client, hdksMa);
+  await ThanhToanModel.xoaDonTam(client, hdksMa);
+  return true;
+}
+
+/**
+ * Tiền về muộn (`TT-08`, `TT-11`): sổ sang `TRA_TRE`, giữ nguyên đơn tạm (không có) và
+ * không đụng tồn phòng. Ghi chú **nối thêm** để lần chuyển thứ hai vẫn đọc được lần đầu.
+ */
+async function ghiTienTre(client, { so, sepayId, soTien, lyDo }) {
+  await LanThanhToanModel.ghiTienVe(client, {
+    lttMa: so.ltt_ma,
+    trangThai: LTT_TRA_TRE,
+    sepayId,
+    soTienNhan: soTien,
+  });
+  await LanThanhToanModel.themGhiChu(client, {
+    lttMa: so.ltt_ma,
+    ghiChu: `Hệ thống: nhận ${formatTien(soTien)} lúc ${new Date().toLocaleString('vi-VN')} — ${lyDo}`,
+  });
+
+  if (so.hdks_ma) await donDonTamNeuCon(client, so.hdks_ma);
+
+  return KET_QUA.TRA_TRE;
+}
+
+/**
  * Xử lý giao dịch của **khách trả tiền đơn phòng** trong transaction của webhook.
+ *
+ * Thứ tự khoá: **sổ trước, đơn sau** — cùng thứ tự với sweep (`TT-05`) nên hai luồng
+ * không deadlock.
  *
  * @returns {Promise<string>} mã kết quả
  */
@@ -69,34 +130,68 @@ async function xuLyDonKhach(client, { ksMa, payload }) {
     return ketQuaPhiSan ?? KET_QUA.KHONG_TIM_THAY;
   }
 
-  const thanhToan = await ThanhToanModel.khoaTheoMa(client, ttMa);
-  if (!thanhToan) return KET_QUA.KHONG_TIM_THAY;
-  if (thanhToan.ks_ma !== ksMa) return KET_QUA.SAI_KHACH_SAN;
+  const so = await LanThanhToanModel.khoaTheoMa(client, ttMa);
+  if (!so) return KET_QUA.KHONG_TIM_THAY;
+  if (so.ks_ma !== ksMa) return KET_QUA.SAI_KHACH_SAN;
 
   const soTaiKhoan = String(payload?.accountNumber ?? '').trim();
-  if (soTaiKhoan && soTaiKhoan !== String(thanhToan.tt_sotaikhoan).trim()) {
+  if (soTaiKhoan && soTaiKhoan !== String(so.ltt_sotaikhoan).trim()) {
     return KET_QUA.SAI_TAIKHOAN;
   }
 
   const soTien = Number(payload?.transferAmount);
   if (!Number.isFinite(soTien) || soTien <= 0) return KET_QUA.SAI_SO_TIEN;
-  if (soTien + 0.01 < Number(thanhToan.tt_sotien)) return KET_QUA.THIEU_TIEN;
+  if (soTien + 0.01 < Number(so.ltt_sotien)) return KET_QUA.THIEU_TIEN;
 
-  if (thanhToan.tt_trangthai === 'DA_THANH_TOAN') return KET_QUA.TRUNG;
+  const sepayId =
+    soNguyen(payload?.id) ?? (String(payload?.referenceCode ?? '').slice(0, 50) || null);
+
+  // Gửi lại cùng giao dịch (hoặc giao dịch thứ hai của đơn đã trả) ⇒ không cộng tiền.
+  if (so.ltt_trangthai === LTT_DA_THANH_TOAN) return KET_QUA.TRUNG;
+  if (sepayId && so.ltt_sepay_id !== null && String(so.ltt_sepay_id) === String(sepayId)) {
+    return KET_QUA.TRUNG;
+  }
+
+  // Khách sạn đã xử lý xong một khoản trễ mà tiền lại về tiếp (`TT-11`): mở lại để xử lý.
+  if (so.ltt_trangthai === LTT_DA_HOAN_TIEN || so.ltt_trangthai === LTT_BO_QUA) {
+    return ghiTienTre(client, {
+      so,
+      sepayId,
+      soTien,
+      lyDo: 'giao dịch mới sau khi khách sạn đã xử lý',
+    });
+  }
+
+  if (so.ltt_trangthai !== LTT_DANG_GIU) {
+    return ghiTienTre(client, { so, sepayId, soTien, lyDo: 'phiên giữ chỗ đã đóng' });
+  }
+  if (!so.con_han) {
+    return ghiTienTre(client, { so, sepayId, soTien, lyDo: 'quá 2 phút giữ chỗ' });
+  }
+  if (!so.hdks_ma) {
+    return ghiTienTre(client, { so, sepayId, soTien, lyDo: 'đơn tạm đã bị xoá' });
+  }
+
+  const don = await ThanhToanModel.khoaDonTheoMa(client, so.hdks_ma);
+  if (!don || don.hdks_trangthai_tt !== TT_CHUA_THANH_TOAN) {
+    return ghiTienTre(client, { so, sepayId, soTien, lyDo: 'đơn không còn chờ thanh toán' });
+  }
 
   await ThanhToanModel.capNhatDaThanhToan(client, {
     ttMa,
     maGiaodich: String(payload?.id ?? payload?.referenceCode ?? '').slice(0, 50) || null,
     raw: payload,
   });
+  await LanThanhToanModel.ghiTienVe(client, {
+    lttMa: ttMa,
+    trangThai: LTT_DA_THANH_TOAN,
+    sepayId,
+    soTienNhan: soTien,
+  });
   await ThanhToanModel.capNhatDonDaThanhToan(client, {
-    hdksMa: thanhToan.hdks_ma,
+    hdksMa: so.hdks_ma,
     ptttMa: PTTT_CHUYEN_KHOAN,
   });
-
-  // Tiền về sau khi đơn đã bị huỷ do quá hạn: vẫn ghi nhận đã thu, không hồi sinh đơn.
-  const trangThai = await ThanhToanModel.getTrangThaiHienTai(client, thanhToan.hdks_ma);
-  if (trangThai?.ttd_ma === TTD_DA_HUY) return KET_QUA.DA_HUY_HOAN_TIEN;
 
   return KET_QUA.THANH_CONG;
 }

@@ -1,0 +1,228 @@
+{
+  "source": {
+    "url": "https://vinpearl.com/vi/hotels/vinpearl-resort-spa-ha-long/rooms",
+    "galleryUrl": "https://vinpearl.com/vi/hotels/vinpearl-resort-spa-ha-long/gallery",
+    "hotelName": "Vinpearl Resort & Spa Hạ Long",
+    "collectedAt": "2026-12-18",
+    "collectedVia": "Trình duyệt trong ứng dụng (curl/fetch bị Cloudflare trả HTTP 403)",
+    "note": "Chỉ lấy tên hạng phòng, diện tích, sức chứa và URL ảnh. Giá phòng là giá mô phỏng theo giá công bố trên trang. Ảnh thuộc bản quyền Vinpearl, chỉ dùng cho môi trường test nội bộ, không đưa lên môi trường công khai."
+  },
+  "hotel": {
+    "ksMa": "KS00000003",
+    "name": "Vinpearl Resort & Spa Hạ Long",
+    "phone": "0798239093",
+    "email": "muocb2303@student.ctu.edu.vn",
+    "addressText": "Vinpearl Resort & Spa Hạ Long",
+    "xaMa": "06673",
+    "rating": null,
+    "images": [
+      "https://statics.vinpearl.com/VPRSHL%20Facade12_1738904154.jpg",
+      "https://statics.vinpearl.com/VPRSHL_Landscape10_1738904143.jpg",
+      "https://statics.vinpearl.com/20231204_PAVILION05232_1738904254.jpg",
+      "https://statics.vinpearl.com/VPRSHL%20Pearl%20Lounge1_1738904332.jpg",
+      "https://statics.vinpearl.com/anh-thumb-cover2_1734056116.jpg",
+      "https://statics.vinpearl.com/anh-thumb-cover_1734055999.jpg"
+    ]
+  },
+  "zone": {
+    "name": "Khu A",
+    "description": "Khu phòng khách sạn"
+  },
+  "floors": [
+    { "name": "HL-1", "prefix": "HL", "index": 1, "order": 1 },
+    { "name": "HL-2", "prefix": "HL", "index": 2, "order": 2 },
+    { "name": "HL-3", "prefix": "HL", "index": 3, "order": 3 },
+    { "name": "HL-4", "prefix": "HL", "index": 4, "order": 4 },
+    { "name": "HL-5", "prefix": "HL", "index": 5, "order": 5 },
+    { "name": "HL-6", "prefix": "HL", "index": 6, "order": 6 },
+    { "name": "HL-7", "prefix": "HL", "index": 7, "order": 7 },
+    { "name": "HL-8", "prefix": "HL", "index": 8, "order": 8 }
+  ],
+  "timeSlots": [
+    { "name": "Qua Đêm", "checkin": "18:00", "checkout": "06:00" },
+    { "name": "Sáng 1", "checkin": "06:30", "checkout": "08:30" },
+    { "name": "Sáng 2", "checkin": "09:00", "checkout": "11:00" },
+    { "name": "Trưa", "checkin": "11:30", "checkout": "13:30" },
+    { "name": "Chiều 1", "checkin": "14:00", "checkout": "16:00" }
+  ],
+  "amenities": [
+    "TNP001",
+    "TNP002",
+    "TNP003",
+    "TNP004",
+    "TNP005",
+    "TNP006",
+    "TNP007",
+    "TNP008",
+    "TNP009",
+    "TNP010",
+    "TNP011",
+    "TNP012",
+    "TNP013",
+    "TNP014",
+    "TNP015",
+    "TNP016",
+    "TNP017",
+    "TNP018",
+    "TNP019",
+    "TNP020"
+  ],
+  "suiteAmenities": ["TNV001", "TNV002", "TNV003"],
+  "priceDays": 180,
+  "roomTypes": [
+    {
+      "slug": "deluxe-giuong-doi",
+      "name": "Deluxe Giường Đôi",
+      "area": 38,
+      "capacity": 4,
+      "lpMa": "DBL",
+      "floor": "HL-1",
+      "roomCount": 14,
+      "description": "Phòng Deluxe 38 m² hướng vườn, giường đôi lớn, đầy đủ tiện nghi cho kỳ nghỉ của cặp đôi hoặc gia đình nhỏ.",
+      "prices": { "Qua Đêm": 3950000, "Sáng 1": 2400000, "Sáng 2": 2400000, "Trưa": 1900000, "Chiều 1": 2600000 },
+      "images": [
+        "https://booking-static.vinpearl.com/room_types/0eaf65888e434d00815f69baa061ffb0_2.jpg",
+        "https://booking-static.vinpearl.com/room_types/4742df6d6b864f23ae9615d554fa02c1_4.jpg",
+        "https://booking-static.vinpearl.com/room_types/bd15da5a93684f5cb8d57e11debd5c33_VPRSHL_Deluxe%20Garden2.jpg"
+      ]
+    },
+    {
+      "slug": "deluxe-2-giuong-don",
+      "name": "Deluxe 2 Giường Đơn",
+      "area": 38,
+      "capacity": 4,
+      "lpMa": "TWN",
+      "floor": "HL-2",
+      "roomCount": 14,
+      "description": "Phòng Deluxe 38 m² hướng vườn với 2 giường đơn, phù hợp nhóm bạn hoặc gia đình.",
+      "prices": { "Qua Đêm": 3950000, "Sáng 1": 2400000, "Sáng 2": 2400000, "Trưa": 1900000, "Chiều 1": 2600000 },
+      "images": [
+        "https://booking-static.vinpearl.com/room_types/171a590114c247a79a997cb0132aced2_HL1.jpg",
+        "https://booking-static.vinpearl.com/room_types/271bfcb403da46af99c86dd34aab76ae_HL2.jpg",
+        "https://booking-static.vinpearl.com/room_types/16024ae70da54ce2b25cae489e40a0db_HL3.jpg"
+      ]
+    },
+    {
+      "slug": "deluxe-huong-bien-giuong-doi",
+      "name": "Deluxe Hướng Biển Giường Đôi",
+      "area": 38,
+      "capacity": 4,
+      "lpMa": "DBL",
+      "floor": "HL-3",
+      "roomCount": 12,
+      "description": "Phòng 38 m² view biển, giường đôi sang trọng, ban công rộng mở ra vịnh Hạ Long.",
+      "prices": { "Qua Đêm": 4200000, "Sáng 1": 2550000, "Sáng 2": 2550000, "Trưa": 2050000, "Chiều 1": 2750000 },
+      "images": [
+        "https://booking-static.vinpearl.com/room_types/e72ede76c2fb4db4a8c5aeb4731f08bd_1.jpg",
+        "https://booking-static.vinpearl.com/room_types/4fabed92e2554a05a07c764a34d2eaba_2.jpg",
+        "https://booking-static.vinpearl.com/room_types/fd9b859cd7b949bc860eaed3765d184a_3.jpg"
+      ]
+    },
+    {
+      "slug": "deluxe-huong-bien-2-giuong-don",
+      "name": "Deluxe Hướng Biển 2 Giường Đơn",
+      "area": 38,
+      "capacity": 4,
+      "lpMa": "TWN",
+      "floor": "HL-4",
+      "roomCount": 12,
+      "description": "Phòng 38 m² view biển với 2 giường đơn, phù hợp nhóm bạn và gia đình.",
+      "prices": { "Qua Đêm": 4200000, "Sáng 1": 2550000, "Sáng 2": 2550000, "Trưa": 2050000, "Chiều 1": 2750000 },
+      "images": [
+        "https://booking-static.vinpearl.com/room_types/d0caf9db27c345878e992fe444b3d7b3_1.jpg",
+        "https://booking-static.vinpearl.com/room_types/f871526240b54bb795ebe03b75763c7e_2.jpg",
+        "https://booking-static.vinpearl.com/room_types/dddc314633e94f928cb8ace30aceaf7a_3.jpg",
+        "https://booking-static.vinpearl.com/room_types/4f38ddf7290347f6bd553c23987ea557_4.jpg"
+      ]
+    },
+    {
+      "slug": "deluxe-san-vuon-giuong-doi",
+      "name": "Deluxe Sân Vườn Giường Đôi",
+      "area": 38,
+      "capacity": 4,
+      "lpMa": "DBL",
+      "floor": "HL-5",
+      "roomCount": 12,
+      "description": "Phòng 38 m² có sân hiên riêng nhìn ra vườn, giường đôi và bồn tắm.",
+      "prices": { "Qua Đêm": 4200000, "Sáng 1": 2550000, "Sáng 2": 2550000, "Trưa": 2050000, "Chiều 1": 2750000 },
+      "images": [
+        "https://booking-static.vinpearl.com/room_types/efc334dfb39844fc8c346209e1e7823a_VPRSHL_Deluxe%20Terrace1.jpg",
+        "https://booking-static.vinpearl.com/room_types/d9a72670516a4641ad7a77572bc472d6_VPRSHL_Deluxe%20Terrace2.jpg",
+        "https://booking-static.vinpearl.com/room_types/07b9462ae6de4eaeb432546eab220508_VPRSHL_Deluxe%20Terrace5.jpg",
+        "https://booking-static.vinpearl.com/room_types/924ed03895e14d0ab7ce8d74f3f0a46a_VPRSHL_Deluxe%20Terrace3.jpg"
+      ]
+    },
+    {
+      "slug": "deluxe-san-vuon-2-giuong-don",
+      "name": "Deluxe Sân Vườn 2 Giường Đơn",
+      "area": 38,
+      "capacity": 4,
+      "lpMa": "TWN",
+      "floor": "HL-6",
+      "roomCount": 12,
+      "description": "Phòng 38 m² có sân hiên riêng nhìn ra vườn với 2 giường đơn.",
+      "prices": { "Qua Đêm": 4200000, "Sáng 1": 2550000, "Sáng 2": 2550000, "Trưa": 2050000, "Chiều 1": 2750000 },
+      "images": [
+        "https://booking-static.vinpearl.com/room_types/235bc7d91e13472d93be63546d18ed1e_VPRSHL_Deluxe_Terrace_1.jpg",
+        "https://booking-static.vinpearl.com/room_types/c06c1c5dbba54add8d487afc0d24628a_VPRSHL_Deluxe_Terrace_2.jpg",
+        "https://booking-static.vinpearl.com/room_types/29ac6c33e0844dfe92e2db9efec9ec87_VPRSHL_Deluxe%20Terrace5.jpg",
+        "https://booking-static.vinpearl.com/room_types/eedfdd87b74945f994686d2cc0e431b2_VPRSHL_Deluxe%20Terrace3.jpg"
+      ]
+    },
+    {
+      "slug": "family-suite",
+      "name": "Family Suite",
+      "area": 72,
+      "capacity": 4,
+      "lpMa": "FAM",
+      "floor": "HL-7",
+      "roomCount": 8,
+      "description": "Suite 72 m² gồm 02 phòng thông nhau, hướng trực diện vịnh Hạ Long, phù hợp gia đình.",
+      "prices": { "Qua Đêm": 5600000, "Sáng 1": 3400000, "Sáng 2": 3400000, "Trưa": 2700000, "Chiều 1": 3700000 },
+      "images": [
+        "https://booking-static.vinpearl.com/room_types/85c53b864a6644c781682de1b53797a0_Thu%CC%9B%CC%81%20tu%CC%9B%CC%A3%202.jpeg",
+        "https://booking-static.vinpearl.com/room_types/44c4fc8340564fccaf78e3fda69a721d_Thu%CC%9B%CC%81%20tu%CC%9B%CC%A3%201.jpeg",
+        "https://booking-static.vinpearl.com/room_types/a3852d440fdb440993e01e47c33c57e3_Thu%CC%9B%CC%81%20tu%CC%9B%CC%A3%204.jpeg",
+        "https://booking-static.vinpearl.com/room_types/cbb3b67e2e2942d5816eb6e44aa4f1c8_Thu%CC%9B%CC%81%20tu%CC%9B%CC%A3%203.jpeg",
+        "https://booking-static.vinpearl.com/room_types/e676e87faf9d42efbe5f9b0740b613ce_Thu%CC%9B%CC%81%20tu%CC%9B%CC%A3%205.jpeg",
+        "https://booking-static.vinpearl.com/room_types/45f6cb1d2e5249d7b9255661d9b7ba8c_Thu%CC%9B%CC%81%20tu%CC%9B%CC%A3%206.jpeg"
+      ]
+    },
+    {
+      "slug": "executive-suite-giuong-doi",
+      "name": "Executive Suite Giường Đôi",
+      "area": 76,
+      "capacity": 4,
+      "lpMa": "EXE_SUI",
+      "floor": "HL-7",
+      "roomCount": 5,
+      "description": "Suite 76 m² có sofa, phòng khách riêng, bồn tắm và tầm nhìn ra thiên nhiên xanh.",
+      "prices": { "Qua Đêm": 6500000, "Sáng 1": 3900000, "Sáng 2": 3900000, "Trưa": 3100000, "Chiều 1": 4300000 },
+      "images": [
+        "https://booking-static.vinpearl.com/room_types/a56158ea53c4414f99db1864a9e6258c_1.jpg",
+        "https://booking-static.vinpearl.com/room_types/09eda50def004cf29c6abed4c2fc586a_2.jpg",
+        "https://booking-static.vinpearl.com/room_types/9cab054069da4944933053840cb654c3_3.jpg",
+        "https://booking-static.vinpearl.com/room_types/147463d995644031b06a6e608c784b11_4.jpg",
+        "https://booking-static.vinpearl.com/room_types/f9580e799cdb4455bef0c08262f97d1a_5.jpg"
+      ]
+    },
+    {
+      "slug": "presidential-suite",
+      "name": "Presidential Suite",
+      "area": 350,
+      "capacity": 8,
+      "lpMa": "PRES_SUI",
+      "floor": "HL-8",
+      "roomCount": 1,
+      "description": "Phòng Tổng thống 350 m² với phòng khách, phòng ăn, phòng làm việc, thư viện và phòng xông hơi, tầm nhìn toàn cảnh vịnh Hạ Long.",
+      "prices": { "Qua Đêm": 24000000, "Sáng 1": 14500000, "Sáng 2": 14500000, "Trưa": 11500000, "Chiều 1": 15500000 },
+      "images": [
+        "https://booking-static.vinpearl.com/room_types/174e962b22f147dda1ed07a8a31602ff_1-min.png",
+        "https://booking-static.vinpearl.com/room_types/ca49bda37d30408395a363d1e7b722d9_2-min.png",
+        "https://booking-static.vinpearl.com/room_types/8ad843d1432a4c6faeefeecba4a71895_VPRSHL%20Presidential%20Suite9-min.jpg",
+        "https://booking-static.vinpearl.com/room_types/ea6bb131de534aeaa9c50b1a9c78491e_VPRSHL%20Meeting5-min.jpg",
+        "https://booking-static.vinpearl.com/room_types/91991d19277849ff8d52d68e0bbb9163_VPRSHL%20Presidential%20Suite6-min.jpg"
+      ]
+    }
+  ]
+}

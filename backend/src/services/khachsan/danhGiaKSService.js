@@ -4,6 +4,7 @@ const HinhAnhDanhGiaModel = require('../../models/khachhang/hinhAnhDanhGiaModel'
 const { AppError } = require('../../shared/errors/AppError');
 const { buildMeta } = require('../../shared/utils/paging');
 const { khoaAnh } = require('../../shared/utils/danhGia');
+const { nhanKy, toDiem, toNumber } = require('../../shared/utils/thongKe');
 
 function toSo(value) {
   if (value === null || value === undefined) return null;
@@ -11,7 +12,7 @@ function toSo(value) {
   return Number.isFinite(so) ? so : null;
 }
 
-/** Một dòng nhận xét cho màn khách sạn (đủ tên khách — khách sạn đã thấy tên trong đơn). */
+/** Một dòng nhận xét cho màn khách sạn (đủ tên khách - khách sạn đã thấy tên trong đơn). */
 function toItem(row) {
   return {
     loai: row.loai,
@@ -26,10 +27,14 @@ function toItem(row) {
     ten_khach: row.ten_khach ?? null,
     da_phan_hoi: Boolean(row.phanhoi),
     hinh_anh: row.hinh_anh ?? [],
+    khu_ma: row.khu_ma || null,
+    khu_ten: row.khu_ten || null,
+    dmdvks_ma: row.dmdvks_ma || null,
+    dmdvks_ten: row.dmdvks_ten || null,
   };
 }
 
-/** Ảnh của đúng các nhận xét trên một trang danh sách (gom 1 truy vấn cho cả trang). */
+/** Ảnh của các dòng nhận xét trên một trang danh sách (gộp 1 truy vấn cho cả trang). */
 async function ganAnh(rows) {
   const hdksList = [...new Set(rows.map((row) => row.hdks_ma))];
   const map = new Map();
@@ -45,54 +50,147 @@ async function ganAnh(rows) {
   }));
 }
 
-/** Mã tiêu chí trên URL (`vesinh`/`phucvu`) ⇒ giá trị lưu trong `danhgiakhachsan`. */
+/** Mã tiêu chí trên URL (`vesinh`/`phucvu`) → giá trị lưu trong `danhgiakhachsan`. */
 function loaiTieuChiTuUrl(loai) {
   return loai === 'vesinh' ? 'VESINH' : 'PHUCVU';
 }
 
+/** Chỉ số nhận xét dùng chung cho dòng theo thời gian và theo nhóm. */
+function toChiSo(row) {
+  return {
+    so_nhan_xet: toNumber(row.so_nhan_xet),
+    so_phong: toNumber(row.so_phong),
+    so_dichvu: toNumber(row.so_dichvu),
+    so_vesinh: toNumber(row.so_vesinh),
+    so_phucvu: toNumber(row.so_phucvu),
+    diem_trung_binh: toDiem(row.diem_trung_binh),
+    diem_phong: toDiem(row.diem_phong),
+    diem_dichvu: toDiem(row.diem_dichvu),
+    diem_vesinh: toDiem(row.diem_vesinh),
+    diem_phucvu: toDiem(row.diem_phucvu),
+    so_chua_phan_hoi: toNumber(row.so_chua_phan_hoi),
+    so_da_phan_hoi: toNumber(row.so_da_phan_hoi),
+  };
+}
+
+function toTongQuan(row) {
+  const chiSo = toChiSo(row);
+  return {
+    ...chiSo,
+    ty_le_phan_hoi:
+      chiSo.so_nhan_xet > 0
+        ? Math.round((chiSo.so_da_phan_hoi / chiSo.so_nhan_xet) * 100)
+        : 0,
+    so_theo_loai: {
+      phong: chiSo.so_phong,
+      dichvu: chiSo.so_dichvu,
+      vesinh: chiSo.so_vesinh,
+      phucvu: chiSo.so_phucvu,
+    },
+  };
+}
+
 /**
  * Khách sạn đọc + phản hồi nhận xét phòng, dịch vụ, vệ sinh, phục vụ của mình
- * (UC-KS-DANHGIA-02). `ksMa` luôn lấy từ token ở controller (SEC-10).
+ * (UC-KS-DANHGIA-02, UC-KS-THONGKE-02). `ksMa` luôn lấy từ token ở controller (SEC-10).
  */
 const DanhGiaKSService = {
-  /** Thẻ tổng quan: 4 điểm, tổng nhận xét, số chưa phản hồi. */
-  getTongQuan: async (ksMa) => {
-    const row = await DanhGiaModel.getTongQuanKhachSan(ksMa);
-    return {
-      diem_phong: toSo(row.diem_phong),
-      diem_dichvu: toSo(row.diem_dichvu),
-      diem_vesinh: toSo(row.diem_vesinh),
-      diem_phucvu: toSo(row.diem_phucvu),
-      so_nhan_xet: Number(row.so_nhan_xet) || 0,
-      so_chua_phan_hoi: Number(row.so_chua_phan_hoi) || 0,
-    };
+  /** Thẻ tổng quan: 4 điểm, tổng nhận xét, số chưa/đã phản hồi - khớp bộ lọc. */
+  getTongQuan: async (ksMa, query = {}) => {
+    const row = await DanhGiaModel.getTongQuanKhachSan(ksMa, query);
+    return toTongQuan(row);
   },
 
-  /** Danh sách nhận xét: phân trang server + lọc loại/số sao/chưa phản hồi. */
+  /** Danh sách nhận xét: phân trang server + lọc loại/sao/trạng thái/khu/phòng/dịch vụ/ngày. */
   getPage: async (ksMa, query) => {
+    const filters = {
+      ksMa,
+      loai: query.loai,
+      sao: query.sao,
+      trangThaiPhanHoi: query.trangThaiPhanHoi,
+      tuNgay: query.tuNgay,
+      denNgay: query.denNgay,
+      khuMa: query.khuMa,
+      phongMa: query.phongMa,
+      dvksMa: query.dvksMa,
+      dmdvksMa: query.dmdvksMa,
+    };
+
     const [rows, total] = await Promise.all([
-      DanhGiaModel.listChoKhachSan({
-        ksMa,
-        limit: query.limit,
-        offset: query.offset,
-        loai: query.loai,
-        sao: query.sao,
-        chuaPhanHoi: query.chuaPhanHoi,
-      }),
-      DanhGiaModel.countChoKhachSan({
-        ksMa,
-        loai: query.loai,
-        sao: query.sao,
-        chuaPhanHoi: query.chuaPhanHoi,
-      }),
+      DanhGiaModel.listChoKhachSan({ ...filters, limit: query.limit, offset: query.offset }),
+      DanhGiaModel.countChoKhachSan(filters),
     ]);
 
     return { items: (await ganAnh(rows)).map(toItem), meta: buildMeta(query, total) };
   },
 
+  /** Nhận xét theo ngày/tháng/năm, phân trang server. */
+  getTheoThoiGian: async (ksMa, query) => {
+    const filters = {
+      ksMa,
+      loai: query.loai,
+      sao: query.sao,
+      trangThaiPhanHoi: query.trangThaiPhanHoi,
+      tuNgay: query.tuNgay,
+      denNgay: query.denNgay,
+      khuMa: query.khuMa,
+      phongMa: query.phongMa,
+      dvksMa: query.dvksMa,
+      dmdvksMa: query.dmdvksMa,
+      nhom: query.nhom,
+    };
+
+    const [rows, total] = await Promise.all([
+      DanhGiaModel.getTheoThoiGian({ ...filters, limit: query.limit, offset: query.offset }),
+      DanhGiaModel.countTheoThoiGian(filters),
+    ]);
+
+    return {
+      items: rows.map((row) => ({
+        ky: row.ky,
+        nhan: nhanKy(query.nhom, row.ky),
+        tu_thoi_diem: row.tu_thoi_diem ?? null,
+        den_thoi_diem: row.den_thoi_diem ?? null,
+        ...toChiSo(row),
+      })),
+      meta: buildMeta(query, total),
+    };
+  },
+
+  /** Nhận xét theo loại/sao/khu/phòng/dịch vụ/danh mục, phân trang server. */
+  getTheoNhom: async (ksMa, query) => {
+    const filters = {
+      ksMa,
+      loai: query.loai,
+      sao: query.sao,
+      trangThaiPhanHoi: query.trangThaiPhanHoi,
+      tuNgay: query.tuNgay,
+      denNgay: query.denNgay,
+      khuMa: query.khuMa,
+      phongMa: query.phongMa,
+      dvksMa: query.dvksMa,
+      dmdvksMa: query.dmdvksMa,
+      nhom: query.nhom,
+    };
+
+    const [rows, total] = await Promise.all([
+      DanhGiaModel.getTheoNhom({ ...filters, limit: query.limit, offset: query.offset }),
+      DanhGiaModel.countTheoNhom(filters),
+    ]);
+
+    return {
+      items: rows.map((row) => ({
+        ma: row.ma,
+        ten: row.ten ?? row.ma,
+        ...toChiSo(row),
+      })),
+      meta: buildMeta(query, total),
+    };
+  },
+
   /**
-   * Phản hồi một nhận xét — mỗi nhận xét chỉ phản hồi một lần, ghi kèm thời điểm (DG-14).
-   * Nhận xét của khách sạn khác ⇒ `404`, đã phản hồi ⇒ `409`.
+   * Phản hồi một nhận xét - mỗi nhận xét chỉ phản hồi một lần, ghi kèm thời điểm (DG-14).
+   * Nhận xét của khách sạn khác ở `404`, đã phản hồi ở `409`.
    */
   phanHoi: async (ksMa, { loai, hdksMa, maDoiTuong, phanHoi }) => {
     const laPhong = loai === 'phong';
@@ -119,7 +217,7 @@ const DanhGiaKSService = {
           phanHoi,
         });
 
-    // Hai lần phản hồi đồng thời: lần sau không ghi được ⇒ báo trùng.
+    // Hai lần phản hồi đồng thời: lần sau không ghi được → báo trùng.
     if (!row) throw new AppError('CONFLICT', 409, 'Nhận xét này đã được phản hồi');
 
     return toItem({ loai, ...row });

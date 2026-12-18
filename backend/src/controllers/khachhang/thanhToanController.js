@@ -31,8 +31,8 @@ const ThanhToanController = {
   },
 
   /**
-   * POST /api/auth/customer/orders/:hdksMa/cancel — khách huỷ đơn chưa thanh toán
-   * (đóng mã QR). Hoàn tồn + `TTD02`; idempotent nên gọi lại vẫn `200`.
+   * POST /api/auth/customer/orders/:hdksMa/cancel — khách đóng mã QR, huỷ giữ chỗ chưa trả
+   * tiền: hoàn tồn + **xoá cứng** đơn tạm (`TT-04`). Idempotent nên gọi lại vẫn `200`.
    */
   huyDon: async (req, res, next) => {
     try {

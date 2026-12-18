@@ -3,15 +3,19 @@ const db = require('../../config/db');
 
 /**
  * Đánh giá **phòng** (`danhgiaphong`), **dịch vụ khách sạn** (`danhgiadichvuks`) và
- * **tiêu chí khách sạn** (`danhgiakhachsan` — vệ sinh/phục vụ) — DG-11.
- * UC-KH-DANHGIA-01, UC-KH-DANHGIA-02, UC-KS-DANHGIA-02.
+ * **tiêu chí khách sạn** (`danhgiakhachsan` - vệ sinh/phục vụ) - DG-11.
+ * UC-KH-DANHGIA-01, UC-KH-DANHGIA-02, UC-KS-DANHGIA-02, UC-KS-THONGKE-02.
  *
  * Chỉ SQL + map row (BE-MD-01). Hai bảng phòng/dịch vụ có `thoidiem` trong khoá chính nên
  * service kiểm trùng trong transaction; bảng tiêu chí có PK `(hdks_ma, dgks_loai)` nên
- * CSDL tự chặn trùng. `khoaDon` giữ khoá đơn để hai lần gửi đồng thời không tạo hai nhận xét.
+ * CSDL tự chặn trùng. `khoaDon` giữ khoá đơn để hai lần gọi đồng thời không tạo hai nhận xét.
  */
 
-/** Ba loại nhận xét hợp nhất thành một danh sách đọc chung. */
+/**
+ * Ba loại nhận xét hợp nhất thành một danh sách đọc chung.
+ * Các cột `khu_ma`, `phong_ma`, `dvks_ma`, `dmdvks_ma` phục vụ bộ lọc thống kê
+ * (UC-KS-THONGKE-02): tiêu chí vệ sinh/phục vụ không gắn khu/phòng nên để NULL.
+ */
 const UNION_TAT_CA = `
   FROM (
     SELECT 'phong'::text AS loai,
@@ -23,11 +27,20 @@ const UNION_TAT_CA = `
            g.dgp_phanhoi AS phanhoi,
            g.dgp_phanhoi_thoidiem AS phanhoi_thoidiem,
            g.dgp_thoidiem AS thoidiem,
-           h.hdks_tenkhach AS ten_khach
+           h.hdks_tenkhach AS ten_khach,
+           COALESCE(k.khu_ma, '') AS khu_ma,
+           COALESCE(k.khu_ten, 'Chưa xếp khu') AS khu_ten,
+           g.phong_ma AS phong_ma,
+           COALESCE(NULLIF(p.phong_ten, ''), p.phong_so, p.phong_ma) AS phong_ten,
+           NULL::text AS dvks_ma,
+           NULL::text AS dmdvks_ma,
+           NULL::text AS dmdvks_ten
       FROM danhgiaphong g
       JOIN hoadonkhachsan h ON h.hdks_ma = g.hdks_ma
       JOIN phong p ON p.phong_ma = g.phong_ma
       LEFT JOIN danhmucphong dmp ON dmp.dmp_ma = p.dmp_ma
+      LEFT JOIN tang tg ON tg.tang_stt = p.tang_stt
+      LEFT JOIN khu k ON k.khu_ma = tg.khu_ma
      WHERE h.ks_ma = $1
     UNION ALL
     SELECT 'dichvu'::text,
@@ -39,10 +52,34 @@ const UNION_TAT_CA = `
            g.dgdv_ks_phanhoi,
            g.dgdv_ks_phanhoi_thoidiem,
            g.dgdv_ks_thoidiem,
-           h.hdks_tenkhach
+           h.hdks_tenkhach,
+           CASE
+             WHEN kv.so_khu = 1 THEN kv.khu_ma
+             WHEN kv.so_khu > 1 THEN 'NHIEU_KHU'
+             ELSE 'CHUA_XEP_KHU'
+           END,
+           CASE
+             WHEN kv.so_khu = 1 THEN COALESCE(kv.khu_ten, 'Chưa xếp khu')
+             WHEN kv.so_khu > 1 THEN 'Nhiều khu'
+             ELSE 'Chưa xếp khu'
+           END,
+           NULL::text,
+           NULL::text,
+           g.dvks_ma,
+           COALESCE(v.dmdvks_ma, ''),
+           COALESCE(dm.dmdvks_ten, '')
       FROM danhgiadichvuks g
       JOIN hoadonkhachsan h ON h.hdks_ma = g.hdks_ma
       JOIN dichvuks v ON v.dvks_ma = g.dvks_ma
+      LEFT JOIN danhmucdichvuks dm ON dm.dmdvks_ma = v.dmdvks_ma
+      LEFT JOIN LATERAL (
+        SELECT COUNT(*)::int AS so_khu,
+               MIN(ku.khu_ma) AS khu_ma,
+               MIN(ku.khu_ten) AS khu_ten
+          FROM dichvuks_khu dk
+          JOIN khu ku ON ku.khu_ma = dk.khu_ma
+         WHERE dk.dvks_ma = v.dvks_ma
+      ) kv ON TRUE
      WHERE h.ks_ma = $1
     UNION ALL
     SELECT CASE g.dgks_loai WHEN 'VESINH' THEN 'vesinh' ELSE 'phucvu' END,
@@ -57,7 +94,14 @@ const UNION_TAT_CA = `
            g.dgks_phanhoi,
            g.dgks_phanhoi_thoidiem,
            g.dgks_thoidiem,
-           h.hdks_tenkhach
+           h.hdks_tenkhach,
+           NULL::text,
+           NULL::text,
+           NULL::text,
+           NULL::text,
+           NULL::text,
+           NULL::text,
+           NULL::text
       FROM danhgiakhachsan g
       JOIN hoadonkhachsan h ON h.hdks_ma = g.hdks_ma
      WHERE h.ks_ma = $1
@@ -65,10 +109,111 @@ const UNION_TAT_CA = `
 
 const COT_NHAN_XET = `
   tc.loai, tc.hdks_ma, tc.ma_doi_tuong, tc.doi_tuong, tc.sao,
-  tc.noidung, tc.phanhoi, tc.phanhoi_thoidiem, tc.thoidiem, tc.ten_khach`;
+  tc.noidung, tc.phanhoi, tc.phanhoi_thoidiem, tc.thoidiem, tc.ten_khach,
+  tc.khu_ma, tc.khu_ten, tc.phong_ma, tc.phong_ten, tc.dvks_ma, tc.dmdvks_ma, tc.dmdvks_ten`;
+
+/**
+ * Điều kiện lọc dùng chung. Tham số cố định $2..$10:
+ * loai, sao, trạng thái phản hồi, từ ngày, đến ngày, khu, phòng, dịch vụ, danh mục.
+ */
+function buildWhere() {
+  return `
+    ($2::text IS NULL OR tc.loai = $2)
+    AND ($3::int IS NULL OR tc.sao = $3)
+    AND (
+      $4::text IS NULL
+      OR ($4 = 'chua' AND tc.phanhoi IS NULL)
+      OR ($4 = 'da' AND tc.phanhoi IS NOT NULL)
+    )
+    AND ($5::date IS NULL OR tc.thoidiem >= $5::date)
+    AND ($6::date IS NULL OR tc.thoidiem < ($6::date + INTERVAL '1 day'))
+    AND ($7::text IS NULL OR tc.khu_ma = $7)
+    AND ($8::text IS NULL OR tc.phong_ma = $8)
+    AND ($9::text IS NULL OR tc.dvks_ma = $9)
+    AND ($10::text IS NULL OR tc.dmdvks_ma = $10)`;
+}
+
+function buildParams(query) {
+  return [
+    query.loai ?? null,
+    query.sao ?? null,
+    query.trangThaiPhanHoi ?? null,
+    query.tuNgay ?? null,
+    query.denNgay ?? null,
+    query.khuMa ?? null,
+    query.phongMa ?? null,
+    query.dvksMa ?? null,
+    query.dmdvksMa ?? null,
+  ];
+}
+
+/** Chỉ số tổng hợp theo bộ lọc đang áp dụng. */
+const METRICS = `
+  COUNT(*)::int AS so_nhan_xet,
+  COUNT(*) FILTER (WHERE tc.loai = 'phong')::int AS so_phong,
+  COUNT(*) FILTER (WHERE tc.loai = 'dichvu')::int AS so_dichvu,
+  COUNT(*) FILTER (WHERE tc.loai = 'vesinh')::int AS so_vesinh,
+  COUNT(*) FILTER (WHERE tc.loai = 'phucvu')::int AS so_phucvu,
+  AVG(tc.sao) AS diem_trung_binh,
+  AVG(tc.sao) FILTER (WHERE tc.loai = 'phong') AS diem_phong,
+  AVG(tc.sao) FILTER (WHERE tc.loai = 'dichvu') AS diem_dichvu,
+  AVG(tc.sao) FILTER (WHERE tc.loai = 'vesinh') AS diem_vesinh,
+  AVG(tc.sao) FILTER (WHERE tc.loai = 'phucvu') AS diem_phucvu,
+  COUNT(*) FILTER (WHERE tc.phanhoi IS NULL)::int AS so_chua_phan_hoi,
+  COUNT(*) FILTER (WHERE tc.phanhoi IS NOT NULL)::int AS so_da_phan_hoi`;
+
+const KY = {
+  ngay: `to_char(tc.thoidiem, 'YYYY-MM-DD')`,
+  thang: `to_char(tc.thoidiem, 'YYYY-MM')`,
+  nam: `to_char(tc.thoidiem, 'YYYY')`,
+};
+
+const NHOM = {
+  loai: {
+    ma: 'tc.loai',
+    ten: `CASE tc.loai
+            WHEN 'phong' THEN 'Phòng'
+            WHEN 'dichvu' THEN 'Dịch vụ'
+            WHEN 'vesinh' THEN 'Vệ sinh'
+            ELSE 'Phục vụ'
+          END`,
+    dieuKien: null,
+    nhom: 'tc.loai',
+  },
+  sao: {
+    ma: 'tc.sao::text',
+    ten: `tc.sao::text || ' sao'`,
+    dieuKien: 'tc.sao IS NOT NULL',
+    nhom: 'tc.sao',
+  },
+  khu: {
+    ma: 'tc.khu_ma',
+    ten: 'tc.khu_ten',
+    dieuKien: `tc.khu_ma IS NOT NULL AND tc.khu_ma <> ''`,
+    nhom: 'tc.khu_ma, tc.khu_ten',
+  },
+  phong: {
+    ma: 'tc.phong_ma',
+    ten: 'tc.phong_ten',
+    dieuKien: `tc.loai = 'phong'`,
+    nhom: 'tc.phong_ma, tc.phong_ten',
+  },
+  dichvu: {
+    ma: 'tc.dvks_ma',
+    ten: 'tc.doi_tuong',
+    dieuKien: `tc.loai = 'dichvu'`,
+    nhom: 'tc.dvks_ma, tc.doi_tuong',
+  },
+  danh_muc_dich_vu: {
+    ma: 'tc.dmdvks_ma',
+    ten: 'tc.dmdvks_ten',
+    dieuKien: `tc.loai = 'dichvu' AND tc.dmdvks_ma IS NOT NULL AND tc.dmdvks_ma <> ''`,
+    nhom: 'tc.dmdvks_ma, tc.dmdvks_ten',
+  },
+};
 
 const DanhGiaModel = {
-  /** Giữ khoá một đơn cho tới hết transaction — chặn hai lần gửi song song. */
+  /** Giữ khoá một đơn cho tới hết transaction - chặn hai lần gọi song song. */
   khoaDon: async (client, hdksMa) => {
     const { rows } = await client.query(
       'SELECT hdks_ma FROM hoadonkhachsan WHERE hdks_ma = $1 FOR UPDATE',
@@ -131,6 +276,25 @@ const DanhGiaModel = {
     return rows;
   },
 
+  /**
+   * Các suất của đơn **đã trả phòng** - để mở đánh giá ngay trong ngày (DG-01, DG-16).
+   * Trả một dòng cho mỗi (suất, ngày) đã trả; hàm thuần tự khử trùng theo `phong_ma`.
+   */
+  getTraPhong: async (hdksMa) => {
+    const { rows } = await db.query(
+      `SELECT d.pdd_donvi, d.phong_ma, c.cko_luc
+         FROM phong_da_dat d
+         JOIN checkin_hdks c
+           ON c.hdks_ma = d.hdks_ma AND c.pdd_donvi = d.pdd_donvi
+        WHERE d.hdks_ma = $1
+          AND c.cko_luc IS NOT NULL
+        ORDER BY d.pdd_donvi
+        LIMIT 500`,
+      [hdksMa]
+    );
+    return rows;
+  },
+
   insertPhong: async (client, { hdksMa, phongMa, sao, noiDung }) => {
     const { rows } = await client.query(
       `INSERT INTO danhgiaphong
@@ -153,7 +317,7 @@ const DanhGiaModel = {
     return rows[0];
   },
 
-  /** Một tiêu chí (vệ sinh/phục vụ) của đơn — PK `(hdks_ma, dgks_loai)` chặn trùng. */
+  /** Một tiêu chí (vệ sinh/phục vụ) của đơn - PK `(hdks_ma, dgks_loai)` chặn trùng. */
   insertTieuChi: async (client, { hdksMa, loai, sao, noiDung }) => {
     const { rows } = await client.query(
       `INSERT INTO danhgiakhachsan
@@ -167,7 +331,7 @@ const DanhGiaModel = {
 
   /**
    * Ghi lại điểm khách sạn (`khachsan.ks_danhgia`, numeric(3,2)) = trung bình sao
-   * **đánh giá phòng** của khách sạn. Hệ thống tự tính — UC-KS-DANHGIA-01 vẫn giữ
+   * **đánh giá phòng** của khách sạn. Hệ thống tự tính - UC-KS-DANHGIA-01 vẫn giữ
    * nguyên luật "client không gửi được trường này". Vệ sinh/phục vụ **không** trộn vào
    * cột này; chúng tính lúc đọc (DG-15).
    */
@@ -291,51 +455,16 @@ const DanhGiaModel = {
 
   // ===== Màn khách sạn =====
 
-  /** Thẻ tổng quan trang nhận xét của khách sạn: 4 điểm + tổng nhận xét + số chưa phản hồi. */
-  getTongQuanKhachSan: async (ksMa) => {
+  /**
+   * Thẻ tổng quan trang nhận xét của khách sạn: 4 điểm + tổng nhận xét + số chưa phản hồi.
+   * Nhận bộ lọc của trang thống kê (`UC-KS-THONGKE-02`) để thẻ khớp bảng bên dưới.
+   */
+  getTongQuanKhachSan: async (ksMa, query = {}) => {
     const { rows } = await db.query(
-      `SELECT
-         (SELECT ROUND(AVG(g.dgp_sao)::numeric, 1)::float8
-            FROM danhgiaphong g
-            JOIN hoadonkhachsan h ON h.hdks_ma = g.hdks_ma
-           WHERE h.ks_ma = $1) AS diem_phong,
-         (SELECT ROUND(AVG(g.dgdv_ks_sao)::numeric, 1)::float8
-            FROM danhgiadichvuks g
-            JOIN hoadonkhachsan h ON h.hdks_ma = g.hdks_ma
-           WHERE h.ks_ma = $1) AS diem_dichvu,
-         (SELECT ROUND(AVG(g.dgks_sao)::numeric, 2)::float8
-            FROM danhgiakhachsan g
-            JOIN hoadonkhachsan h ON h.hdks_ma = g.hdks_ma
-           WHERE h.ks_ma = $1 AND g.dgks_loai = 'VESINH') AS diem_vesinh,
-         (SELECT ROUND(AVG(g.dgks_sao)::numeric, 2)::float8
-            FROM danhgiakhachsan g
-            JOIN hoadonkhachsan h ON h.hdks_ma = g.hdks_ma
-           WHERE h.ks_ma = $1 AND g.dgks_loai = 'PHUCVU') AS diem_phucvu,
-         (SELECT COUNT(*)::int
-            FROM danhgiaphong g
-            JOIN hoadonkhachsan h ON h.hdks_ma = g.hdks_ma
-           WHERE h.ks_ma = $1)
-       + (SELECT COUNT(*)::int
-            FROM danhgiadichvuks g
-            JOIN hoadonkhachsan h ON h.hdks_ma = g.hdks_ma
-           WHERE h.ks_ma = $1)
-       + (SELECT COUNT(*)::int
-            FROM danhgiakhachsan g
-            JOIN hoadonkhachsan h ON h.hdks_ma = g.hdks_ma
-           WHERE h.ks_ma = $1) AS so_nhan_xet,
-         (SELECT COUNT(*)::int
-            FROM danhgiaphong g
-            JOIN hoadonkhachsan h ON h.hdks_ma = g.hdks_ma
-           WHERE h.ks_ma = $1 AND g.dgp_phanhoi IS NULL)
-       + (SELECT COUNT(*)::int
-            FROM danhgiadichvuks g
-            JOIN hoadonkhachsan h ON h.hdks_ma = g.hdks_ma
-           WHERE h.ks_ma = $1 AND g.dgdv_ks_phanhoi IS NULL)
-       + (SELECT COUNT(*)::int
-            FROM danhgiakhachsan g
-            JOIN hoadonkhachsan h ON h.hdks_ma = g.hdks_ma
-           WHERE h.ks_ma = $1 AND g.dgks_phanhoi IS NULL) AS so_chua_phan_hoi`,
-      [ksMa]
+      `SELECT ${METRICS}
+       ${UNION_TAT_CA}
+       WHERE ${buildWhere()}`,
+      [ksMa, ...buildParams(query)]
     );
     return (
       rows[0] || {
@@ -345,33 +474,99 @@ const DanhGiaModel = {
         diem_phucvu: null,
         so_nhan_xet: 0,
         so_chua_phan_hoi: 0,
+        so_da_phan_hoi: 0,
       }
     );
   },
 
-  /** Danh sách nhận xét của khách sạn: lọc 4 loại/số sao/chưa phản hồi, phân trang server. */
-  listChoKhachSan: async ({ ksMa, limit, offset, loai, sao, chuaPhanHoi }) => {
+  /** Danh sách nhận xét của khách sạn: lọc 4 loại/số sao/trạng thái/khu/phòng/dịch vụ/ngày. */
+  listChoKhachSan: async ({ ksMa, limit, offset, ...query }) => {
     const { rows } = await db.query(
       `SELECT ${COT_NHAN_XET}
        ${UNION_TAT_CA}
-       WHERE ($2::text IS NULL OR tc.loai = $2)
-         AND ($3::int IS NULL OR tc.sao = $3)
-         AND ($4::boolean IS NOT TRUE OR tc.phanhoi IS NULL)
+       WHERE ${buildWhere()}
        ORDER BY tc.thoidiem DESC, tc.hdks_ma DESC, tc.loai ASC, tc.ma_doi_tuong ASC
-       LIMIT $5 OFFSET $6`,
-      [ksMa, loai, sao, chuaPhanHoi, limit, offset]
+       LIMIT $11 OFFSET $12`,
+      [ksMa, ...buildParams(query), limit, offset]
     );
     return rows;
   },
 
-  countChoKhachSan: async ({ ksMa, loai, sao, chuaPhanHoi }) => {
+  countChoKhachSan: async ({ ksMa, ...query }) => {
     const { rows } = await db.query(
       `SELECT COUNT(*)::int AS total
        ${UNION_TAT_CA}
-       WHERE ($2::text IS NULL OR tc.loai = $2)
-         AND ($3::int IS NULL OR tc.sao = $3)
-         AND ($4::boolean IS NOT TRUE OR tc.phanhoi IS NULL)`,
-      [ksMa, loai, sao, chuaPhanHoi]
+       WHERE ${buildWhere()}`,
+      [ksMa, ...buildParams(query)]
+    );
+    return rows[0].total;
+  },
+
+  /** Nhận xét theo ngày/tháng/năm, phân trang phía server. */
+  getTheoThoiGian: async ({ ksMa, limit, offset, nhom, ...query }) => {
+    const ky = KY[nhom] || KY.ngay;
+    const { rows } = await db.query(
+      `SELECT ${ky} AS ky,
+              MIN(tc.thoidiem) AS tu_thoi_diem,
+              MAX(tc.thoidiem) AS den_thoi_diem,
+              ${METRICS}
+       ${UNION_TAT_CA}
+       WHERE ${buildWhere()}
+       GROUP BY ${ky}
+       ORDER BY ky DESC
+       LIMIT $11 OFFSET $12`,
+      [ksMa, ...buildParams(query), limit, offset]
+    );
+    return rows;
+  },
+
+  countTheoThoiGian: async ({ ksMa, nhom, ...query }) => {
+    const ky = KY[nhom] || KY.ngay;
+    const { rows } = await db.query(
+      `SELECT COUNT(*)::int AS total
+         FROM (
+           SELECT 1
+           ${UNION_TAT_CA}
+           WHERE ${buildWhere()}
+           GROUP BY ${ky}
+         ) x`,
+      [ksMa, ...buildParams(query)]
+    );
+    return rows[0].total;
+  },
+
+  /** Nhận xét theo một chiều phân tích, phân trang phía server. */
+  getTheoNhom: async ({ ksMa, limit, offset, nhom, ...query }) => {
+    const group = NHOM[nhom] || NHOM.loai;
+    const dieuKien = group.dieuKien ? `AND ${group.dieuKien}` : '';
+    const { rows } = await db.query(
+      `SELECT ${group.ma} AS ma,
+              ${group.ten} AS ten,
+              ${METRICS}
+       ${UNION_TAT_CA}
+       WHERE ${buildWhere()}
+         ${dieuKien}
+       GROUP BY ${group.nhom}
+       ORDER BY so_nhan_xet DESC, ma ASC
+       LIMIT $11 OFFSET $12`,
+      [ksMa, ...buildParams(query), limit, offset]
+    );
+    return rows;
+  },
+
+  countTheoNhom: async ({ ksMa, nhom, ...query }) => {
+    const group = NHOM[nhom] || NHOM.loai;
+    const dieuKien = group.dieuKien ? `AND ${group.dieuKien}` : '';
+    const { rows } = await db.query(
+      `SELECT COUNT(*)::int AS total
+         FROM (
+           SELECT 1
+           ${UNION_TAT_CA}
+           WHERE ${buildWhere()}
+             ${dieuKien}
+           GROUP BY ${group.nhom}
+         ) x`,
+      [ksMa, ...buildParams(query)]
     );
     return rows[0].total;
   },
@@ -400,7 +595,7 @@ const DanhGiaModel = {
     return rows[0] || null;
   },
 
-  /** Nhận xét phòng đã có của khách sạn — phân biệt 404 (không có) với 409 (đã phản hồi). */
+  /** Nhận xét phòng đã có của khách sạn - phân biệt 404 (không có) với 409 (đã phản hồi). */
   findPhongCuaKhachSan: async ({ ksMa, hdksMa, phongMa }) => {
     const { rows } = await db.query(
       `SELECT g.phong_ma AS ma_doi_tuong, g.dgp_phanhoi AS phanhoi
@@ -433,7 +628,7 @@ const DanhGiaModel = {
     return rows[0] || null;
   },
 
-  /** Nhận xét dịch vụ đã có của khách sạn — phân biệt 404 với 409. */
+  /** Nhận xét dịch vụ đã có của khách sạn - phân biệt 404 với 409. */
   findDichVuCuaKhachSan: async ({ ksMa, hdksMa, dvksMa }) => {
     const { rows } = await db.query(
       `SELECT g.dvks_ma AS ma_doi_tuong, g.dgdv_ks_phanhoi AS phanhoi
@@ -466,7 +661,7 @@ const DanhGiaModel = {
     return rows[0] || null;
   },
 
-  /** Nhận xét tiêu chí đã có — phân biệt 404 với 409. */
+  /** Nhận xét tiêu chí đã có - phân biệt 404 với 409. */
   findTieuChiCuaKhachSan: async ({ ksMa, hdksMa, loai }) => {
     const { rows } = await db.query(
       `SELECT g.dgks_loai AS ma_doi_tuong, g.dgks_phanhoi AS phanhoi

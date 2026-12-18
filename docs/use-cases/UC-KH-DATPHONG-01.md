@@ -43,7 +43,7 @@ xem **toàn bộ** thông tin và tồn các ngày tới. Nút **Đặt phòng**
 | `daChon` | `Set<string>` | — | state FE, khoá `ngày|kg_ma` (`YYYY-MM-DD|KG…`) |
 | `soLuongTheoO` | object | — | state FE, khoá `ngày|kg_ma` → `1..con_lai` của ô (mặc định 1 khi bấm ô) |
 | `soLuongTheoNgay` | object | — | state FE, khoá `"<dvks_ma>|<YYYY-MM-DD>"` → `1..min(con_lai, 99)` |
-| `ngayDaChon` | `Set<string>` | — | ngày `YYYY-MM-DD` khách **được mua dịch vụ**: ngày có ô phòng đã chọn + ngày `D+1` của ô qua đêm (L5/L6) |
+| `ngayDaChon` | `Set<string>` | — | ngày `YYYY-MM-DD` khách **được mua dịch vụ**: đúng những ngày có ô phòng đã chọn (L5, chốt 18/12/2026 — khung qua đêm **không** mở ngày trả phòng) |
 
 ## §5. Dữ liệu ra
 
@@ -100,8 +100,10 @@ ngay khi mở. Popup là **state hiển thị tại chỗ**, không ghi gì và 
    thứ, khung giờ, giờ nhận–trả, `còn N`, đơn giá, bộ `− / n / +` và nút **×**. Nút `+` khoá ở đúng
    `con_lai` của ô; `−` ở `1` thì dùng nút × để bỏ ô. Ô chọn nhiều phòng hiện nhãn **`×N`** ngay trên ô.
 4. Dưới khối đó là khối **Dịch vụ chọn thêm**: mỗi dịch vụ một thẻ như §5, kèm dải chip ngày của đúng
-   cửa sổ đang xem. Chip chỉ mở khi ngày đó **đã có khung giờ phòng** (L5/L6; khung qua đêm mở thêm
-   `D+1`) — chip còn lại khoá, ghi “Chọn phòng trước”, kèm liên kết nhảy xuống bảng giá (L8).
+   cửa sổ đang xem. Chip chỉ mở khi ngày đó **đã có khung giờ phòng** (L5) — chip còn lại khoá, ghi
+   “Chọn phòng trước”, kèm liên kết nhảy xuống bảng giá (L8). Có ô **qua đêm** trong lựa chọn thì
+   khối dịch vụ hiện thêm ghi chú: đơn qua đêm chỉ mua được dịch vụ của ngày nhận phòng (chốt
+   18/12/2026).
 5. Bấm **tên dịch vụ** ⇒ mở popup chi tiết (§5) với **tất cả** ảnh, mô tả đầy đủ, khu, giờ phục vụ,
    số suất/ngày, đơn giá và bảng tồn 7 ngày; bấm ✕ / `Esc` / lớp phủ để đóng. Bấm tên **không** chọn
    ngày (tên là `button` riêng, chip ngày nằm ngoài).
@@ -149,7 +151,7 @@ Không có request ghi nào từ khối này nên không có lỗi 4xx/5xx của
 
 | Lớp | File / hàm |
 |---|---|
-| Frontend | `frontend/src/components/khachhang/KhoiDatPhong.jsx` (dòng tạm tính + nút **Đặt phòng** mở `FormDatPhong` — UC-KH-DATPHONG-03), `ChonSoLuongPhong.jsx` (khối **Khung giờ đã chọn**: `− / n / +`, `×`), `ChonDichVu.jsx` (thẻ + chip ngày + số suất + mở popup), `ChiTietDichVuModal.jsx` (popup), `PhongLichGiaCongKhai.jsx` (bảng giá, `còn N`, `×N`), `datPhong.js` (`khoaO`, `giaHopLe`, `chuanHoaSoLuong`, `tongTienPhong` +`soPhong`, `soLuongPhongToiDa`, `chuanHoaSoLuongPhong`, `laKhungQuaDem`, `tapNgayPhongHopLe`, `ngayThieuPhongCuaDichVu`, `dsPhongDaChon`, `khoaDichVu`, `tinhTrangNgayDichVu`, `soLuongToiDaNgay`, `tongTienDichVuTheoNgay`, `conLaiCuaO`, `daHetPhong`), `frontend/src/pages/khachhang/ChiTietPhong.jsx` |
+| Frontend | `frontend/src/components/khachhang/KhoiDatPhong.jsx` (dòng tạm tính + nút **Đặt phòng** mở `FormDatPhong` — UC-KH-DATPHONG-03), `ChonSoLuongPhong.jsx` (khối **Khung giờ đã chọn**: `− / n / +`, `×`), `ChonDichVu.jsx` (thẻ + chip ngày + số suất + mở popup), `ChiTietDichVuModal.jsx` (popup), `PhongLichGiaCongKhai.jsx` (bảng giá, `còn N`, `×N`), `datPhong.js` (`khoaO`, `giaHopLe`, `chuanHoaSoLuong`, `tongTienPhong` +`soPhong`, `soLuongPhongToiDa`, `chuanHoaSoLuongPhong`, `tapNgayPhongHopLe`, `ngayThieuPhongCuaDichVu`, `dsPhongDaChon`, `khoaDichVu`, `tinhTrangNgayDichVu`, `soLuongToiDaNgay`, `tongTienDichVuTheoNgay`, `conLaiCuaO`, `daHetPhong`), `frontend/src/pages/khachhang/ChiTietPhong.jsx` |
 | API / Model | Dùng lại `GET /api/cong-khai/phong/:phongMa` → `phongCongKhaiService.getChiTietPhong` → `phongCongKhaiModel.getDichVuTheoKhu` + `getAnhDichVuTheoKhu` + `tonDichVuModel.getTheoKhoang` (cùng request) |
 | Liên quan | `UC-KH-PHONG-01` §5 (bảng giá + ô khoá), `UC-KH-PHONG-02` (payload `dichVu`), `UC-KH-DATPHONG-02` (chip ngày + tồn) |
 
@@ -188,8 +190,8 @@ Không có request ghi nào từ khối này nên không có lỗi 4xx/5xx của
 - [ ] Given một nhóm khai bảng giá vượt số phòng vật lý (tự tăng `so_luong` một dòng giá để thử — dữ liệu hiện tại đã đồng bộ), Then ô ghi **`còn <số phòng vật lý>`** và **+** khoá đúng số đó (kẹp `tranBanThucTe`).
 - [ ] Given bỏ hết khung giờ phòng của một ngày còn 1 suất dịch vụ, Then dòng suất vẫn còn kèm viền đỏ và câu
   “Chưa có khung giờ phòng…”, bấm **+** của dòng đó bị khoá (L7′).
-- [ ] Given chọn khung **Qua Đêm** ngày mai, Then chip dịch vụ ngày **kia** (D+1) mở được; chip ngày khác vẫn
-  khoá “Chọn phòng trước”.
+- [ ] Given chọn khung **Qua Đêm** ngày mai, Then chip dịch vụ ngày **kia** vẫn khoá “Chọn phòng
+  trước”, và khối dịch vụ hiện ghi chú “Đơn qua đêm chỉ mua được dịch vụ của ngày nhận phòng…”.
 
 ## §11. Chênh lệch với code hiện tại
 
@@ -216,6 +218,9 @@ Không có request ghi nào từ khối này nên không có lỗi 4xx/5xx của
   (`UC-KH-DATPHONG-02`); hết tồn thì ch���n ở giao diện.
 - Đã chốt 17/12/2026: mỗi ô giá hiện **`còn N`**; bấm ô chọn **1 phòng**, đổi số phòng trong khối
   **Khung giờ đã chọn** (trần = `con_lai`), dòng tạm tính thêm số phòng. Dịch vụ chỉ chọn được cho
-  ngày đã có khung giờ phòng, khung qua đêm thêm `D+1`.
+  ngày đã có khung giờ phòng.
+- Đã chốt 18/12/2026: bỏ nhánh `D+1` — đơn qua đêm chỉ mua được dịch vụ của **ngày nhận phòng**;
+  muốn dùng dịch vụ ngày trả phòng thì thuê thêm khung giờ ngày đó. Ghi chú hiện trong khối dịch vụ
+  khi lựa chọn có ô qua đêm (`UC-KH-DATPHONG-02`, `UC-KH-DATPHONG-03`).
 - Còn mở (không chặn): đơn vị tính của giá dịch vụ (suất / người / ngày); giá dịch vụ theo ngày; đánh giá
   dịch vụ trong popup.

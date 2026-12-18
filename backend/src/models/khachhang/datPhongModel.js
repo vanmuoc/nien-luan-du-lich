@@ -47,7 +47,11 @@ const COT_DANH_SACH = `
  */
 function buildDanhSachWhere({ ownerColumn, ownerId, ttd, q }) {
   const params = [ownerId];
-  const clauses = [`${ownerColumn} = $1`];
+  // Đơn tạm (`CHUA_THANH_TOAN`) **không** phải đơn của khách: nó chỉ giữ tồn 2 phút và
+  // bị xoá cứng nếu chưa có tiền, nên ẩn khỏi danh sách khách **và** khách sạn (`TT-03`).
+  // Chỉ lưới tồn phòng còn thấy `GIU_CHO` (`TON-13`), và chi tiết vẫn đọc được khi chính
+  // khách đang mở hộp thoại QR.
+  const clauses = [`${ownerColumn} = $1`, `h.hdks_trangthai_tt <> 'CHUA_THANH_TOAN'`];
 
   const keyword = likePattern(q);
   if (keyword) {
@@ -112,13 +116,13 @@ const DatPhongModel = {
   /**
    * Khung giờ thuộc đúng khách sạn của phòng (chặn gửi khung giờ của khách sạn khác).
    *
-   * Trả kèm `kg_checkin`/`kg_checkout` vì luật "dịch vụ chỉ trong ngày đã thuê phòng"
-   * (UC-KH-DATPHONG-03) cần biết khung nào **qua đêm** để mở thêm ngày trả phòng `D+1`.
+   * Chỉ đọc tên khung giờ: luật "dịch vụ chỉ trong ngày đã thuê phòng" (UC-KH-DATPHONG-03)
+   * so **ngày**, không xét giờ trong ngày nên không cần `kg_checkin`/`kg_checkout`.
    */
   getKhungGioCuaKhachSan: async (ksMa, kgMaList, client = db) => {
     if (!kgMaList.length) return [];
     const { rows } = await client.query(
-      `SELECT kg_ma, kg_ten, kg_checkin, kg_checkout
+      `SELECT kg_ma, kg_ten
          FROM phong_khung_gio
         WHERE ks_ma = $1 AND kg_ma = ANY($2)
         LIMIT 50`,
@@ -354,18 +358,80 @@ const DatPhongModel = {
   /**
    * Chi tiết một đơn: đầu đơn + dòng phòng + dòng dịch vụ + lịch sử trạng thái.
    * Bốn truy vấn song song sau khi biết đơn tồn tại; `null` khi mã đơn không có.
+   *
+   * `phongVatLy = true` (màn **khách sạn**, UC-KS-CHECKIN-01) đọc thêm từng **suất**
+   * `(pdd_donvi)` + nhận phòng thực tế + khách lưu trú đã khai; màn khách không truyền
+   * nên không tốn truy vấn và **không bao giờ** thấy dữ liệu khách (CI-12, CI-25).
    */
-  getChiTietDayDu: async (hdksMa) => {
+  getChiTietDayDu: async (hdksMa, { phongVatLy = false } = {}) => {
     const dau = await DatPhongModel.getDauDon(hdksMa);
     if (!dau) return null;
 
-    const [phongRows, dvRows, lichSu] = await Promise.all([
+    const [phongRows, dvRows, lichSu, phongVatLyRows, khachRows] = await Promise.all([
       DatPhongModel.getChiTietPhong(hdksMa),
       DatPhongModel.getChiTietDichVu(hdksMa),
       DatPhongModel.getLichSuTrangThai(hdksMa),
+      phongVatLy ? DatPhongModel.getPhongVatLy(hdksMa) : Promise.resolve([]),
+      phongVatLy ? DatPhongModel.getKhachCuaDon(hdksMa) : Promise.resolve([]),
     ]);
 
-    return { dau, phongRows, dvRows, lichSu };
+    return { dau, phongRows, dvRows, lichSu, phongVatLyRows, khachRows };
+  },
+
+  /**
+   * Dòng `phong_da_dat` của đơn = phòng vật lý giữ nguyên cho mọi ngày/khung giờ (TON-04),
+   * kèm nhận phòng và trả phòng thực tế (`checkin_hdks`) nếu đã có.
+   * Sắp theo suất rồi ngày/giờ nhận để `gomPhongVatLy` gom đúng.
+   */
+  getPhongVatLy: async (hdksMa) => {
+    const { rows } = await db.query(
+      `SELECT d.pdd_donvi, d.phong_ma, p.phong_so, p.phong_succhua,
+              p.phong_ten,
+              COALESCE(dai.phong_ten, p.phong_ten) AS ban_ten,
+              d.kg_ma, kg.kg_ten,
+              TO_CHAR(d.pdd_ngay, 'YYYY-MM-DD') AS ngay,
+              TO_CHAR(kg.kg_checkin, 'HH24:MI') AS gio_vao,
+              TO_CHAR(kg.kg_checkout, 'HH24:MI') AS gio_ra,
+              (kg.kg_checkout <= kg.kg_checkin) AS qua_dem,
+              c.cki_luc, c.cki_so_khach, c.cki_ghi_chu,
+              c.cko_luc, c.cko_ghi_chu
+         FROM phong_da_dat d
+         JOIN phong p ON p.phong_ma = d.phong_ma
+         LEFT JOIN LATERAL (
+           SELECT p2.phong_ten
+             FROM phong p2
+            WHERE p2.is_dai_dien IS TRUE
+              AND p.nhom_phong_ma IS NOT NULL
+              AND p2.nhom_phong_ma = p.nhom_phong_ma
+            LIMIT 1
+         ) dai ON TRUE
+         JOIN phong_khung_gio kg ON kg.kg_ma = d.kg_ma
+         LEFT JOIN checkin_hdks c
+           ON c.hdks_ma = d.hdks_ma AND c.pdd_donvi = d.pdd_donvi
+        WHERE d.hdks_ma = $1
+        ORDER BY d.pdd_donvi, d.pdd_ngay, kg.kg_checkin
+        LIMIT 500`,
+      [hdksMa]
+    );
+    return rows;
+  },
+
+  /**
+   * Khách lưu trú đã khai của **mọi suất** trong đơn (CI-21, CI-25), sắp theo suất rồi
+   * thứ tự khai để `gomPhongVatLy` gắn đúng. Chỉ màn khách sạn gọi hàm này.
+   */
+  getKhachCuaDon: async (hdksMa) => {
+    const { rows } = await db.query(
+      `SELECT hdks_ma, pdd_donvi, ckk_stt, ckk_hoten, ckk_loaigiayto,
+              ckk_sogiayto, TO_CHAR(ckk_ngaysinh, 'YYYY-MM-DD') AS ckk_ngaysinh,
+              ckk_gioitinh, ckk_quoctich, ckk_quequan, ckk_thuongtru
+         FROM checkin_khach
+        WHERE hdks_ma = $1
+        ORDER BY pdd_donvi, ckk_stt
+        LIMIT 500`,
+      [hdksMa]
+    );
+    return rows;
   },
 
   getChiTietPhong: async (hdksMa) => {

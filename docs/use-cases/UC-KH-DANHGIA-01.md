@@ -19,7 +19,7 @@ Khách đã trả phòng (và đã thanh toán) gửi được nhận xét 1–5
 
 - Đã đăng nhập role `customer`; đơn thuộc đúng `kh_ma` trong token (`404` nếu đơn của khách khác).
 - `hoadonkhachsan.hdks_trangthai_tt = 'DA_THANH_TOAN'`.
-- Ngày dùng đã qua hẳn so với hôm nay: phòng dùng `MAX(chitiethd_phong.cthd_phong_ngay) < CURRENT_DATE`; dịch vụ dùng `MAX(chitiethd_dvks.cthd_dvks_ngay) < CURRENT_DATE`. **Hôm nay chưa tính** (khách còn đang ở).
+- Ngày dùng đã qua hẳn so với hôm nay **hoặc** phòng/dịch vụ đã trả phòng (`DG-01`): phòng dùng `MAX(chitiethd_phong.cthd_phong_ngay) < CURRENT_DATE` hoặc suất của phòng đó đã có `checkin_hdks.cko_luc`; dịch vụ dùng `MAX(chitiethd_dvks.cthd_dvks_ngay) < CURRENT_DATE` hoặc **mọi** suất của đơn đã trả phòng. Trả phòng sớm trong ngày thì đánh giá được **ngay hôm đó**.
 - Mỗi phòng/dịch vụ của đơn chưa có nhận xét nào.
 
 ## §3. Hậu điều kiện
@@ -144,7 +144,7 @@ Khách đã trả phòng (và đã thanh toán) gửi được nhận xét 1–5
 ## §6. Luồng chính
 
 1. Khách mở `/tai-khoan/don-hang/:hdksMa`; FE gọi `GET …/danh-gia` để biết mục nào đánh giá được.
-2. BE kiểm chủ đơn → đơn đã thanh toán → ngày dùng đã qua → trả danh sách phòng/dịch vụ kèm cờ `co_the_danh_gia`, nhận xét đã có (nếu có) và `ly_do` khi không còn gì để đánh giá.
+2. BE kiểm chủ đơn → đơn đã thanh toán → phòng/dịch vụ đã trả phòng **hoặc** ngày dùng đã qua → trả danh sách phòng/dịch vụ kèm cờ `co_the_danh_gia`, nhận xét đã có (nếu có) và `ly_do` khi không còn gì để đánh giá.
 3. Khách chọn sao + nhập lời nhắn + chọn tối đa 5 ảnh cho từng mục (ảnh không bắt buộc) rồi bấm **Gửi đánh giá**.
 4. FE gửi `POST` JSON; BE validate → `SELECT … FOR UPDATE` khoá đơn → kiểm trùng → insert từng dòng → tính lại `khachsan.ks_danhgia` → commit.
 5. FE gửi tiếp `POST …/hinh-anh` (multipart) cho từng mục vừa gửi nếu khách có chọn ảnh; BE khoá dòng nhận xét, đếm ảnh hiện có, ghi thêm nếu tổng ≤ 5.
@@ -154,7 +154,8 @@ Khách đã trả phòng (và đã thanh toán) gửi được nhận xét 1–5
 
 | Mã | Điều kiện | Kết quả |
 |---|---|---|
-| A1 | Đơn đã thanh toán nhưng chưa qua ngày trả/dùng | Các mục để `co_the_danh_gia: false`, `ly_do = "Chỉ đánh giá được sau khi đã qua ngày trả phòng / ngày dùng dịch vụ."` |
+| A1 | Đơn đã thanh toán nhưng chưa trả phòng và chưa qua ngày trả/dùng | Các mục để `co_the_danh_gia: false`, `ly_do = "Chỉ đánh giá được sau khi trả phòng hoặc sau ngày trả phòng / ngày dùng dịch vụ."` |
+| A1b | Suất của phòng đã trả phòng, đơn còn phòng khác chưa trả | Phòng đó `co_the_danh_gia: true` ngay trong ngày; dịch vụ / vệ sinh / phục vụ còn `false` (`DG-01`, `DG-16`) |
 | A2 | Đơn chưa thanh toán | `ly_do = "Đơn chưa thanh toán nên chưa thể đánh giá."`; `POST` trả `409 CONFLICT` |
 | A3 | Đã đánh giá hết phòng + dịch vụ | `ly_do = "Bạn đã đánh giá đủ phòng và dịch vụ của đơn này."`, khối "Nhận xét đã gửi" hiện đủ |
 | A4 | Đơn không có phòng/dịch vụ nào | `co_the_danh_gia: false`, danh sách rỗng, không lỗi |
@@ -174,7 +175,7 @@ Khách đã trả phòng (và đã thanh toán) gửi được nhận xét 1–5
 | E4 | 422 | `VALIDATION_ERROR` | Thiếu sao, sao ngoài 1..5, mã sai định dạng, lời nhắn > 1000 ký tự, > 30 mục, trùng mã | `Dữ liệu không hợp lệ` + `errors[]` |
 | E5 | 409 | `DUPLICATE_RESOURCE` | Phòng/dịch vụ đã có nhận xét | `Bạn đã đánh giá phòng này rồi` / `… dịch vụ này rồi` |
 | E6 | 409 | `CONFLICT` | Đơn chưa thanh toán | `Đơn chưa thanh toán nên chưa thể đánh giá.` |
-| E7 | 422 | `VALIDATION_ERROR` | Mã phòng/dịch vụ không thuộc đơn, hoặc chưa qua ngày trả/dùng | `Phòng không thuộc đơn này` / `Dịch vụ không thuộc đơn này` / `Chưa qua ngày trả phòng…` |
+| E7 | 422 | `VALIDATION_ERROR` | Mã phòng/dịch vụ không thuộc đơn, hoặc chưa trả phòng và chưa qua ngày trả/dùng | `Phòng không thuộc đơn này` / `Dịch vụ không thuộc đơn này` / `Phòng chưa trả và chưa qua ngày trả phòng nên chưa đánh giá được` |
 | E8 | 404 | `NOT_FOUND` | `GET /api/cong-khai/khachsan/:ksMa/danh-gia` với mã khách sạn không tồn tại | `Không tìm thấy khách sạn` |
 | E9 | 422 | `VALIDATION_ERROR` | Ảnh thứ 6 của một nhận xét, hoặc nhận xét không thuộc đơn | `Mỗi nhận xét tối đa 5 ảnh` / `Nhận xét không thuộc đơn này` |
 | E10 | 422 | `INVALID_FILE` | Ảnh sai MIME/đuôi hoặc > 5MB | `Chỉ cho phép ảnh jpeg, png hoặc webp` / `Mỗi ảnh tối đa 5MB` |

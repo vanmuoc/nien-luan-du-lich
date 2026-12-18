@@ -22,7 +22,11 @@ const ChiTietDatPhongKS = lazy(() => import("../pages/hotel/ChiTietDatPhong"));
 const PhiSanKS = lazy(() => import("../pages/hotel/PhiSan"));
 const ChiTietPhieuThuKS = lazy(() => import("../pages/hotel/ChiTietPhieuThuKS"));
 const DanhGiaKhachSan = lazy(() => import("../pages/hotel/DanhGiaKhachSan"));
+const ThongKeDoanhThu = lazy(() => import("../pages/hotel/ThongKeDoanhThu"));
+const ThongKeDanhGia = lazy(() => import("../pages/hotel/ThongKeDanhGia"));
 const TraCuuPhong = lazy(() => import("../pages/hotel/TraCuuPhong"));
+const LeTan = lazy(() => import("../pages/hotel/LeTan"));
+const ChuyenTienTre = lazy(() => import("../pages/hotel/ChuyenTienTre"));
 
 const HotelRoutes = () => {
   return (
@@ -62,14 +66,21 @@ const HotelRoutes = () => {
         <Route path="kien-nghi" element={lazyPage(KienNghiKS)} />
         {/* Tra cứu phòng trống (UC-KS-TRACUU-01) — chỉ đọc */}
         <Route path="tra-cuu-phong" element={lazyPage(TraCuuPhong)} />
+        {/* Lễ tân – nhận phòng thực tế (UC-KS-CHECKIN-01) */}
+        <Route path="le-tan" element={lazyPage(LeTan)} />
         {/* Đơn khách đặt trực tuyến (UC-KS-DONHANG-01) — chỉ đọc */}
         <Route path="dat-phong" element={lazyPage(DatPhongKS)} />
         <Route path="dat-phong/:hdksMa" element={lazyPage(ChiTietDatPhongKS)} />
         {/* Nhận xét của khách + phản hồi (UC-KS-DANHGIA-02) */}
         <Route path="danh-gia" element={lazyPage(DanhGiaKhachSan)} />
+        {/* Thống kê doanh thu + đánh giá (UC-KS-THONGKE-01/02) - chỉ đọc */}
+        <Route path="thong-ke-doanh-thu" element={lazyPage(ThongKeDoanhThu)} />
+        <Route path="thong-ke-danh-gia" element={lazyPage(ThongKeDanhGia)} />
         {/* Phí sàn phải trả (UC-KS-PHISAN-01) */}
         <Route path="phi-san" element={lazyPage(PhiSanKS)} />
         <Route path="phi-san/:ttpsMa" element={lazyPage(ChiTietPhieuThuKS)} />
+        {/* Chuyển tiền trễ: tiền về sau 2 phút giữ chỗ (UC-KS-CHUYENTIENTRE-01) */}
+        <Route path="chuyen-tien-tre" element={lazyPage(ChuyenTienTre)} />
         {/* Tài khoản nhận tiền + webhook SePay đã gộp vào hồ sơ khách sạn —
             giữ redirect cho link/bookmark cũ (UC-KS-TAIKHOAN-02) */}
         <Route

@@ -25,11 +25,11 @@ import ChiTietDichVuModal from "./ChiTietDichVuModal";
  *   chip đang chọn ⇒ bỏ ngày đó. Chọn được nhiều ngày cho cùng một dịch vụ.
  * - Ngày `con_lai = 0` ⇒ chip `disabled` + **“Hết chỗ”**; hôm nay đã qua giờ kết thúc phục vụ
  *   ⇒ **“Đã hết giờ phục vụ”**; trần 0 (dữ liệu cũ) ⇒ **“Không giới hạn”**.
- * - **Chỉ chọn được dịch vụ cho ngày khách đã chọn khung giờ phòng** (L5/L6, chốt
- *   17/12/2026): chip của ngày chưa có phòng bị khoá + ghi “Chọn phòng ngày này trước”, kèm
- *   liên kết nhảy xuống bảng giá (L8). Khung **qua đêm** mở thêm ngày trả phòng `D+1` nên chip
- *   hôm sau vẫn chọn được. Dòng đã chọn mà sau đó bỏ hết phòng của ngày ⇒ **giữ nguyên** và
- *   cảnh báo, chặn lúc gửi (L7′), không tự xoá.
+ * - **Chỉ chọn được dịch vụ cho đúng ngày khách đã chọn khung giờ phòng** (L5, chốt
+ *   18/12/2026): chip của ngày chưa có phòng bị khoá + ghi “Chọn phòng ngày này trước”, kèm
+ *   liên kết nhảy xuống bảng giá (L8). Khung **qua đêm** không mở thêm ngày trả phòng — chỉ
+ *   hiện ghi chú nhắc khách (`coQuaDem`). Dòng đã chọn mà sau đó bỏ hết phòng của ngày ⇒
+ *   **giữ nguyên** và cảnh báo, chặn lúc gửi (L7′), không tự xoá.
  * - Dịch vụ **chưa có giá** (`gia = null`) ⇒ khoá toàn bộ chip, hiện “Chưa có giá”.
  * - **Bấm vào tên dịch vụ** ⇒ mở popup `ChiTietDichVuModal` (ảnh, mô tả, giờ phục vụ, bảng tồn).
  *   Tên tách khỏi vùng bấm chip để không chọn nhầm ngày.
@@ -41,6 +41,7 @@ const ChonDichVu = ({
   soLuongTheoNgay = {},
   onDoiSoLuong,
   ngayDaChon,
+  coQuaDem = false,
 }) => {
   const [dangXem, setDangXem] = useState(null);
   const bayGio = new Date();
@@ -71,8 +72,8 @@ const ChonDichVu = ({
         thông tin.
       </p>
       <p className="text-xs text-on-surface-variant">
-        Dịch vụ chỉ đặt được cho <strong className="font-semibold text-on-surface">ngày bạn đã
-        chọn khung giờ phòng</strong> (khung qua đêm tính thêm sáng hôm sau).{" "}
+        Dịch vụ chỉ đặt được cho <strong className="font-semibold text-on-surface">đúng ngày
+        bạn đã chọn khung giờ phòng</strong>.{" "}
         <a
           href="#lich-gia-heading"
           className="font-medium text-primary underline decoration-primary/40 underline-offset-2 hover:decoration-primary"
@@ -80,6 +81,18 @@ const ChonDichVu = ({
           Chọn khung giờ phòng
         </a>
       </p>
+
+      {coQuaDem && (
+        <p className="flex items-start gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-1.5 text-xs text-on-surface">
+          <span className="material-symbols-outlined text-[16px] text-amber-600" aria-hidden="true">
+            info
+          </span>
+          <span>
+            Đơn qua đêm chỉ mua được dịch vụ của ngày nhận phòng; muốn dùng dịch vụ ngày trả
+            phòng thì thuê thêm khung giờ ngày đó.
+          </span>
+        </p>
+      )}
 
       {dichVu.length ? (
         <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-1 2xl:grid-cols-2">
@@ -189,7 +202,7 @@ const ChonDichVu = ({
                           ngayDaChon && typeof ngayDaChon.has === "function"
                             ? ngayDaChon.has(ngay)
                             : false;
-                        // L5/L6: ngày chưa chọn phòng thì không mở chip — trừ dòng **đã chọn**
+                        // L5: ngày chưa chọn phòng thì không mở chip — trừ dòng **đã chọn**
                         // (L7′: giữ dòng, để khách tự bỏ hoặc chọn lại phòng).
                         const thieuPhong = !coPhong && !daChonNgay;
                         const khoa = !trang.chonDuoc || gia === null || thieuPhong;

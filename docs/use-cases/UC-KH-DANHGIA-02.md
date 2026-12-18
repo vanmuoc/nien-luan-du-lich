@@ -19,7 +19,7 @@ Khách đã trả phòng gửi được **hai nhận xét độc lập** về kh
 
 - Đã đăng nhập role `customer`; đơn thuộc đúng `kh_ma` trong token (`404` nếu đơn của khách khác).
 - `hoadonkhachsan.hdks_trangthai_tt = 'DA_THANH_TOAN'`.
-- Mọi ngày dùng của đơn đã qua hẳn: `MAX(cthd_phong_ngay, ctdh_dvks_ngay) < CURRENT_DATE` (`DG-16`). Hôm nay chưa tính.
+- Mọi suất của đơn đã trả phòng **hoặc** mọi ngày dùng đã qua hẳn: `MAX(cthd_phong_ngay, ctdh_dvks_ngay) < CURRENT_DATE` (`DG-16`). Trả hết phòng trong ngày thì đánh giá được ngay hôm đó.
 - Tiêu chí đó của đơn chưa có nhận xét (`danhgiakhachsan` chưa có dòng `(hdks_ma, loai)`).
 
 ## §3. Hậu điều kiện
@@ -123,7 +123,7 @@ Công khai `GET /api/cong-khai/khachsan/:ksMa/danh-gia` trả lẫn 4 loại; m�
 | Mã | Điều kiện | Kết quả |
 |---|---|---|
 | A1 | Đơn chưa thanh toán | `co_the_danh_gia: false`, `ly_do = "Đơn chưa thanh toán nên chưa thể đánh giá."`; `POST` 409 `CONFLICT` |
-| A2 | Chưa qua ngày dùng | `co_the_danh_gia: false`, `ly_do = "Chỉ đánh giá được sau khi đã qua ngày trả phòng / ngày dùng dịch vụ."`; `POST` 422 |
+| A2 | Chưa trả hết phòng và chưa qua ngày dùng | `co_the_danh_gia: false`, `ly_do = "Chỉ đánh giá được sau khi trả phòng hoặc sau ngày trả phòng / ngày dùng dịch vụ."`; `POST` 422 |
 | A3 | Đã đánh giá tiêu chí đó | `da_danh_gia: true`, hiện nhận xét + phản hồi; `POST` lại ⇒ 409 `DUPLICATE_RESOURCE` |
 | A4 | Đã đánh giá đủ 4 mục | `ly_do = "Bạn đã đánh giá đủ phòng, dịch vụ, vệ sinh và phục vụ của đơn này."` |
 | A5 | Chỉ chấm sao, không nhập lời nhắn | Lưu `dgks_noidung = NULL`; công khai hiện "Khách chỉ chấm điểm…" |

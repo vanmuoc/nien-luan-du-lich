@@ -118,12 +118,13 @@ const FormDatPhong = ({
   }, [lichGia, khungGio, daChon, soLuongTheoO]);
 
   /**
-   * Dịch vụ chỉ mua được cho ngày đã có khung giờ phòng (L5/L6). Bỏ hết phòng của một ngày
-   * thì dòng dịch vụ **vẫn còn** (L7′) nhưng phải chặn ở đây trước khi gọi API.
+   * Dịch vụ chỉ mua được cho **đúng ngày** đã có khung giờ phòng (L5, chốt 18/12/2026).
+   * Bỏ hết phòng của một ngày thì dòng dịch vụ **vẫn còn** (L7′) nhưng phải chặn ở đây
+   * trước khi gọi API.
    */
   const ngayThieuPhong = useMemo(
-    () => ngayThieuPhongCuaDichVu(dsDichVu, tapNgayPhongHopLe({ daChon, khungGio })),
-    [dsDichVu, daChon, khungGio]
+    () => ngayThieuPhongCuaDichVu(dsDichVu, tapNgayPhongHopLe({ daChon })),
+    [dsDichVu, daChon]
   );
 
   const handleChange = (event) => {
@@ -134,11 +135,24 @@ const FormDatPhong = ({
   /**
    * Đóng popup. Đơn đã tạo (đã trả tiền hoặc vừa huỷ giữ chỗ) thì báo trang cha xoá lựa chọn +
    * tải lại lịch giá **một lần** — không tải lại ngay sau khi gửi để màn QR không bị thay
-   * bằng skeleton.
+   * bằng skeleton. Sau khi đóng thì xoá `ketQua`/`daTra`: mở lại popup phải là **form mới**
+   * (dữ liệu liên hệ đã nhập vẫn còn), không phải màn QR của đơn vừa bị xoá.
    */
   const handleClose = () => {
     if (ketQua) onDatXong?.(ketQua);
+    setKetQua(null);
+    setDaTra(false);
     onClose?.();
+  };
+
+  /**
+   * Giữ chỗ đã kết thúc mà chưa có tiền (khách đóng hộp thoại hoặc hết 2 phút — `TT-04`,
+   * `TT-05`): BE đã xoá đơn tạm, nên bỏ `ketQua` để lần mở sau hiện lại form với dữ liệu
+   * đã nhập thay vì mã QR của một đơn không còn tồn tại.
+   */
+  const handleDaHuy = () => {
+    setKetQua(null);
+    setDaTra(false);
   };
 
   /**
@@ -220,6 +234,7 @@ const FormDatPhong = ({
         huyKhiDong
         laDatPhong
         onPaid={() => setDaTra(true)}
+        onDaHuy={handleDaHuy}
         onClose={handleClose}
       />
     );

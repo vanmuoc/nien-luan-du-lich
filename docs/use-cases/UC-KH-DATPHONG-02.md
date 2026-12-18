@@ -15,8 +15,8 @@
 
 Khách chọn được **dịch vụ theo từng ngày** trong cửa sổ ngày đang xem (7/14/30 ngày, khớp bảng giá):
 mỗi ngày một số suất, ngày nào hết tồn thì **không chọn được** và hiện rõ "Hết chỗ". **Chỉ ngày
-khách đã chọn khung giờ phòng mới mua được dịch vụ** (L5/L6, chốt 17/12/2026); khung **qua đêm**
-mở thêm ngày trả phòng `D+1`. Khách sạn xem
+khách đã chọn khung giờ phòng mới mua được dịch vụ** (L5, chốt 17/12/2026; siết lại 18/12/2026:
+khung **qua đêm không** mở thêm ngày trả phòng — chỉ hiện ghi chú nhắc khách). Khách sạn xem
 được tồn **7 ngày tới** ngay trong form dịch vụ để biết trần đang bị trừ thế nào. Đợt này **chưa có
 luồng ghi**: tồn chỉ đọc từ bảng `dichvutonngay`, chưa giữ chỗ thật.
 
@@ -117,8 +117,8 @@ Giao diện:
 3. `gomTonTheoDichVu` gom rows thành `Map<dvks_ma, Map<ngay, con_lai>>`; `buildTonTheoNgay` dựng
    `ton_theo_ngay` cho **từng** dịch vụ, đúng bộ ngày của `lichGia`.
 4. Trang khách vẽ dải chip ngày cho mỗi dịch vụ; chip ngày hôm nay đã qua `gio_ket_thuc` bị khoá.
-   Chip của ngày **chưa chọn khung giờ phòng** cũng khoá, ghi “Chọn phòng trước”; ngày `D+1` của
-   khung qua đêm vẫn mở (L5/L6).
+   Chip của ngày **chưa chọn khung giờ phòng** cũng khoá, ghi “Chọn phòng trước”; ngày trả phòng
+   của khung qua đêm **cũng khoá** (L5, chốt 18/12/2026) và khối dịch vụ hiện ghi chú nhắc khách.
 5. Khách bấm một chip còn chỗ ⇒ `soLuongTheoNgay["<ma>|<ngay>"] = 1`, hiện dòng số lượng của ngày đó.
 6. Bấm `+` / `−` cập nhật số suất của **đúng ngày đó**; nút `+` khoá khi chạm `min(con_lai, 99)`;
    giảm về 0 ⇒ bỏ ngày khỏi lựa chọn.
@@ -174,7 +174,7 @@ Không có request ghi nào từ khối này nên chưa có lỗi `409` tranh su
 | Service (khách sạn) | `backend/src/services/khachsan/dichVuKSService.js` → `getTon` |
 | Controller / Route | `backend/src/controllers/khachsan/dichVuKSController.js` → `getTon`; `backend/src/routes/khachsan/dichVuKSRoutes.js` → `GET /:id/ton` |
 | Validator | `backend/src/validators/khachsan/dichVuKSValidator.js` → `validateDichVuKSTonQuery`, `dvks_soluotphucphutoidatrongngay` bắt buộc `>= 1` |
-| Frontend (khách) | `frontend/src/components/khachhang/ChonDichVu.jsx`, `datPhong.js` (`khoaDichVu`, `tinhTrangNgayDichVu`, `soLuongToiDaNgay`, `tongTienDichVuTheoNgay`, `laKhungQuaDem`, `ngayTraPhongCuaO`, `tapNgayPhongHopLe`, `ngayThieuPhongCuaDichVu`), `KhoiDatPhong.jsx`, `ChiTietDichVuModal.jsx`, `frontend/src/pages/khachhang/ChiTietPhong.jsx` |
+| Frontend (khách) | `frontend/src/components/khachhang/ChonDichVu.jsx`, `datPhong.js` (`khoaDichVu`, `tinhTrangNgayDichVu`, `soLuongToiDaNgay`, `tongTienDichVuTheoNgay`, `tapNgayPhongHopLe`, `ngayThieuPhongCuaDichVu`), `KhoiDatPhong.jsx`, `ChiTietDichVuModal.jsx`, `frontend/src/pages/khachhang/ChiTietPhong.jsx` |
 | Frontend (khách sạn) | `frontend/src/hooks/useTonDichVuKS.js`, `frontend/src/components/hotel/dichvuks/TonDichVuKSBlock.jsx`, `DichVuKSForm.jsx`, `frontend/src/pages/hotel/DichVuKSCRUD.jsx`, `frontend/src/services/khachsan/dichVuKSService.js` |
 | Liên quan | `UC-KH-DATPHONG-01` (tạm tính), `UC-KH-PHONG-02` (payload `dichVu`), `UC-KS-DICHVUKS-01` (trần/ngày + endpoint tồn) |
 
@@ -219,5 +219,8 @@ Không có request ghi nào từ khối này nên chưa có lỗi `409` tranh su
 - Đã chốt 15/12/2026: hôm nay đã qua giờ phục vụ ⇒ khoá ngày hôm nay.
 - Đã chốt 15/12/2026: đổi “Số ngày xem” ⇒ reset lựa chọn (giống A6 của `UC-KH-DATPHONG-01`).
 - Đã chốt 17/12/2026: dịch vụ chỉ mua cho ngày khách **đã chọn khung giờ phòng** (không cần đủ mọi
-  khung giờ trong ngày); khung qua đêm mở thêm `D+1`. Bỏ hết phòng của một ngày thì suất dịch vụ
-  **không tự xoá** — chặn ở bước gửi (`UC-KH-DATPHONG-03`), để khách không mất lựa chọn do bấm nhầm.
+  khung giờ trong ngày). Bỏ hết phòng của một ngày thì suất dịch vụ **không tự xoá** — chặn ở bước
+  gửi (`UC-KH-DATPHONG-03`), để khách không mất lựa chọn do bấm nhầm.
+- Đã chốt 18/12/2026: bỏ nhánh `D+1` — khung qua đêm chỉ mua được dịch vụ của **ngày nhận phòng**;
+  ngày trả phòng muốn có dịch vụ thì phải thuê thêm khung giờ ngày đó. Khối dịch vụ hiện ghi chú khi
+  lựa chọn có ô qua đêm (`coQuaDem`), không chỉ khoá chip im lặng.

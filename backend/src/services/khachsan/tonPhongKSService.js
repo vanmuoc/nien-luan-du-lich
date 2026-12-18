@@ -175,6 +175,7 @@ const TonPhongKSService = {
       don: don
         ? {
             hdks_ma: don.hdks_ma,
+            don_vi: don.pdd_donvi,
             hdks_tenkhach: don.hdks_tenkhach,
             hdks_sdt: don.hdks_sdt,
             hdks_trangthai_tt: don.hdks_trangthai_tt,
@@ -182,6 +183,24 @@ const TonPhongKSService = {
             hdks_thoidiemlaphd: don.hdks_thoidiemlaphd,
             so_phong_vat_ly_cua_don: don.so_phong_vat_ly_cua_don,
             so_phong_cua_don: don.so_phong_cua_don,
+            // Nhận/trả phòng thực tế của đúng suất đang xem (UC-KS-TRAPHONG-01 §5.4, CI-20).
+            checkin: don.cki_luc
+              ? {
+                  luc: don.cki_luc,
+                  so_khach: Number(don.cki_so_khach) || 0,
+                  ghi_chu: don.cki_ghi_chu ?? null,
+                  // Chỉ suất đã ở mới có khách khai; dữ liệu suất nhận trước migration 039
+                  // để trống (CI-25) nên `da_khai_khach = false`.
+                  khach_dai_dien: don.khach_dai_dien ?? null,
+                  da_khai_khach: Number(don.so_khach_khai) > 0,
+                }
+              : null,
+            checkout: don.cko_luc
+              ? {
+                  luc: don.cko_luc,
+                  ghi_chu: don.cko_ghi_chu ?? null,
+                }
+              : null,
           }
         : null,
     };

@@ -1,6 +1,6 @@
 // src/pages/khachhang/ChiTietDonHang.jsx
 import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import ChiTietDon from "../../components/datphong/ChiTietDon";
 import ThanhToanQR from "../../components/datphong/ThanhToanQR";
 import KhoiDanhGiaDon from "../../components/danhgia/KhoiDanhGiaDon";
@@ -17,6 +17,7 @@ import { coTheThanhToan, formatThoiDiem } from "../../utils/donDatPhong";
  */
 const ChiTietDonHang = () => {
   const { hdksMa } = useParams();
+  const navigate = useNavigate();
   const { data, loading, error, reload } = useChiTietDonDatPhong(hdksMa);
   const danhGia = useDanhGiaDon(hdksMa);
   const [moThanhToan, setMoThanhToan] = useState(false);
@@ -133,8 +134,12 @@ const ChiTietDonHang = () => {
       <ThanhToanQR
         don={data}
         open={moThanhToan}
+        huyKhiDong
         onClose={() => setMoThanhToan(false)}
         onPaid={reload}
+        // Huỷ giữ chỗ ⇒ đơn tạm bị xoá, trang chi tiết sẽ `404`; về danh sách thay vì
+        // hiện "Không tìm thấy đơn" (`TT-04`).
+        onDaHuy={() => navigate("/tai-khoan/don-hang", { replace: true })}
       />
     </div>
   );

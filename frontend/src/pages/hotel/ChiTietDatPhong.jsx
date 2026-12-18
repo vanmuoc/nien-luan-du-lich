@@ -1,13 +1,18 @@
 // src/pages/hotel/ChiTietDatPhong.jsx
 import { Link, useParams } from 'react-router-dom';
 import ChiTietDon from '../../components/datphong/ChiTietDon';
+import HopThoaiSuaKhach from '../../components/datphong/HopThoaiSuaKhach';
 import { useChiTietDonDatPhong } from '../../hooks/useChiTietDonDatPhong';
+import { useSuaKhach } from '../../hooks/useSuaKhach';
 
 /**
  * Chi tiết một đơn khách đặt của khách sạn (UC-KS-DONHANG-01).
  *
  * `cuaKhachSan = true` ⇒ gọi endpoint khách sạn: có **tên/số phòng** và **giá khách sạn nhận**
- * (`giathue`) trên từng dòng để đối soát với phần khách trả (`dongia`).
+ * (`giathue`) trên từng dòng để đối soát với phần khách trả (`dongia`), kèm khối
+ * **khách lưu trú** của từng suất (UC-KS-CHECKIN-01, `CI-25`).
+ * Suất đang ở có nút **Sửa khách** → `PUT .../checkin/:donVi/khach` (`CI-24`),
+ * lưu xong tải lại đơn để thấy số khách mới.
  * Đơn của khách sạn khác ⇒ BE trả 404, trang hiện "Không tìm thấy đơn".
  */
 const ChiTietDatPhongKS = () => {
@@ -15,6 +20,7 @@ const ChiTietDatPhongKS = () => {
   const { data, loading, error, reload } = useChiTietDonDatPhong(hdksMa, {
     cuaKhachSan: true,
   });
+  const suaKhach = useSuaKhach(hdksMa, { onSaved: reload });
 
   const quayLai = (
     <Link
@@ -90,7 +96,21 @@ const ChiTietDatPhongKS = () => {
   return (
     <div className="flex h-full flex-col space-y-4 overflow-y-auto bg-background p-4 sm:p-6">
       {quayLai}
-      <ChiTietDon don={data} hienPhong />
+      <ChiTietDon don={data} hienPhong onSuaKhach={suaKhach.mo} />
+
+      <HopThoaiSuaKhach
+        isOpen={suaKhach.dangMo}
+        onClose={suaKhach.dong}
+        suat={suaKhach.suat}
+        khach={suaKhach.khach}
+        dsLoi={suaKhach.dsLoi}
+        onThem={suaKhach.them}
+        onXoa={suaKhach.xoa}
+        onDoi={suaKhach.doi}
+        submitting={suaKhach.dangGui}
+        error={suaKhach.loi}
+        onSubmit={suaKhach.luu}
+      />
     </div>
   );
 };

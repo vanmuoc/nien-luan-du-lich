@@ -9,8 +9,8 @@
  * thì đơn/phiếu kẹt vĩnh viễn dù tiền đã vào tài khoản.
  *
  * Chỉ bỏ qua khi lần trước đã kết thúc ở trạng thái **cuối**: đã ghi nhận tiền
- * (`THANH_CONG`), đã ghi nhận rồi gửi lại (`TRUNG`), hoặc đơn đã huỷ mà tiền vẫn về
- * (`DA_HUY_HOAN_TIEN`).
+ * (`THANH_CONG`), đã ghi nhận rồi gửi lại (`TRUNG`), đơn đã huỷ mà tiền vẫn về
+ * (`DA_HUY_HOAN_TIEN`), hoặc tiền về muộn đã ghi sổ (`TRA_TRE` — `TT-08`).
  *
  * Hàm thuần, không truy vấn CSDL (BE-SV-01).
  */
@@ -26,6 +26,8 @@ const KET_QUA = {
   SAI_SO_TIEN: 'SAI_SO_TIEN',
   THIEU_TIEN: 'THIEU_TIEN',
   DA_HUY_HOAN_TIEN: 'DA_HUY_HOAN_TIEN',
+  /** Tiền về khi đơn tạm đã bị xoá/hết hạn: chỉ ghi sổ `TRA_TRE`, không tạo đơn (`TT-08`). */
+  TRA_TRE: 'TRA_TRE',
   SAI_CHU_KY: 'SAI_CHU_KY',
   THIEU_CAU_HINH: 'THIEU_CAU_HINH',
   BODY_KHONG_HOP_LE: 'BODY_KHONG_HOP_LE',
@@ -33,7 +35,12 @@ const KET_QUA = {
 };
 
 /** Kết quả **cuối** — gửi lại cùng giao dịch thì không làm gì thêm. */
-const KET_QUA_CUOI = new Set([KET_QUA.THANH_CONG, KET_QUA.TRUNG, KET_QUA.DA_HUY_HOAN_TIEN]);
+const KET_QUA_CUOI = new Set([
+  KET_QUA.THANH_CONG,
+  KET_QUA.TRUNG,
+  KET_QUA.DA_HUY_HOAN_TIEN,
+  KET_QUA.TRA_TRE,
+]);
 
 /**
  * Lần gửi này có phải **xử lý lại** trên dòng log cũ không?

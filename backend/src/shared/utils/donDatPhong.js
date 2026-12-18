@@ -7,6 +7,8 @@
  * Hàm thuần, không truy vấn (BE-SV-01).
  */
 
+const { gomPhongVatLy } = require('./checkin');
+
 /** `numeric` của PostgreSQL trả về chuỗi ⇒ đổi sang số cho FE (null giữ nguyên). */
 function toNumber(value) {
   if (value === null || value === undefined) return null;
@@ -58,7 +60,10 @@ function toDonItem(row) {
  * `hdks_hanthanhtoan` để hiện trạng thái tiền và đếm ngược giữ chỗ. Riêng `hdks_phisan`
  * (phí sàn khách sạn trả) **chỉ** trả cho khách sạn/sàn — khách thấy sẽ lộ cấu trúc giá.
  */
-function toDonChiTiet({ dau, phongRows, dvRows, lichSu }, { anThongTinNoiBo = false } = {}) {
+function toDonChiTiet(
+  { dau, phongRows, dvRows, lichSu, phongVatLyRows = [], khachRows = [] },
+  { anThongTinNoiBo = false } = {}
+) {
   return {
     hdks_ma: dau.hdks_ma,
     hdks_thoidiemlaphd: dau.hdks_thoidiemlaphd,
@@ -87,6 +92,10 @@ function toDonChiTiet({ dau, phongRows, dvRows, lichSu }, { anThongTinNoiBo = fa
       ...(anThongTinNoiBo ? {} : { giathue: toNumber(row.giathue) ?? 0 }),
       thanh_tien: toNumber(row.thanh_tien) ?? 0,
     })),
+    // Chỉ màn khách sạn: từng **suất** = phòng vật lý + nhận phòng + khách lưu trú (CI-12, CI-25).
+    ...(anThongTinNoiBo
+      ? {}
+      : { phongVatLy: gomPhongVatLy(phongVatLyRows, khachRows) }),
     dichVu: dvRows.map((row) => ({
       dvks_ma: row.dvks_ma,
       dvks_ten: row.dvks_ten,

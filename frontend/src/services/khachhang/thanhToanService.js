@@ -25,8 +25,8 @@ export const thanhToanService = {
       .then(unwrap),
 
   /**
-   * Huỷ đơn **chưa thanh toán** (đóng mã QR): backend hoàn tồn phòng/dịch vụ, ghi `TTD02`.
-   * Idempotent — gọi lại khi đơn đã huỷ vẫn `200`.
+   * Huỷ giữ chỗ của đơn **chưa thanh toán** (đóng mã QR): backend hoàn tồn phòng/dịch vụ và
+   * **xoá cứng** đơn tạm (`TT-04`). Idempotent — gọi lại khi đơn đã bị xoá vẫn `200`.
    */
   huyDon: (hdksMa) =>
     axiosClient
