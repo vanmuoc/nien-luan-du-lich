@@ -1,96 +1,76 @@
 // src/pages/hotel/TraCuuPhong.jsx
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
-import Pagination from '../../components/common/Pagination';
-import TheTonPhong from '../../components/hotel/tracuuphong/TheTonPhong';
+import { useSearchParams } from 'react-router-dom';
+import ToastNotification from '../../components/common/Crud/ToastNotification';
 import DaiNgay from '../../components/hotel/tracuuphong/DaiNgay';
-import LuoiTonPhong from '../../components/hotel/tracuuphong/LuoiTonPhong';
-import PanelChiTietO, {
-  NoiDungChiTiet,
-} from '../../components/hotel/tracuuphong/PanelChiTietO';
 import BangDichVuTheoNgay from '../../components/hotel/tracuuphong/BangDichVuTheoNgay';
-import { useTraCuuPhong } from '../../hooks/useTraCuuPhong';
+import CheDoLuoi from '../../components/hotel/tracuuphong/CheDoLuoi';
+import CheDoDanhSach from '../../components/hotel/tracuuphong/CheDoDanhSach';
+import HopThoaiCheckin from '../../components/letan/HopThoaiCheckin';
+import HopThoaiTraPhong from '../../components/letan/HopThoaiTraPhong';
+import HopThoaiKhachSuat from '../../components/letan/HopThoaiKhachSuat';
+import { useToast } from '../../components/hotel/phong/phongShared';
+import { useConfirm } from '../../contexts/ConfirmContext';
 import { useTonDichVuTraCuu } from '../../hooks/useTonDichVuTraCuu';
-import { useDebouncedValue } from '../../hooks/useDebouncedValue';
-import { tonPhongKSService } from '../../services/khachsan/tonPhongKSService';
-import { khuService } from '../../services/khachsan/khuService';
-import { tangService } from '../../services/khachsan/tangService';
-import { danhMucPhongService } from '../../services/khachsan/danhMucPhongService';
+import { useNghiepVuSuat } from '../../hooks/useNghiepVuSuat';
+import { useKhachSuat } from '../../hooks/useKhachSuat';
+import { datPhongKSService } from '../../services/khachsan/datPhongService';
+import { checkinService } from '../../services/khachsan/checkinService';
 import { toApiError } from '../../config/http';
-import { CHU_KY_LAM_MOI_GIAY, moTaCanhBao, ngayIso } from '../../utils/traCuuPhong';
+import { CHU_KY_LAM_MOI_GIAY, ngayIso } from '../../utils/traCuuPhong';
+import {
+  coTheNhan,
+  coTheTra,
+  gomTheoDon,
+  khachGuiLen,
+  khoaSuat,
+  loiDinhDangKhach,
+  moTaCanhBaoLuot,
+  moTaLoiCheckin,
+  soKhachToiDaSuat,
+  taoKhachTrong,
+  truongKhachThieu,
+} from '../../utils/leTan';
 
-/** `Date.now()` ⇒ `HH:MM:SS`. */
-const gioCapNhat = (moc) => {
-  if (!moc) return '';
-  const date = new Date(moc);
-  const hai = (so) => String(so).padStart(2, '0');
-  return `${hai(date.getHours())}:${hai(date.getMinutes())}:${hai(date.getSeconds())}`;
-};
-
-const lopONhap =
-  'min-h-11 w-full min-w-0 rounded-lg border border-outline-variant bg-surface-container-lowest px-3 text-body-md text-on-surface focus:outline-none focus:ring-2 focus:ring-primary-container';
-
-const lopNut =
-  'min-h-11 rounded-lg border border-outline-variant px-3 text-label-sm font-semibold text-on-surface transition-colors hover:bg-surface-container-low';
+const LOP_CHE_DO =
+  'min-h-11 rounded-lg px-4 text-label-md font-semibold transition-colors sm:min-h-9';
 
 /**
- * Tra cứu phòng trống (UC-KS-TRACUU-01) — **chỉ đọc**: lưới phòng vật lý × khung giờ,
- * thẻ tổng quan, bảng dịch vụ × 7 ngày; tự làm mới mỗi 20 giây khi tab hiện.
+ * Tra cứu phòng (UC-KS-TRACUU-01) + nghiệp vụ lễ tân (UC-KS-CHECKIN-01,
+ * UC-KS-TRAPHONG-01) trên **một** trang:
+ *
+ * - **Lưới phòng** (mặc định): lưới phòng vật lý × khung giờ như cũ; ô đã bán hiện
+ *   trạng thái con chờ nhận / quá giờ / đang ở / đã trả (`TON-21`). Panel chi tiết ô có
+ *   nút Nhận/Trả/Huỷ nhận/Huỷ trả.
+ * - **Danh sách suất**: bảng lễ tân (thẻ tổng quan, bộ lọc, tick nhiều suất) đặt ngay
+ *   trong trang; hộp thoại nhận/trả dùng đúng `GET /api/le-tan`.
+ * - Hai chế độ có **bộ lọc + khoá phân trang URL riêng** (lưới: `page`; danh sách:
+ *   `s_page`), ngày dùng chung `ngay`; trang lễ tân `/hotel/le-tan` vẫn chạy song song.
+ * - Mọi thao tác ghi đi qua service hiện có; sau khi xong tăng `lanCapNhat` để cả hai
+ *   chế độ và bảng dịch vụ cùng nạp lại.
  */
 const TraCuuPhong = () => {
   const [searchParams, setSearchParams] = useSearchParams();
+  const confirm = useConfirm();
+  const [toast, showToast] = useToast();
 
   const ngay = searchParams.get('ngay') || ngayIso();
-  const khuMa = searchParams.get('khu_ma') || '';
-  const tangStt = searchParams.get('tang_stt') || '';
-  const dmpMa = searchParams.get('dmp_ma') || '';
-  const q = searchParams.get('q') || '';
-  const chiConTrong = searchParams.get('chi_con_trong') === '1';
-  const chiDaDuyet = searchParams.get('chi_da_duyet') === '1';
+  const xem = searchParams.get('xem') === 'danh-sach' ? 'danh-sach' : 'luoi';
 
-  const boLoc = useMemo(
-    () => ({
-      ngay,
-      khu_ma: khuMa,
-      tang_stt: tangStt,
-      dmp_ma: dmpMa,
-      q,
-      chi_con_trong: chiConTrong,
-      chi_da_duyet: chiDaDuyet,
-    }),
-    [ngay, khuMa, tangStt, dmpMa, q, chiConTrong, chiDaDuyet]
-  );
+  const [lanCapNhat, setLanCapNhat] = useState(0);
+  const capNhatSauThaoTac = useCallback(() => setLanCapNhat((value) => value + 1), []);
 
-  const luoi = useTraCuuPhong(boLoc);
   const dichVu = useTonDichVuTraCuu({ tu_ngay: ngay, so_ngay: 7 });
+  const xemKhach = useKhachSuat();
+  const { timSuat, dangTai: dangTaiSuat } = useNghiepVuSuat();
 
-  const [search, setSearch] = useState(q);
-  const searchTre = useDebouncedValue(search);
-
-  const [khuList, setKhuList] = useState([]);
-  const [danhMucList, setDanhMucList] = useState([]);
-  const [tangTheoKhu, setTangTheoKhu] = useState({ khu_ma: '', list: [] });
-
-  const [chon, setChon] = useState(null);
-  const [chiTiet, setChiTiet] = useState(null);
-  const [chiTietLoading, setChiTietLoading] = useState(false);
-  const [chiTietError, setChiTietError] = useState('');
-  const chiTietSeq = useRef(0);
-
-  /** Ghi bộ lọc lên URL và luôn về trang 1 (FE-PAG-05). */
-  const capNhatLoc = useCallback(
-    (partial) => {
+  const doiCheDo = useCallback(
+    (next) => {
       setSearchParams(
         (prev) => {
           const params = new URLSearchParams(prev);
-          for (const [key, value] of Object.entries(partial)) {
-            if (value === '' || value === false || value === null || value === undefined) {
-              params.delete(key);
-            } else {
-              params.set(key, value === true ? '1' : String(value));
-            }
-          }
-          params.set('page', '1');
+          if (next === 'danh-sach') params.set('xem', 'danh-sach');
+          else params.delete('xem');
           return params;
         },
         { replace: true }
@@ -99,181 +79,424 @@ const TraCuuPhong = () => {
     [setSearchParams]
   );
 
-  // Đồng bộ ô tìm kiếm (debounce) lên URL.
-  useEffect(() => {
-    if (searchTre === q) return;
-    capNhatLoc({ q: searchTre });
-  }, [searchTre, q, capNhatLoc]);
+  const capNhatNgay = useCallback(() => setLanCapNhat((value) => value + 1), []);
 
-  // Danh mục cho bộ lọc: khu + danh mục phòng (lỗi danh mục không chặn trang).
+  // Bảng dịch vụ nạp lại sau thao tác / bấm "Cập nhật ngay" (bỏ qua lần mount đầu).
+  const lamMoiDichVu = dichVu.refresh;
+  const tokenDichVu = useRef(lanCapNhat);
   useEffect(() => {
-    let ignore = false;
-    khuService
-      .getAllByKs()
-      .then((data) => {
-        if (!ignore) setKhuList(Array.isArray(data) ? data : []);
-      })
-      .catch(() => {
-        if (!ignore) setKhuList([]);
+    if (tokenDichVu.current === lanCapNhat) return;
+    tokenDichVu.current = lanCapNhat;
+    lamMoiDichVu();
+  }, [lanCapNhat, lamMoiDichVu]);
+
+  // ===== Hộp thoại nhận phòng =====
+  const [hopThoai, setHopThoai] = useState(false);
+  const [hopThoaiSuat, setHopThoaiSuat] = useState([]);
+  const [dsKhach, setDsKhach] = useState({});
+  const [ghiChu, setGhiChu] = useState('');
+  const [dangGui, setDangGui] = useState(false);
+  const [loiHopThoai, setLoiHopThoai] = useState('');
+  const [daThuGui, setDaThuGui] = useState(false);
+  const [chiTietDon, setChiTietDon] = useState({});
+
+  // ===== Hộp thoại trả phòng =====
+  const [hopThoaiTra, setHopThoaiTra] = useState(false);
+  const [hopThoaiTraSuat, setHopThoaiTraSuat] = useState([]);
+  const [ghiChuTra, setGhiChuTra] = useState('');
+  const [dangGuiTra, setDangGuiTra] = useState(false);
+  const [loiHopThoaiTra, setLoiHopThoaiTra] = useState('');
+
+  // ===== Khoá nút khi đang huỷ nhận/trả =====
+  const [xuLy, setXuLy] = useState('');
+  const [xuLyKhoa, setXuLyKhoa] = useState('');
+
+  const nhomHopThoai = useMemo(() => gomTheoDon(hopThoaiSuat), [hopThoaiSuat]);
+  const nhomHopThoaiTra = useMemo(() => gomTheoDon(hopThoaiTraSuat), [hopThoaiTraSuat]);
+
+  /** Lỗi định dạng theo từng khách, chỉ dựng sau lần bấm Xác nhận đầu tiên (`CI-27`). */
+  const dsLoiKhach = useMemo(() => {
+    if (!daThuGui) return {};
+    const map = {};
+    for (const suat of hopThoaiSuat) {
+      const khoa = khoaSuat(suat);
+      map[khoa] = (dsKhach[khoa] || []).map((nguoi) => {
+        const loi = loiDinhDangKhach(nguoi);
+        return Object.keys(loi).length ? loi : null;
       });
-    danhMucPhongService
-      .getAllByKs()
-      .then((data) => {
-        if (!ignore) setDanhMucList(Array.isArray(data) ? data : []);
-      })
-      .catch(() => {
-        if (!ignore) setDanhMucList([]);
-      });
-    return () => {
-      ignore = true;
-    };
+    }
+    return map;
+  }, [daThuGui, hopThoaiSuat, dsKhach]);
+
+  /** Dịch vụ của đơn hiện **chỉ đọc** trong hộp thoại (`CI-12`). */
+  const taiChiTietDon = useCallback(async (dsMa) => {
+    setChiTietDon((prev) => {
+      const next = { ...prev };
+      for (const ma of dsMa) {
+        if (!next[ma] || next[ma].error) next[ma] = { loading: true, error: '', dichVu: [] };
+      }
+      return next;
+    });
+
+    for (const ma of dsMa) {
+      try {
+        const don = await datPhongKSService.getById(ma);
+        setChiTietDon((prev) => ({
+          ...prev,
+          [ma]: {
+            loading: false,
+            error: '',
+            dichVu: Array.isArray(don?.dichVu) ? don.dichVu : [],
+          },
+        }));
+      } catch (error) {
+        setChiTietDon((prev) => ({
+          ...prev,
+          [ma]: { loading: false, error: toApiError(error).message, dichVu: [] },
+        }));
+      }
+    }
   }, []);
 
-  // Tầng theo khu; gắn `khu_ma` vào kết quả để không hiện tầng của khu vừa rời.
-  useEffect(() => {
-    if (!khuMa) return undefined;
-    let ignore = false;
-    tangService
-      .getAllByKhu(khuMa)
-      .then((data) => {
-        if (!ignore) setTangTheoKhu({ khu_ma: khuMa, list: Array.isArray(data) ? data : [] });
-      })
-      .catch(() => {
-        if (!ignore) setTangTheoKhu({ khu_ma: khuMa, list: [] });
-      });
-    return () => {
-      ignore = true;
-    };
-  }, [khuMa]);
-
-  const tangList = khuMa && tangTheoKhu.khu_ma === khuMa ? tangTheoKhu.list : [];
-
-  const taiChiTiet = useCallback(
-    async (o) => {
-      const ticket = ++chiTietSeq.current;
-      setChiTietLoading(true);
-      setChiTietError('');
-      try {
-        const data = await tonPhongKSService.getChiTietO({
-          phong_ma: o.phong_ma,
-          kg_ma: o.kg_ma,
-          ngay,
-        });
-        if (ticket !== chiTietSeq.current) return;
-        setChiTiet(data);
-      } catch (error) {
-        if (ticket === chiTietSeq.current) setChiTietError(toApiError(error).message);
-      } finally {
-        if (ticket === chiTietSeq.current) setChiTietLoading(false);
+  const moNhan = useCallback(
+    (dsSuat) => {
+      const ds = dsSuat.filter(coTheNhan);
+      if (!ds.length) {
+        showToast('Suất này không còn ở trạng thái chờ nhận', 'error');
+        return;
       }
+
+      setHopThoaiSuat(ds);
+      setDsKhach((prev) => {
+        const next = { ...prev };
+        for (const suat of ds) {
+          const khoa = khoaSuat(suat);
+          if (!Array.isArray(next[khoa]) || next[khoa].length === 0) {
+            next[khoa] = [taoKhachTrong()];
+          }
+        }
+        return next;
+      });
+      setGhiChu('');
+      setLoiHopThoai('');
+      setDaThuGui(false);
+      setHopThoai(true);
+      taiChiTietDon([...new Set(ds.map((suat) => suat.hdks_ma))]);
     },
-    [ngay]
+    [taiChiTietDon, showToast]
   );
 
-  // Mở/đổi ô và đổi ngày đều tải lại đúng ô đang chọn.
-  useEffect(() => {
-    if (!chon) return;
-    // Tải chi tiết là việc của effect — cùng mẫu `useTonDichVuKS`.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    taiChiTiet(chon);
-  }, [chon, taiChiTiet]);
+  const moTra = useCallback(
+    (dsSuat) => {
+      const ds = dsSuat.filter(coTheTra);
+      if (!ds.length) {
+        showToast('Suất này không còn ở trạng thái đang ở', 'error');
+        return;
+      }
 
-  const dongChiTiet = useCallback(() => {
-    chiTietSeq.current += 1;
-    setChon(null);
-    setChiTietError('');
-    setChiTietLoading(false);
+      setHopThoaiTraSuat(ds);
+      setGhiChuTra('');
+      setLoiHopThoaiTra('');
+      setHopThoaiTra(true);
+    },
+    [showToast]
+  );
+
+  /** Thêm biểu mẫu khách — dừng ở sức chứa phòng (`CI-26`). */
+  const themKhach = useCallback(
+    (khoa) => {
+      setDsKhach((prev) => {
+        const ds = prev[khoa] || [];
+        const suat = hopThoaiSuat.find((item) => khoaSuat(item) === khoa);
+        if (ds.length >= soKhachToiDaSuat(suat)) return prev;
+        return { ...prev, [khoa]: [...ds, taoKhachTrong()] };
+      });
+    },
+    [hopThoaiSuat]
+  );
+
+  const xoaKhach = useCallback((khoa, index) => {
+    setDsKhach((prev) => {
+      const ds = prev[khoa] || [];
+      if (ds.length <= 1) return prev;
+      return { ...prev, [khoa]: ds.filter((_, i) => i !== index) };
+    });
   }, []);
 
-  const moChiTiet = (phong, kg) => setChon({ phong_ma: phong.phong_ma, kg_ma: kg.kg_ma });
-
-  // Esc đóng drawer.
-  useEffect(() => {
-    if (!chon) return undefined;
-    const khiNhan = (event) => {
-      if (event.key === 'Escape') dongChiTiet();
-    };
-    window.addEventListener('keydown', khiNhan);
-    return () => window.removeEventListener('keydown', khiNhan);
-  }, [chon, dongChiTiet]);
-
-  // Phòng không còn trong trang hiện tại ⇒ ẩn panel (A15) mà không setState trong effect.
-  const chonHienThi = useMemo(() => {
-    if (!chon) return null;
-    const conTrong = luoi.items.some((phong) => phong.phong_ma === chon.phong_ma);
-    return conTrong ? chon : null;
-  }, [chon, luoi.items]);
-
-  // Chi tiết chỉ hiện khi đúng ô đang chọn (tránh nháy số của ô trước).
-  const chiTietHienThi =
-    chiTiet &&
-    chonHienThi &&
-    chiTiet.phong?.phong_ma === chonHienThi.phong_ma &&
-    chiTiet.kg?.kg_ma === chonHienThi.kg_ma &&
-    chiTiet.ngay === ngay
-      ? chiTiet
-      : null;
-
-  const xoaBoLoc = () => {
-    setSearch('');
-    capNhatLoc({
-      khu_ma: '',
-      tang_stt: '',
-      dmp_ma: '',
-      q: '',
-      chi_con_trong: false,
-      chi_da_duyet: false,
+  const doiKhach = useCallback((khoa, index, field, value) => {
+    setDsKhach((prev) => {
+      const ds = prev[khoa] || [];
+      return {
+        ...prev,
+        [khoa]: ds.map((nguoi, i) => (i === index ? { ...nguoi, [field]: value } : nguoi)),
+      };
     });
-  };
+  }, []);
 
-  const capNhatNgay = () => {
-    luoi.refresh();
-    dichVu.refresh();
-  };
+  /** Mỗi đơn một `POST` nhận phòng — đơn nào lỗi thì báo riêng (`CI-11`). */
+  const guiNhanPhong = useCallback(async () => {
+    if (dangGui || !hopThoai || !nhomHopThoai.length) return;
 
-  const coBoLoc = Boolean(khuMa || tangStt || dmpMa || q || chiConTrong || chiDaDuyet);
-  const chuaCoKhungGio = !luoi.loading && luoi.khungGio.length === 0;
-  const dangTaiLanDau = luoi.loading && luoi.items.length === 0;
-  const matKetNoi = Boolean(luoi.error) && luoi.items.length > 0;
+    const thieu = [];
+    for (const don of nhomHopThoai) {
+      for (const item of don.suats) {
+        const khach = dsKhach[khoaSuat(item)] || [];
+        if (!khach.length) {
+          thieu.push(`Suất ${item.don_vi}: chưa khai khách`);
+          continue;
+        }
 
-  const noiDungChiTiet = (
-    <NoiDungChiTiet
-      chiTiet={chiTietHienThi}
-      loading={chiTietLoading}
-      error={chonHienThi ? chiTietError : ''}
-      onThuLai={() => taiChiTiet(chonHienThi)}
-    />
+        const toiDa = soKhachToiDaSuat(item);
+        if (khach.length > toiDa) {
+          thieu.push(`Suất ${item.don_vi}: tối đa ${toiDa} khách theo sức chứa phòng`);
+        }
+
+        khach.forEach((nguoi, index) => {
+          const ds = truongKhachThieu(nguoi);
+          if (ds.length) {
+            thieu.push(`Suất ${item.don_vi} · khách ${index + 1}: thiếu ${ds.join(', ')}`);
+          }
+          for (const message of Object.values(loiDinhDangKhach(nguoi))) {
+            thieu.push(`Suất ${item.don_vi} · khách ${index + 1}: ${message}`);
+          }
+        });
+      }
+    }
+    if (thieu.length) {
+      setDaThuGui(true);
+      setLoiHopThoai(thieu.join(' · '));
+      showToast('Kiểm tra lại thông tin khách lưu trú', 'error');
+      return;
+    }
+
+    setDangGui(true);
+    setLoiHopThoai('');
+
+    const daNhan = [];
+    const canhBao = [];
+    const loi = [];
+
+    for (const don of nhomHopThoai) {
+      const suat = don.suats.map((item) => ({
+        donVi: item.don_vi,
+        khach: (dsKhach[khoaSuat(item)] || []).map(khachGuiLen),
+      }));
+
+      try {
+        const ketQua = await checkinService.checkin(don.hdks_ma, {
+          suat,
+          ghiChu: ghiChu.trim() || undefined,
+        });
+        daNhan.push(...(Array.isArray(ketQua?.checkin) ? ketQua.checkin : []));
+        canhBao.push(...(Array.isArray(ketQua?.canh_bao) ? ketQua.canh_bao : []));
+      } catch (error) {
+        loi.push({
+          hdks_ma: don.hdks_ma,
+          message: moTaLoiCheckin(toApiError(error), don.suats),
+        });
+      }
+    }
+
+    setDangGui(false);
+
+    if (daNhan.length) {
+      setHopThoai(false);
+      capNhatSauThaoTac();
+    }
+
+    const dong = [
+      ...canhBao.map(moTaCanhBaoLuot).filter(Boolean),
+      ...loi.map((item) => `Đơn ${item.hdks_ma}: ${item.message}`),
+    ];
+
+    if (loi.length && !daNhan.length) {
+      setLoiHopThoai(loi.map((item) => `Đơn ${item.hdks_ma}: ${item.message}`).join(' · '));
+      showToast(loi[0].message, 'error');
+    } else if (loi.length) {
+      showToast(`Đã nhận ${daNhan.length} suất, ${loi.length} đơn lỗi`, 'error');
+    } else {
+      showToast(`Đã nhận phòng ${daNhan.length} suất`, 'success');
+      if (dong.length) showToast(dong.join(' · '), 'success');
+    }
+  }, [dangGui, hopThoai, nhomHopThoai, dsKhach, ghiChu, capNhatSauThaoTac, showToast]);
+
+  /** Mỗi đơn một `POST` trả phòng — cùng quy ước transaction theo đơn (`CI-16`). */
+  const guiTraPhong = useCallback(async () => {
+    if (dangGuiTra || !hopThoaiTra || !nhomHopThoaiTra.length) return;
+
+    setDangGuiTra(true);
+    setLoiHopThoaiTra('');
+
+    const daTra = [];
+    const loi = [];
+
+    for (const don of nhomHopThoaiTra) {
+      try {
+        const ketQua = await checkinService.checkout(don.hdks_ma, {
+          suat: don.suats.map((item) => ({ donVi: item.don_vi })),
+          ghiChu: ghiChuTra.trim() || undefined,
+        });
+        daTra.push(...(Array.isArray(ketQua?.checkout) ? ketQua.checkout : []));
+      } catch (error) {
+        loi.push({ hdks_ma: don.hdks_ma, message: toApiError(error).message });
+      }
+    }
+
+    setDangGuiTra(false);
+
+    if (daTra.length) {
+      setHopThoaiTra(false);
+      capNhatSauThaoTac();
+    }
+
+    const dong = loi.map((item) => `Đơn ${item.hdks_ma}: ${item.message}`);
+
+    if (loi.length && !daTra.length) {
+      setLoiHopThoaiTra(dong.join(' · '));
+      showToast(loi[0].message, 'error');
+    } else if (loi.length) {
+      showToast(`Đã trả ${daTra.length} suất, ${loi.length} đơn lỗi`, 'error');
+    } else {
+      showToast(`Đã trả phòng ${daTra.length} suất`, 'success');
+    }
+  }, [dangGuiTra, hopThoaiTra, nhomHopThoaiTra, ghiChuTra, capNhatSauThaoTac, showToast]);
+
+  const huyTraPhong = useCallback(
+    async (suat) => {
+      const phong = suat?.phong_so || suat?.phong_ma || `suất ${suat?.don_vi}`;
+      const dongY = await confirm(
+        `Huỷ trả phòng của phòng ${phong} (suất ${suat.don_vi})? Phòng đã được khách đánh giá thì không huỷ được.`,
+        { title: 'Huỷ trả phòng', confirmText: 'Huỷ trả phòng', danger: true }
+      );
+      if (!dongY) return;
+
+      setXuLy('huy-tra');
+      setXuLyKhoa(khoaSuat(suat));
+      try {
+        await checkinService.huyCheckout(suat.hdks_ma, suat.don_vi);
+        showToast(`Đã huỷ trả phòng ${phong}`, 'success');
+        capNhatSauThaoTac();
+      } catch (error) {
+        showToast(toApiError(error).message, 'error');
+      } finally {
+        setXuLy('');
+        setXuLyKhoa('');
+      }
+    },
+    [confirm, capNhatSauThaoTac, showToast]
+  );
+
+  const huyNhanPhong = useCallback(
+    async (suat) => {
+      const phong = suat?.phong_so || suat?.phong_ma || `suất ${suat?.don_vi}`;
+      const dongY = await confirm(
+        `Huỷ nhận phòng của phòng ${phong} (suất ${suat.don_vi})? Khách lưu trú và ghi chú đã ghi sẽ mất.`,
+        { title: 'Huỷ nhận phòng', confirmText: 'Huỷ nhận phòng', danger: true }
+      );
+      if (!dongY) return;
+
+      setXuLy('huy-nhan');
+      setXuLyKhoa(khoaSuat(suat));
+      try {
+        await checkinService.huyCheckin(suat.hdks_ma, suat.don_vi);
+        showToast(`Đã huỷ nhận phòng ${phong}`, 'success');
+        capNhatSauThaoTac();
+      } catch (error) {
+        showToast(toApiError(error).message, 'error');
+      } finally {
+        setXuLy('');
+        setXuLyKhoa('');
+      }
+    },
+    [confirm, capNhatSauThaoTac, showToast]
+  );
+
+  /**
+   * Panel chi tiết chỉ biết `hdks_ma` + `don_vi`; hỏi lại đúng suất từ danh sách lễ tân
+   * rồi mở hộp thoại (dùng chung một đường với chế độ danh sách).
+   */
+  const timSuatCuaO = useCallback(
+    async (don) => {
+      try {
+        const suat = await timSuat({ hdks_ma: don?.hdks_ma, don_vi: don?.don_vi, ngay });
+        if (!suat) {
+          showToast(
+            `Không tìm thấy suất ${don?.don_vi ?? ''} của đơn ${don?.hdks_ma ?? ''} trong ngày ${ngay}`,
+            'error'
+          );
+          return null;
+        }
+        return suat;
+      } catch (error) {
+        showToast(toApiError(error).message, 'error');
+        return null;
+      }
+    },
+    [timSuat, ngay, showToast]
+  );
+
+  const nhanTuO = useCallback(
+    async (don) => {
+      const suat = await timSuatCuaO(don);
+      if (suat) moNhan([suat]);
+    },
+    [timSuatCuaO, moNhan]
+  );
+
+  const traTuO = useCallback(
+    async (don) => {
+      const suat = await timSuatCuaO(don);
+      if (suat) moTra([suat]);
+    },
+    [timSuatCuaO, moTra]
   );
 
   return (
     <div className="flex h-full flex-col gap-4 overflow-y-auto bg-background p-4 sm:p-6">
+      {/* ===== Đầu trang ===== */}
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="min-w-0">
           <h1 className="text-headline-md font-headline-md font-bold text-on-surface">
             Tra cứu phòng trống
           </h1>
           <p className="mt-1 text-body-sm text-on-surface-variant">
-            Tra cứu nhanh phòng vật lý nào còn trống theo ngày và khung giờ. Tự cập nhật mỗi{' '}
-            {CHU_KY_LAM_MOI_GIAY} giây khi tab đang mở.
+            Xem lưới phòng vật lý hoặc danh sách suất của ngày; nhận/trả phòng ngay tại chỗ.
+            Tự cập nhật mỗi {CHU_KY_LAM_MOI_GIAY} giây khi tab đang mở.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {luoi.capNhatLuc && (
-            <span className="rounded-full bg-surface-container px-3 py-1 text-label-sm text-on-surface-variant">
-              Cập nhật lúc {gioCapNhat(luoi.capNhatLuc)}
-            </span>
-          )}
-          {luoi.dangCapNhat && (
-            <span className="rounded-full bg-primary-container/15 px-3 py-1 text-label-sm font-semibold text-primary">
-              Đang cập nhật…
-            </span>
-          )}
-          {matKetNoi && (
-            <span className="rounded-full bg-error-container px-3 py-1 text-label-sm font-semibold text-on-error-container">
-              Mất kết nối, đang thử lại
-            </span>
-          )}
+          <div
+            role="group"
+            aria-label="Chế độ xem"
+            className="inline-flex rounded-lg border border-outline-variant bg-surface-container-lowest p-0.5"
+          >
+            <button
+              type="button"
+              onClick={() => doiCheDo('luoi')}
+              aria-pressed={xem === 'luoi'}
+              className={`${LOP_CHE_DO} ${
+                xem === 'luoi'
+                  ? 'bg-primary text-on-primary'
+                  : 'text-on-surface hover:bg-surface-container-low'
+              }`}
+            >
+              Lưới phòng
+            </button>
+            <button
+              type="button"
+              onClick={() => doiCheDo('danh-sach')}
+              aria-pressed={xem === 'danh-sach'}
+              className={`${LOP_CHE_DO} ${
+                xem === 'danh-sach'
+                  ? 'bg-primary text-on-primary'
+                  : 'text-on-surface hover:bg-surface-container-low'
+              }`}
+            >
+              Danh sách suất
+            </button>
+          </div>
+
           <button
             type="button"
             onClick={capNhatNgay}
@@ -285,212 +508,48 @@ const TraCuuPhong = () => {
         </div>
       </div>
 
-      {luoi.canhBao.length > 0 && (
-        <ul className="space-y-1 rounded-lg bg-error-container p-3 text-body-sm text-on-error-container">
-          {luoi.canhBao.map((item) => (
-            <li key={`${item.loai}-${item.ban_ma}`} className="flex gap-2">
-              <span className="material-symbols-outlined text-[18px]">warning</span>
-              <span>{moTaCanhBao(item)}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-
       <DaiNgay
         ngay={ngay}
-        onChange={(giaTri) => capNhatLoc({ ngay: giaTri === ngayIso() ? '' : giaTri })}
+        onChange={(giaTri) =>
+          setSearchParams(
+            (prev) => {
+              const params = new URLSearchParams(prev);
+              if (giaTri === ngayIso()) params.delete('ngay');
+              else params.set('ngay', giaTri);
+              // Đổi ngày ⇒ cả hai chế độ về trang 1 (FE-PAG-05).
+              params.set('page', '1');
+              params.set('s_page', '1');
+              return params;
+            },
+            { replace: true }
+          )
+        }
       />
 
-      <TheTonPhong tongQuan={luoi.tongQuan} loading={luoi.loading} />
-
-      <section aria-label="Bộ lọc" className="space-y-2">
-        <div className="flex flex-col gap-2 md:flex-row md:items-center">
-          <input
-            type="search"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Tìm theo số phòng hoặc tên phòng…"
-            aria-label="Tìm phòng"
-            className="min-h-11 w-full min-w-0 flex-1 rounded-lg border border-outline-variant bg-surface-container-lowest px-3 text-body-md text-on-surface placeholder:text-outline focus:outline-none focus:ring-2 focus:ring-primary-container"
-          />
-          <div className="flex flex-wrap gap-2">
-            <label className="flex min-h-11 items-center gap-2 rounded-lg border border-outline-variant bg-surface-container-lowest px-3 text-label-sm text-on-surface">
-              <input
-                type="checkbox"
-                checked={chiConTrong}
-                onChange={(event) => capNhatLoc({ chi_con_trong: event.target.checked })}
-                className="h-4 w-4 rounded border-outline-variant text-primary focus:ring-primary"
-              />
-              Chỉ hiện còn trống
-            </label>
-            <label className="flex min-h-11 items-center gap-2 rounded-lg border border-outline-variant bg-surface-container-lowest px-3 text-label-sm text-on-surface">
-              <input
-                type="checkbox"
-                checked={chiDaDuyet}
-                onChange={(event) => capNhatLoc({ chi_da_duyet: event.target.checked })}
-                className="h-4 w-4 rounded border-outline-variant text-primary focus:ring-primary"
-              />
-              Chỉ phòng đã duyệt
-            </label>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-          <label className="min-w-0">
-            <span className="mb-1 block text-label-sm text-on-surface-variant">Khu</span>
-            <select
-              value={khuMa}
-              onChange={(event) => capNhatLoc({ khu_ma: event.target.value, tang_stt: '' })}
-              className={lopONhap}
-            >
-              <option value="">Tất cả khu</option>
-              {khuList.map((khu) => (
-                <option key={khu.khu_ma} value={khu.khu_ma}>
-                  {khu.khu_ten}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className="min-w-0">
-            <span className="mb-1 block text-label-sm text-on-surface-variant">Tầng</span>
-            <select
-              value={tangStt}
-              onChange={(event) => capNhatLoc({ tang_stt: event.target.value })}
-              disabled={!khuMa}
-              className={`${lopONhap} disabled:cursor-not-allowed disabled:opacity-60`}
-            >
-              <option value="">{khuMa ? 'Tất cả tầng' : 'Chọn khu trước'}</option>
-              {tangList.map((tang) => (
-                <option key={tang.tang_stt} value={tang.tang_stt}>
-                  {tang.tang_ten}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className="min-w-0">
-            <span className="mb-1 block text-label-sm text-on-surface-variant">Danh mục phòng</span>
-            <select
-              value={dmpMa}
-              onChange={(event) => capNhatLoc({ dmp_ma: event.target.value })}
-              className={lopONhap}
-            >
-              <option value="">Tất cả danh mục</option>
-              {danhMucList.map((danhMuc) => (
-                <option key={danhMuc.dmp_ma} value={danhMuc.dmp_ma}>
-                  {danhMuc.dmp_ten}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-
-        {coBoLoc && (
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-body-sm text-on-surface-variant">
-              Tổng: {luoi.total} phòng vật lý
-            </span>
-            <button type="button" onClick={xoaBoLoc} className={lopNut}>
-              Xoá bộ lọc
-            </button>
-          </div>
-        )}
-      </section>
-
-      <div className="flex flex-col gap-4 4xl:flex-row 4xl:items-start">
-        <div className="min-w-0 flex-1 space-y-3">
-          {chuaCoKhungGio ? (
-            <div className="rounded-xl border border-dashed border-outline-variant bg-surface-container-lowest p-8 text-center">
-              <span className="material-symbols-outlined text-4xl text-outline-variant">
-                schedule
-              </span>
-              <p className="mt-2 text-body-md text-on-surface">Chưa cấu hình khung giờ</p>
-              <p className="text-body-sm text-outline">
-                Thêm khung giờ cho khách sạn để lưới phòng có cột.
-              </p>
-              <Link
-                to="/hotel/khung-gio"
-                className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-lg bg-primary-container px-4 text-label-md font-semibold text-on-primary hover:bg-primary"
-              >
-                Mở cấu hình khung giờ
-              </Link>
-            </div>
-          ) : dangTaiLanDau ? (
-            <div className="space-y-2">
-              {[0, 1, 2, 3].map((item) => (
-                <div key={item} className="h-14 animate-pulse rounded-lg bg-surface-container" />
-              ))}
-            </div>
-          ) : luoi.error && luoi.items.length === 0 ? (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-error-container p-4 text-on-error-container">
-              <span>{luoi.error}</span>
-              <button
-                type="button"
-                onClick={capNhatNgay}
-                className="min-h-11 rounded-lg border border-on-error-container/40 px-3 font-semibold"
-              >
-                Thử lại
-              </button>
-            </div>
-          ) : luoi.items.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-outline-variant bg-surface-container-lowest p-8 text-center text-outline">
-              <span className="material-symbols-outlined text-4xl">search_off</span>
-              <p className="mt-2 text-body-md text-on-surface">
-                {coBoLoc ? 'Không có phòng phù hợp bộ lọc' : 'Chưa có phòng vật lý nào'}
-              </p>
-              {coBoLoc && (
-                <button type="button" onClick={xoaBoLoc} className={`${lopNut} mt-3`}>
-                  Xoá bộ lọc
-                </button>
-              )}
-            </div>
-          ) : (
-            <>
-              <LuoiTonPhong
-                items={luoi.items}
-                khungGio={luoi.khungGio}
-                ngay={ngay}
-                onChonO={moChiTiet}
-                dangChon={chonHienThi}
-              />
-
-              <Pagination
-                page={luoi.page}
-                pageSize={luoi.pageSize}
-                total={luoi.total}
-                totalPages={luoi.totalPages}
-                onPageChange={luoi.setPage}
-                onPageSizeChange={luoi.setPageSize}
-              />
-
-              <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-outline">
-                <span className="inline-flex items-center gap-1">
-                  <span className="h-2.5 w-2.5 rounded-sm bg-tertiary-fixed" /> Trống
-                </span>
-                <span className="inline-flex items-center gap-1">
-                  <span className="h-2.5 w-2.5 rounded-sm bg-error-container" /> Đã bán
-                </span>
-                <span className="inline-flex items-center gap-1">
-                  <span className="h-2.5 w-2.5 rounded-sm bg-secondary-fixed" /> Giữ chỗ
-                </span>
-                <span className="inline-flex items-center gap-1">
-                  <span className="h-2.5 w-2.5 rounded-sm bg-surface-container" /> Không bán
-                </span>
-              </p>
-            </>
-          )}
-        </div>
-
-        <aside className="hidden 4xl:block 4xl:w-[380px] 4xl:shrink-0">
-          <div className="sticky top-0 overflow-hidden rounded-xl border border-outline-variant/60 bg-surface-container-lowest">
-            <div className="border-b border-outline-variant/60 px-4 py-3">
-              <h2 className="text-label-md font-bold text-on-surface">Chi tiết ô phòng</h2>
-            </div>
-            {noiDungChiTiet}
-          </div>
-        </aside>
-      </div>
+      {xem === 'luoi' ? (
+        <CheDoLuoi
+          ngay={ngay}
+          xuLy={xuLy}
+          dangTaiSuat={dangTaiSuat}
+          onNhanO={nhanTuO}
+          onTraO={traTuO}
+          onHuyNhanO={huyNhanPhong}
+          onHuyTraO={huyTraPhong}
+          refreshToken={lanCapNhat}
+        />
+      ) : (
+        <CheDoDanhSach
+          ngay={ngay}
+          xuLy={xuLy}
+          xuLyKhoa={xuLyKhoa}
+          refreshToken={lanCapNhat}
+          onNhan={moNhan}
+          onTra={moTra}
+          onHuyNhan={huyNhanPhong}
+          onHuyTra={huyTraPhong}
+          onXemKhach={xemKhach.mo}
+        />
+      )}
 
       <BangDichVuTheoNgay
         items={dichVu.items}
@@ -500,9 +559,57 @@ const TraCuuPhong = () => {
         onThuLai={dichVu.refresh}
       />
 
-      <PanelChiTietO open={Boolean(chonHienThi)} onClose={dongChiTiet}>
-        {noiDungChiTiet}
-      </PanelChiTietO>
+      <HopThoaiCheckin
+        isOpen={hopThoai}
+        onClose={() => {
+          if (dangGui) return;
+          setHopThoai(false);
+          setHopThoaiSuat([]);
+          setLoiHopThoai('');
+          setDaThuGui(false);
+        }}
+        nhom={nhomHopThoai}
+        chiTietDon={chiTietDon}
+        dsKhach={dsKhach}
+        dsLoi={dsLoiKhach}
+        onThemKhach={themKhach}
+        onXoaKhach={xoaKhach}
+        onDoiKhach={doiKhach}
+        ghiChu={ghiChu}
+        onChangeGhiChu={setGhiChu}
+        submitting={dangGui}
+        error={loiHopThoai}
+        onSubmit={guiNhanPhong}
+      />
+
+      <HopThoaiTraPhong
+        isOpen={hopThoaiTra}
+        onClose={() => {
+          if (dangGuiTra) return;
+          setHopThoaiTra(false);
+          setHopThoaiTraSuat([]);
+          setLoiHopThoaiTra('');
+        }}
+        nhom={nhomHopThoaiTra}
+        ngay={ngay}
+        ghiChu={ghiChuTra}
+        onChangeGhiChu={setGhiChuTra}
+        submitting={dangGuiTra}
+        error={loiHopThoaiTra}
+        onSubmit={guiTraPhong}
+      />
+
+      <HopThoaiKhachSuat
+        isOpen={xemKhach.dangMo}
+        onClose={xemKhach.dong}
+        suat={xemKhach.suat}
+        khach={xemKhach.khach}
+        loading={xemKhach.loading}
+        error={xemKhach.error}
+        onThuLai={xemKhach.thuLai}
+      />
+
+      <ToastNotification toast={toast} />
     </div>
   );
 };

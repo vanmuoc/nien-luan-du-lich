@@ -7,9 +7,10 @@ const { buildMeta } = require('../../shared/utils/paging');
 const { dsNgay } = require('../../shared/utils/lichGiaCongKhai');
 const { formatDateOnly } = require('../../shared/utils/dateOnly');
 const { buildTonTheoNgay, gomTonTheoDichVu } = require('../../shared/utils/tonDichVu');
-const { trangThaiO } = require('../../shared/utils/tonPhong');
+const { trangThaiO, trangThaiNhan, phutQuaGio } = require('../../shared/utils/tonPhong');
 const {
   TT_DA_THANH_TOAN,
+  TRANG_THAI_NHAN,
 } = require('../../shared/constants/traCuuPhong');
 
 /**
@@ -42,7 +43,8 @@ const TonPhongKSService = {
     // Đơn quá hạn phải nhả phòng trước khi đọc (TON-11); lỗi quét không làm hỏng trang.
     await ThanhToanService.quetDonQuaHan();
 
-    const ngay = query.ngay || formatDateOnly(new Date());
+    const bayGio = new Date();
+    const ngay = query.ngay || formatDateOnly(bayGio);
     const boLoc = { ...query, ngay };
 
     const [khungGioRows, phongList, tongQuan, total, canhBao] = await Promise.all([
@@ -74,12 +76,24 @@ const TonPhongKSService = {
         const gan = ganTheoO.get(`${phong.phong_ma}|${kg.kg_ma}`) || null;
         const khoaTran = `${phong.ban_ma}|${kg.kg_ma}`;
         const tran = tranTheoO.has(khoaTran) ? tranTheoO.get(khoaTran) : null;
+        const daThanhToan = gan?.hdks_trangthai_tt === TT_DA_THANH_TOAN;
+        // Trạng thái nhận phòng chỉ có nghĩa với ô đã thanh toán (`TON-21`).
+        const nhanTrangThai = daThanhToan
+          ? trangThaiNhan(
+              {
+                checkinLuc: gan.cki_luc,
+                checkoutLuc: gan.cko_luc,
+                batDau: gan.bat_dau,
+              },
+              bayGio
+            )
+          : null;
 
         return {
           kg_ma: kg.kg_ma,
           trang_thai: trangThaiO({
             coDon: Boolean(gan),
-            daThanhToan: gan?.hdks_trangthai_tt === TT_DA_THANH_TOAN,
+            daThanhToan,
             daDuyet: phong.da_duyet !== false,
             tran,
             soPhongVatLy: phong.so_phong_vat_ly,
@@ -88,6 +102,15 @@ const TonPhongKSService = {
           hdks_ma: gan?.hdks_ma ?? null,
           ten_khach: gan?.hdks_tenkhach ?? null,
           han_thanh_toan: gan?.hdks_hanthanhtoan ?? null,
+          don_vi: gan?.pdd_donvi ?? null,
+          checkin_luc: gan?.cki_luc ?? null,
+          checkout_luc: gan?.cko_luc ?? null,
+          so_khach: gan?.cki_so_khach ?? null,
+          nhan_trang_thai: nhanTrangThai,
+          tre_phut:
+            nhanTrangThai === TRANG_THAI_NHAN.QUA_GIO
+              ? phutQuaGio(gan.bat_dau, bayGio)
+              : 0,
         };
       });
 
@@ -123,6 +146,7 @@ const TonPhongKSService = {
       meta: {
         ...buildMeta(query, total),
         ngay,
+        gio_server: bayGio.toISOString(),
         khung_gio: khungGioRows.map(moTaKhungGio),
         tong_quan: { ...tongQuan, cong_suat: congSuat },
         canh_bao: canhBao,
@@ -151,6 +175,16 @@ const TonPhongKSService = {
     const tranRow = giaRows.find((row) => row.kg_ma === kg.kg_ma);
     const tran = tranRow ? Number(tranRow.tran) : null;
 
+    // Trạng thái nhận phòng của đúng suất đang xem (`TON-21`) — cùng quy tắc với lưới.
+    const bayGio = new Date();
+    const daThanhToan = don?.hdks_trangthai_tt === TT_DA_THANH_TOAN;
+    const nhanTrangThai = daThanhToan
+      ? trangThaiNhan(
+          { checkinLuc: don.cki_luc, checkoutLuc: don.cko_luc, batDau: don.bat_dau },
+          bayGio
+        )
+      : null;
+
     return {
       phong: {
         phong_ma: phong.phong_ma,
@@ -172,6 +206,10 @@ const TonPhongKSService = {
       }),
       tran,
       so_phong_vat_ly: phong.so_phong_vat_ly,
+      // Trạng thái nhận phòng suy ra từ giờ server — `TON-21`; `null` khi ô chưa bán.
+      nhan_trang_thai: nhanTrangThai,
+      tre_phut:
+        nhanTrangThai === TRANG_THAI_NHAN.QUA_GIO ? phutQuaGio(don?.bat_dau, bayGio) : 0,
       don: don
         ? {
             hdks_ma: don.hdks_ma,

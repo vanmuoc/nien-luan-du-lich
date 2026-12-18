@@ -8,7 +8,7 @@
 | Actor | `khachsan` (role `hotel`) |
 | API | Đọc: `GET /api/ton-phong-ks`, `GET /api/ton-phong-ks/chi-tiet`, `GET /api/ton-dich-vu-ks`. Ghi (qua luồng đang chạy, không có endpoint mới): `POST /api/auth/customer/orders` (gán phòng), `POST /api/auth/customer/orders/:hdksMa/cancel` + webhook + quét quá hạn (nhả phòng) |
 | Màn hình | `/hotel/tra-cuu-phong` — nhóm menu **Quản lý kinh doanh** |
-| Quy tắc liên quan | `TON-01..TON-20` (§7.16), `TT-03..TT-05` (§7.21), `BE-AUTH-10`, `BE-SQL-04`, `BE-SV-03`, `FE-PAG-01..14`, `FE-LZY-01..08`, `FE-RSP-01..18`, `E2E-01..07`, `DB-RO-03..05` |
+| Quy tắc liên quan | `TON-01..TON-25` (§7.16), `TT-03..TT-05` (§7.21), `BE-AUTH-10`, `BE-SQL-04`, `BE-SV-03`, `FE-PAG-01..14`, `FE-LZY-01..08`, `FE-RSP-01..18`, `E2E-01..07`, `DB-RO-03..05` |
 | Trạng thái | `draft` (chờ chạy migration `029` rồi mới code) |
 
 ## §1. Mục tiêu
@@ -101,7 +101,13 @@ Lễ tân / tư vấn viên của khách sạn mở **một** màn và trả l�
           "tran": 5,
           "hdks_ma": "HD00000013",
           "ten_khach": "Nguyễn Văn A",
-          "han_thanh_toan": null
+          "han_thanh_toan": null,
+          "don_vi": 1,
+          "checkin_luc": "2026-12-16T10:58:00.000Z",
+          "checkout_luc": null,
+          "so_khach": 2,
+          "nhan_trang_thai": "DANG_O",
+          "tre_phut": 0
         },
         {
           "kg_ma": "KG00000005",
@@ -109,7 +115,13 @@ Lễ tân / tư vấn viên của khách sạn mở **một** màn và trả l�
           "tran": 1,
           "hdks_ma": null,
           "ten_khach": null,
-          "han_thanh_toan": null
+          "han_thanh_toan": null,
+          "don_vi": null,
+          "checkin_luc": null,
+          "checkout_luc": null,
+          "so_khach": null,
+          "nhan_trang_thai": null,
+          "tre_phut": 0
         }
       ]
     }
@@ -120,6 +132,7 @@ Lễ tân / tư vấn viên của khách sạn mở **một** màn và trả l�
     "total": 9,
     "totalPages": 1,
     "ngay": "2026-12-16",
+    "gio_server": "2026-12-16T11:05:00.000Z",
     "khung_gio": [
       { "kg_ma": "KG00000005", "kg_ten": "Buổi sáng", "gio": "08:00–12:00", "qua_dem": false },
       { "kg_ma": "KG00000003", "kg_ten": "Qua đêm", "gio": "18:00–06:00", "qua_dem": true }
@@ -152,6 +165,13 @@ Quy ước:
 - `o` là **mảng đủ** các khung giờ của khách sạn, cùng thứ tự với `meta.khung_gio`; thiếu một khung giờ là lỗi.
 - `tong_quan.phong_ban_duoc` = số phòng có **ít nhất một ô bán được** (trần ≥ 1) trong ngày; `tong_phong` = số phòng vật lý sau bộ lọc; `phong_khong_ban` = phòng không có ô bán được nào.
 - `trang_thai` ∈ `TRONG` | `DA_BAN` | `GIU_CHO` | `KHONG_BAN` | `LOI_CAU_HINH` (`TON-13`).
+- `nhan_trang_thai` ∈ `CHUA_NHAN` | `QUA_GIO` | `DANG_O` | `DA_TRA` | `null` — trạng thái **nhận
+  phòng** của ô `DA_BAN`, BE suy ra bằng **giờ server** (`TON-21`). `null` với ô không phải `DA_BAN`.
+  `tre_phut` = số phút đã quá ngưỡng `CI_QUA_GIO_PHUT` (30) khi `QUA_GIO`, còn lại `0`.
+- `don_vi`, `checkin_luc`, `checkout_luc`, `so_khach` chỉ có khi ô có đơn; panel dùng để biết
+  suất thứ mấy và mở đúng hộp thoại nhận/trả (`TON-23`).
+- `meta.gio_server` = giờ server lúc dựng lưới; FE hiển thị nhãn trạng thái theo dữ liệu này,
+  **không** tự tính lại bằng giờ máy khách.
 - `tran` = trần bán của phòng bán được ở ô đó (`gia_phong.so_luong` sau `tranPhong`); `null` khi `KHONG_BAN` do chưa có giá.
 - `ten_khach` chỉ trả khi ô đã bán/giữ chỗ; danh sách không trả SĐT (SĐT chỉ ở chi tiết ô, tránh lộ dữ liệu khách qua payload danh sách).
 - `tong_quan` tính trên **toàn bộ** phòng sau bộ lọc, không chỉ trang hiện tại (`TON-15`). Phòng được xếp **một** nhóm theo thứ tự ưu tiên `DA_BAN` → `GIU_CHO` → `TRONG`; phòng chỉ có ô `KHONG_BAN` vào `phong_khong_ban`, phòng có ô `LOI_CAU_HINH` vào `phong_loi_cau_hinh` (không tính vào `cong_suat`). `cong_suat = round((phong_da_ban + phong_giu_cho) / (phong_da_ban + phong_giu_cho + phong_trong) × 100, 1)`, mẫu 0 ⇒ `0`.
@@ -180,6 +200,8 @@ Quy ước:
     "trang_thai": "GIU_CHO",
     "tran": 5,
     "so_phong_vat_ly": 5,
+    "nhan_trang_thai": "CHUA_NHAN",
+    "tre_phut": 0,
     "don": {
       "hdks_ma": "HD00000013",
       "don_vi": 1,
@@ -207,9 +229,13 @@ Quy ước:
 - `checkin` = `{ luc, so_khach, ghi_chu }` khi khách **đã tới** (`checkin_hdks`), `null` khi chưa —
   tính theo **giờ server**. Đây là dữ liệu chỉ khách sạn thấy (`CI-12`); không ảnh hưởng
   `trang_thai` của ô (`TON-13` giữ nguyên 5 giá trị).
-- Chuỗi **Sao chép tình trạng** do FE dựng từ payload này, đúng một trong ba dạng:
+- `nhan_trang_thai` / `tre_phut` dùng **cùng quy tắc** với lưới (`TON-21`) và là nguồn duy nhất để
+  panel quyết định hiện nút **Nhận phòng** / **Trả phòng** / **Huỷ nhận** / **Huỷ trả** (`TON-23`).
+- Chuỗi **Sao chép tình trạng** do FE dựng từ payload này, đúng một trong các dạng:
   - `AA.105 · Phòng Phổ Thông · 16/12/2026 · 18:00–06:00: còn trống.`
-  - `AA.105 · Phòng Phổ Thông · 16/12/2026 · 18:00–06:00: đã bán (HD00000013).`
+  - `AA.105 · Phòng Phổ Thông · 16/12/2026 · 18:00–06:00: đã bán (HD00000013 · chờ nhận).`
+  - `AA.105 · Phòng Phổ Thông · 16/12/2026 · 18:00–06:00: đã bán (HD00000013 · đang ở 17:58).`
+  - `AA.105 · Phòng Phổ Thông · 16/12/2026 · 18:00–06:00: đã bán (HD00000013 · đã trả 06:10).`
   - `AA.105 · Phòng Phổ Thông · 16/12/2026 · 18:00–06:00: đang giữ chỗ đến 16:45.`
 
 ### 5.3. `GET /api/ton-dich-vu-ks`
@@ -236,15 +262,51 @@ Quy ước:
 
 ## §6. Luồng chính
 
-1. Lễ tân mở `/hotel/tra-cuu-phong`: route lazy + skeleton; bộ lọc đọc từ URL (`ngay`, `khu_ma`, `tang_stt`, `dmp_ma`, `q`, `chi_con_trong`, `page`, `pageSize`), thiếu `ngay` thì dùng hôm nay.
-2. FE gọi `GET /api/ton-phong-ks`. BE: quét đơn quá hạn (`TON-11`) → đọc phòng vật lý theo bộ lọc (phân trang) → đọc khung giờ của khách sạn → đọc dòng giá của **phòng bán được** cho ngày đang xem → đọc dòng gán `phong_da_dat` của ngày → dựng `trang_thai` từng ô (`TON-13`) → tính `tong_quan` trên toàn bộ phòng sau lọc.
-3. FE vẽ: dải ngày **Hôm nay / Ngày mai / +5 ngày** + ô chọn ngày; thẻ tổng quan; bộ lọc khu → tầng → danh mục + ô tìm kiếm + công tắc “Chỉ hiện còn trống”; bảng nhóm theo **Khu → Tầng**, dòng = phòng vật lý, cột = khung giờ.
-4. Ô hiển thị: `Trống` (xanh), `Đã bán` + tên khách rút gọn (đỏ), `Giữ chỗ 14:35` (vàng), `—` (không bán), `Lỗi cấu hình` (đỏ viền đậm). Dòng tiêu đề nhóm ghi `Phòng Phổ Thông · 5 phòng · AA.105–AA.109` (không ghi số “còn X/Y” vì mỗi khung giờ một khác — xem §11).
-5. Bấm một ô → `GET /api/ton-phong-ks/chi-tiet` → popup chi tiết **nổi giữa vùng nội dung** (màn ≥ 2560px hiện panel cạnh bảng), **cao theo nội dung, trần 80dvh**: phòng, khung giờ, ngày, trần, số phòng vật lý, đơn đang chiếm (mã, khách, SĐT bấm gọi/sao chép, thanh toán hay giữ chỗ đến mấy giờ), nút **Mở đơn** (`/hotel/dat-phong/:hdksMa`) và **Sao chép tình trạng**.
-6. FE gọi `GET /api/ton-dich-vu-ks?so_ngay=7`: bảng dịch vụ × 7 ngày, ô `còn 188/200` / `Không giới hạn` / `Hết`; bấm ô (dịch vụ, ngày) xem nhanh đơn đã dùng dịch vụ ngày đó (mã đơn, khách, số lượng) và nút **Mở đơn**.
-7. FE bật tự làm mới **20 giây** khi tab đang hiện (`document.visibilityState`): hết 20 giây gọi lại lưới + tổng quan (không tải lại panel đang mở); tab ẩn thì dừng, hiện lại thì làm mới ngay một lần rồi tiếp tục. Ô đổi trạng thái nháy nền 2 giây. Có nút **Cập nhật ngay** và nhãn `Cập nhật lúc HH:MM:SS`.
-8. Đổi ngày/bộ lọc/trang: ghi lên URL, về trang 1 khi đổi bộ lọc hoặc ngày; huỷ/bỏ qua response cũ (cờ `ignore`) để trang nhanh không ghi đè số mới (`FE-PAG-11`).
-9. Mất mạng khi tự làm mới: **giữ nguyên** số cũ + nhãn `Mất kết nối, đang thử lại`; lần tải đầu lỗi thì hiện khối lỗi + nút **Thử lại**.
+1. Lễ tân mở `/hotel/tra-cuu-phong`: route lazy + skeleton. Trang có **hai chế độ xem**
+   (`xem=luoi` mặc định | `xem=danh-sach`, `TON-22`); ngày dùng chung `ngay` (thiếu = hôm nay).
+2. **Chế độ lưới**: bộ lọc đọc từ URL (`khu_ma`, `tang_stt`, `dmp_ma`, `q`, `chi_con_trong`,
+   `chi_da_duyet`, `page`, `pageSize`). FE gọi `GET /api/ton-phong-ks`. BE: quét đơn quá hạn
+   (`TON-11`) → đọc phòng vật lý theo bộ lọc (phân trang) → đọc khung giờ của khách sạn → đọc dòng
+   giá của **phòng bán được** cho ngày đang xem → đọc dòng gán `phong_da_dat` + `checkin_hdks` của
+   đúng suất → dựng `trang_thai` (`TON-13`) và `nhan_trang_thai`/`tre_phut` (`TON-21`) → tính
+   `tong_quan` trên toàn bộ phòng sau lọc.
+3. Lưới vẽ: dải ngày **Hôm nay / Ngày mai / +5 ngày** + ô chọn ngày; **6 thẻ tồn phòng**; bộ lọc
+   khu → tầng → danh mục + ô tìm kiếm + công tắc “Chỉ hiện còn trống”; bảng nhóm theo **Khu → Tầng**,
+   dòng = phòng vật lý, cột = khung giờ.
+4. Ô hiển thị: `Trống` (xanh lá); `Chờ nhận` / `Quá giờ N′` (**nền hổ phách**), `Đang ở HH:MM`
+   (**nền xanh dương**), `Đã trả HH:MM` (nền đỏ nhạt) — màu theo trạng thái con, `TON-25`;
+   **không** ghi tên khách trên ô — tên chỉ có ở panel chi tiết (nhãn do BE suy ra — `TON-21`);
+   `Giữ chỗ 14:35` (vàng); `—` (không bán); `Lỗi cấu hình` (đỏ viền đậm). Chú giải dưới lưới có
+   6 mục **Trống / Chờ nhận / Đang ở / Đã trả / Giữ chỗ / Không bán**. **Không** hiện chữ
+   “trần” trên ô (`TON-24`). Tiêu đề nhóm ghi `Phòng Phổ Thông · 5 phòng · AA.105–AA.109`.
+5. Bấm một ô → `GET /api/ton-phong-ks/chi-tiet` → popup chi tiết **nổi giữa vùng nội dung**; ở
+   **≥ 2560px** hiện panel cạnh bảng, **kéo giãn được 300–720px** (mặc định 380px — `TON-25`);
+   **cao theo nội dung, trần 80dvh**: phòng, khung giờ, ngày, trạng thái + trạng thái nhận phòng
+   (dòng trạng thái **không** hiện số phòng vật lý, **không** ghi “trần” — `TON-24`), đơn đang chiếm
+   (mã, khách, SĐT bấm gọi/sao chép, thanh toán hay giữ chỗ đến mấy giờ), số phòng vật lý **của đơn**,
+   suất, giờ nhận/trả, nút **Mở đơn** và **Sao chép tình trạng**.
+6. Ô `DA_BAN` đã thanh toán: panel có khối **Thao tác lễ tân** — `CHUA_NHAN`/`QUA_GIO` hiện **Nhận
+   phòng**; `DANG_O` hiện **Trả phòng** + **Huỷ nhận phòng**; `DA_TRA` hiện **Huỷ trả phòng**
+   (`TON-23`). Panel chỉ có `hdks_ma` + `don_vi` nên FE hỏi `GET /api/le-tan?q=<hdks_ma>&ngay=<ngày>`,
+   đối chiếu `don_vi` rồi mở hộp thoại nhận/trả dùng chung với màn lễ tân. Huỷ nhận/trả hỏi lại qua
+   `useConfirm`; xong thì lưới, panel và bảng dịch vụ cùng nạp lại.
+7. **Chế độ danh sách suất**: bộ lọc riêng (`s_kg_ma`, `s_trang_thai`, `s_tre_gio`, `s_q`,
+   `s_page`, `s_pageSize`) gọi `GET /api/le-tan`; vẽ **8 thẻ tổng quan suất**, thanh tìm kiếm +
+   khung giờ, nút trạng thái + “Trễ giờ trả”, bảng suất dùng chung `BangSuatPhong`, tick nhiều suất
+   rồi **Nhận phòng** / **Trả phòng** hàng loạt. Hộp thoại, validate khách và toast dùng đúng logic
+   của `UC-KS-CHECKIN-01` (cùng component, cùng service).
+8. FE gọi `GET /api/ton-dich-vu-ks?so_ngay=7`: bảng dịch vụ × 7 ngày, ô `còn 188/200` /
+   `Không giới hạn` / `Hết`; bấm ô (dịch vụ, ngày) xem nhanh đơn đã dùng dịch vụ ngày đó và nút
+   **Mở đơn**. Bảng dịch vụ hiện ở **cả hai** chế độ.
+9. FE bật tự làm mới **20 giây** khi tab đang hiện (`document.visibilityState`) cho cả lưới/danh
+   sách + tổng quan; tab ẩn thì dừng, hiện lại thì làm mới ngay một lần rồi tiếp tục. Panel chi tiết
+   đang mở cũng nạp lại mỗi 20 giây để trạng thái nhận phòng không cũ. Ô đổi trạng thái nháy nền
+   2 giây. Có nút **Cập nhật ngay** và nhãn `Cập nhật lúc HH:MM:SS` của từng chế độ.
+10. Đổi ngày/bộ lọc/trang: ghi lên URL; đổi ngày hoặc bộ lọc thì **cả hai** chế độ về trang 1
+    (`page` và `s_page`); huỷ/bỏ qua response cũ (cờ `ignore`/`seq`) để trang nhanh không ghi đè số
+    mới (`FE-PAG-11`). Chuyển chế độ **không** làm mất bộ lọc/trang của chế độ kia.
+11. Mất mạng khi tự làm mới: **giữ nguyên** số cũ + nhãn `Mất kết nối, đang thử lại`; lần tải đầu
+    lỗi thì hiện khối lỗi + nút **Thử lại**.
 
 ## §7. Luồng thay thế
 
@@ -296,9 +358,13 @@ Quy ước:
 | Route (mới) | `backend/src/routes/khachsan/tonPhongKSRoutes.js` + `tonDichVuKSRoutes.js`, mount `/api/ton-phong-ks` và `/api/ton-dich-vu-ks` trong `backend/server.js` |
 | Model (sửa) | `backend/src/models/khachhang/datPhongModel.js` — thêm `getTatCaKhungGio` (so giao giờ khi gán) |
 | FE Service (mới) | `frontend/src/services/khachsan/tonPhongKSService.js` (giữ `meta.ngay`/`khung_gio`/`tong_quan`/`canh_bao`, không dùng `unwrapPage`) |
-| FE Hook (mới) | `frontend/src/hooks/useTraCuuPhong.js` (phân trang URL + làm mới im lặng), `useTonDichVuTraCuu.js`, `useLamMoiTuDong.js` (20 giây + `visibilitychange`) |
-| FE Page (mới) | `frontend/src/pages/hotel/TraCuuPhong.jsx` |
-| FE Component (mới) | `frontend/src/components/hotel/tracuuphong/*` — `LuoiTonPhong`, `TheTonPhong`, `PanelChiTietO`, `BangDichVuTheoNgay`, `DaiNgay`; hàm thuần ở `frontend/src/utils/traCuuPhong.js` |
+| FE Hook (mới) | `frontend/src/hooks/useTraCuuPhong.js` (phân trang URL + làm mới im lặng), `useTonDichVuTraCuu.js`, `useLamMoiTuDong.js` (20 giây + `visibilitychange`), `useNghiepVuSuat.js` (hỏi `GET /api/le-tan?q=<hdks_ma>&ngay=<ngày>` để lấy đúng suất của ô — `TON-23`) |
+| FE Hook (sửa) | `frontend/src/hooks/useLeTan.js` — thêm tham số `{ prefix }` (mặc định rỗng) để chế độ danh sách dùng khoá `s_page`/`s_kg_ma`/… mà không đụng lưới (`TON-22`); màn lễ tân giữ nguyên cách gọi cũ |
+| FE Page (sửa) | `frontend/src/pages/hotel/TraCuuPhong.jsx` — shell hai chế độ (`xem`), dải ngày, nút **Cập nhật ngay**, toast/confirm và ba hộp thoại nhận/trả/khách dùng chung với lễ tân |
+| FE Component (mới) | `frontend/src/components/hotel/tracuuphong/*` — `LuoiTonPhong`, `TheTonPhong`, `PanelChiTietO`, `BangDichVuTheoNgay`, `DaiNgay`, `CheDoLuoi`, `CheDoDanhSach`; hàm thuần ở `frontend/src/utils/traCuuPhong.js` (`nhanO`, `nhanNhan`, `chuoiTinhTrang`, `gioCapNhat`, `lopO` — ô `DANG_O` nền xanh dương, `TON-25`) |
+| FE Hook (dùng lại) | `frontend/src/hooks/useColumnResize.js` — vách kéo giãn giữa lưới và panel chi tiết ở ≥ 2560px (`TON-25`); hook **không sửa**, chỉ truyền `min`/`max`/`initial`/`storageKey` riêng |
+| BE Shared (sửa) | `backend/src/shared/utils/tonPhong.js` — `trangThaiNhan` + `phutQuaGio` (dùng `CI_QUA_GIO_PHUT`); `backend/src/shared/constants/traCuuPhong.js` — `TRANG_THAI_NHAN` |
+| BE Model/Service (sửa) | `backend/src/models/khachsan/tonPhongKSModel.js` — `getGanTheoNgay` join `checkin_hdks` + `phong_khung_gio`; `getDonCuaO` trả `bat_dau`; `backend/src/services/khachsan/tonPhongKSService.js` — `getLuoi`/`getChiTietO` trả `nhan_trang_thai`/`tre_phut`/`gio_server` |
 | FE Route + menu | `frontend/src/routes/HotelRoutes.jsx` (`<Route path="tra-cuu-phong">`), `frontend/src/pages/hotel/Dashboard.jsx` (`HOTEL_MENU` → **Quản lý kinh doanh**) |
 | Test | `backend/src/shared/utils/chonPhongVatLy.test.js`, `backend/src/validators/khachsan/tonPhongKSValidator.test.js` (`node:test`) |
 
@@ -322,7 +388,15 @@ Quy ước:
 - [ ] Given tab bị ẩn 60 giây, Then không có request tự làm mới; hiện lại tab ⇒ có đúng 1 request ngay.
 - [ ] Given mất mạng khi tự làm mới, Then bảng giữ số cũ + nhãn `Mất kết nối, đang thử lại`, không xoá trắng.
 - [ ] Bảng dịch vụ 7 ngày: `con_lai` khớp `GET /api/dich-vu-ks/:id/ton` của cùng dịch vụ/ngày; trần 0 hiện `Không giới hạn`.
-- [ ] Nút **Sao chép tình trạng** cho ra đúng 3 dạng chuỗi ở §5.2.
+- [ ] Nút **Sao chép tình trạng** cho ra đúng các dạng chuỗi ở §5.2 (kèm trạng thái nhận phòng).
+- [ ] Given ô `DA_BAN` chưa nhận phòng, Then ô hiện `Chờ nhận` (hoặc `Quá giờ N′` khi quá `CI_QUA_GIO_PHUT`); đã nhận ⇒ `Đang ở HH:MM`; đã trả ⇒ `Đã trả HH:MM` (`TON-21`). BE là nguồn duy nhất của các nhãn này. Ô **không** ghi tên khách — tên chỉ có ở panel chi tiết.
+- [ ] Given ô `DA_BAN` **chưa check-in** (`CHUA_NHAN`/`QUA_GIO`), Then ô nền **hổ phách**; đã nhận ⇒ nền **xanh dương**; đã trả ⇒ nền **đỏ nhạt**; chú giải dưới lưới có đủ 6 mục Trống / Chờ nhận / Đang ở / Đã trả / Giữ chỗ / Không bán (`TON-25`).
+- [ ] Given panel chi tiết mở ở **≥ 2560px**, Then có vách kéo giãn giữa lưới và panel: kéo chuột/cảm ứng hoặc phím `←`/`→` đổi bề rộng trong 300–720px, double-click về 380px, tải lại trang nhớ đúng bề rộng; **dưới 2560px không có vách**, panel là popup nổi (`TON-25`).
+- [ ] Panel chi tiết **không** hiện số phòng vật lý ở dòng trạng thái nhưng vẫn có dòng **Số phòng vật lý của đơn** và câu cảnh báo lỗi cấu hình (`TON-25`).
+- [ ] Given mở panel ô `DA_BAN` chưa nhận, Then có nút **Nhận phòng**; bấm ⇒ hộp thoại nhận phòng mở đúng suất (hỏi `GET /api/le-tan?q=<hdks_ma>&ngay=<ngày>`, khớp `don_vi`); nhận xong ô đổi `Đang ở`, panel và bảng dịch vụ nạp lại.
+- [ ] Given panel ô `DANG_O`, Then **Trả phòng** + **Huỷ nhận phòng**; panel ô `DA_TRA` có **Huỷ trả phòng**; ô `TRONG`/`GIU_CHO`/`KHONG_BAN`/`LOI_CAU_HINH` **không** có nút thao tác.
+- [ ] Given `xem=danh-sach`, Then trang vẽ 8 thẻ tổng quan suất, bộ lọc `s_*`, bảng suất và tick nhiều suất nhận/trả hàng loạt; chuyển về `xem=luoi` (hoặc bỏ `xem`) thì bộ lọc + trang của **lưới** vẫn như trước (`TON-22`).
+- [ ] Ô lưới và panel chi tiết **không** hiện chữ “trần” nhưng dải cảnh báo cấu hình vẫn dựa trên `tran` (`TON-24`).
 - [ ] Trang dùng được 320→3440px, không cuộn ngang trang; ≥ 2560px hiện 2 panel; route lazy + skeleton.
 - [ ] Popup chi tiết ô **nổi giữa vùng nội dung** (dưới 2560px), cao **theo nội dung** (trần `80dvh`, mobile `88dvh`), không kéo hết chiều cao màn hình khi ô chỉ có 2 dòng; đóng bằng `Esc` và nút ✕.
 - [ ] `npm test` (backend) và `npm run build` (frontend) qua; eslint các file FE đã sửa exit 0.
@@ -336,10 +410,18 @@ Quy ước:
 - Dải ngày chọn theo cửa sổ 60 ngày của `UC-KH-DATPHONG-03` (hôm nay..+59), không xem được ngày quá khứ.
 - Dòng tiêu đề nhóm **không** hiển thị “còn X/Y · giữ Z” như bản thảo ban đầu: mỗi khung giờ có số trống khác nhau nên con số đó gây hiểu nhầm; thay bằng tên nhóm + số phòng + dải số phòng.
 - **Điều kiện dữ liệu trước khi kiểm**: từ 17/12/2026 mọi nhóm đều khai `so_luong` **≤** số phòng vật lý (`P0000019` đã sửa 11 → 10), nên màn tra cứu **không còn** cảnh báo `LOI_CAU_HINH`. Muốn kiểm cảnh báo / kẹp trần thì tạm tăng `so_luong` một dòng giá rồi dọn lại sau khi kiểm; AI không tự sửa dữ liệu thật ngoài phạm vi UC đã duyệt.
+- Trước 18/12/2026 màn này **chỉ đọc** (`TON-19` bản cũ): muốn nhận/trả phòng phải mở `/hotel/le-tan` ở tab khác. Nay trang tra cứu đảm nhận luôn nghiệp vụ lễ tân (`TON-22`, `TON-23`); trang lễ tân **giữ nguyên** và chạy song song, không sửa giao diện.
+- Ô `DA_BAN` trước chỉ hiện `Đã bán` + tên khách; nay hiện thêm **trạng thái nhận phòng** (`TON-21`). Payload `/api/ton-phong-ks` và `/chi-tiet` thêm trường nhưng **không bỏ** trường cũ — FE bản cũ vẫn đọc được.
+- Bỏ chữ “trần” khỏi ô và panel (`TON-24`); `tran` vẫn nằm trong payload/query vì dải cảnh báo cấu hình dựa vào nó.
+- Ô `DA_BAN` trước dùng chung nền hồng cho mọi trạng thái con; nay chia theo trạng thái: **chưa nhận / quá giờ = hổ phách**, **đang ở = xanh dương**, **đã trả = hồng**; chú giải dưới lưới tách thành 6 mục (`TON-25`) để lễ tân đọc nhanh tình trạng phòng.
+- Tên khách **không** còn trên ô lưới (trước in bằng `rutGonTen`): tên chỉ có ở panel chi tiết; payload `ten_khach` vẫn giữ nên không phá hợp đồng API.
+- Panel cạnh lưới ở ≥ 2560px trước **cố định 380px**; nay kéo giãn 300–720px và nhớ bề rộng bằng `localStorage` (`TON-25`), dùng lại `useColumnResize` sẵn có của màn Phòng – Tầng. Dưới 2560px vẫn là popup nổi `92vw × 88dvh`.
 
 ## §12. Câu hỏi mở
 
 - Không có. Đã chốt 16/12/2026: phòng vật lý; đại diện không phải phòng vật lý; gán tự động khi đặt; chọn hạt nhân lâu chưa dùng + mở rộng kề (cùng tầng, số liền); đo “lâu chưa dùng” bằng ngày trả phòng gần nhất; bắt buộc cùng phòng suốt đơn; giao giờ ⇒ chặn; huỷ/quá hạn ⇒ xoá dòng gán; giữ `ptn_daban` làm nguồn “đã bán”; tự làm mới 20 giây; chỉ tra cứu; dùng chung role `hotel`.
 - Chốt 17/12/2026: trần bảng giá **lớn hơn** số phòng vật lý chỉ còn **cảnh báo** (`LOI_CAU_HINH`); trần bán thực tế bị kẹp về số phòng vật lý nên đơn không còn `409` cấu hình.
 - Chốt 18/12/2026 (`TT-03`): phiên giữ chỗ chỉ **2 phút** và **không** có trong **Đơn đặt phòng**; lưới tồn phòng là nơi duy nhất khách sạn thấy ô `GIU_CHO` đang giữ.
+- Chốt 18/12/2026: trang tra cứu có **hai chế độ xem** (lưới mặc định | danh sách suất) và **đảm nhận luôn nghiệp vụ lễ tân** — nhận/trả/huỷ nhận/huỷ trả ngay từ panel chi tiết ô, hộp thoại dùng đúng `GET /api/le-tan`; trang `/hotel/le-tan` giữ nguyên, chạy song song. Mỗi chế độ một dải thẻ + một bộ khoá URL riêng; bỏ chữ “trần” khỏi giao diện nhưng giữ `tran` trong payload.
+- Chốt 18/12/2026 (đợt 2, sau khi xem giao diện): ô đã bán chia **màu theo trạng thái con** — chưa nhận / quá giờ **hổ phách**, đang ở **xanh dương**, đã trả **hồng**; chú giải dưới lưới 6 mục. **Bỏ tên khách khỏi ô**, tên chỉ có ở panel; bỏ dòng “N phòng vật lý” cạnh huy hiệu trạng thái trong panel (giữ **Số phòng vật lý của đơn** và câu cảnh báo lỗi cấu hình); panel cạnh lưới ở **≥ 2560px kéo giãn được 300–720px**, mặc định 380px, nhớ bằng `localStorage` (`hotel:tra-cuu-chi-tiet-width`), có phím `←`/`→` và double-click về mặc định.
 - Chờ người dùng: chạy migration `029` (file `030` chỉ còn ý nghĩa với dữ liệu cũ — DB hiện tại không có phòng P0000140).

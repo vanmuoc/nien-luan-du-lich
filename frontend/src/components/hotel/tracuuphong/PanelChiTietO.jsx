@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { copyText } from '../../../utils/clipboard';
-import { TRANG_THAI_O, chuoiTinhTrang, gioPhut } from '../../../utils/traCuuPhong';
+import { TRANG_THAI_O, TRANG_THAI_NHAN, chuoiTinhTrang, gioPhut, nhanNhan } from '../../../utils/traCuuPhong';
 import { formatNgay, formatThoiDiem } from '../../../utils/donDatPhong';
 
 const NHAN_TRANG_THAI = {
@@ -21,8 +21,25 @@ const LOP_TRANG_THAI = {
   [TRANG_THAI_O.LOI_CAU_HINH]: 'bg-error-container text-on-error-container',
 };
 
-/** Nội dung chi tiết một ô — dùng chung cho drawer (< 2560px) và panel cạnh (≥ 3xl). */
-export const NoiDungChiTiet = ({ chiTiet, loading = false, error = '', onThuLai }) => {
+const LOP_NUT_CHINH =
+  'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg bg-primary-container px-3 text-label-md font-semibold text-on-primary hover:bg-primary disabled:cursor-not-allowed disabled:opacity-50';
+
+const LOP_NUT_HUY =
+  'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-error/50 px-3 text-label-md font-semibold text-error hover:bg-error-container/40 disabled:cursor-not-allowed disabled:opacity-50';
+
+/** Nội dung chi tiết một ô — dùng chung cho panel nổi (< 2560px) và panel cạnh (≥ 2560px). */
+export const NoiDungChiTiet = ({
+  chiTiet,
+  loading = false,
+  error = '',
+  onThuLai,
+  onNhan,
+  onTra,
+  onHuyNhan,
+  onHuyTra,
+  xuLy = '',
+  dangTaiSuat = false,
+}) => {
   // Khoá của ô đang mở: trạng thái "đã sao chép" chỉ đúng cho đúng ô đó.
   const khoa = `${chiTiet?.phong?.phong_ma ?? ''}|${chiTiet?.kg?.kg_ma ?? ''}|${
     chiTiet?.ngay ?? ''
@@ -68,6 +85,18 @@ export const NoiDungChiTiet = ({ chiTiet, loading = false, error = '', onThuLai 
   const { phong, kg, don } = chiTiet;
   const daThanhToan = don?.hdks_trangthai_tt === 'DA_THANH_TOAN';
   const chuoi = chuoiTinhTrang(chiTiet);
+  const trangThaiNhan = nhanNhan(chiTiet);
+  const choNhan =
+    chiTiet.nhan_trang_thai === TRANG_THAI_NHAN.CHUA_NHAN ||
+    chiTiet.nhan_trang_thai === TRANG_THAI_NHAN.QUA_GIO;
+  const dangO = chiTiet.nhan_trang_thai === TRANG_THAI_NHAN.DANG_O;
+  const daTra = chiTiet.nhan_trang_thai === TRANG_THAI_NHAN.DA_TRA;
+  const coThaoTac = Boolean(onNhan || onTra || onHuyNhan || onHuyTra);
+  const khoaThaoTac = Boolean(xuLy) || dangTaiSuat;
+  /** Suất của đúng ô đang xem — panel chỉ có `don`, cần thêm phòng để báo lỗi/khoá nút. */
+  const suatCuaO = don
+    ? { ...don, phong_so: phong.phong_so, phong_ma: phong.phong_ma }
+    : null;
 
   const chep = async (value) => {
     const xong = await copyText(value);
@@ -100,12 +129,9 @@ export const NoiDungChiTiet = ({ chiTiet, loading = false, error = '', onThuLai 
         >
           {NHAN_TRANG_THAI[chiTiet.trang_thai] || '—'}
         </span>
-        <span className="text-body-sm text-on-surface-variant">
-          Trần: {chiTiet.tran === null || chiTiet.tran === undefined ? '—' : chiTiet.tran}
-        </span>
-        <span className="text-body-sm text-on-surface-variant">
-          · {chiTiet.so_phong_vat_ly} phòng vật lý
-        </span>
+        {chiTiet.trang_thai === TRANG_THAI_O.DA_BAN && trangThaiNhan && (
+          <span className="text-body-sm font-semibold text-on-surface">{trangThaiNhan}</span>
+        )}
       </div>
 
       {chiTiet.trang_thai === TRANG_THAI_O.LOI_CAU_HINH && (
@@ -229,6 +255,72 @@ export const NoiDungChiTiet = ({ chiTiet, loading = false, error = '', onThuLai 
         <p className="rounded-lg border border-dashed border-outline-variant p-3 text-body-sm text-outline">
           Ô này chưa có đơn nào chiếm.
         </p>
+      )}
+
+      {coThaoTac && don && chiTiet.trang_thai === TRANG_THAI_O.DA_BAN && (
+        <section className="space-y-2 rounded-xl border border-primary/30 bg-primary-container/10 p-3">
+          <p className="text-label-sm font-label-sm text-outline">Thao tác lễ tân</p>
+          <p className="text-body-sm text-on-surface">
+            {trangThaiNhan || 'Đã bán'}
+            {don.don_vi ? ` · suất ${don.don_vi}` : ''}
+          </p>
+
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {choNhan && onNhan && (
+              <button
+                type="button"
+                onClick={() => onNhan(suatCuaO)}
+                disabled={khoaThaoTac}
+                className={LOP_NUT_CHINH}
+              >
+                <span className="material-symbols-outlined text-[18px]">login</span>
+                Nhận phòng
+              </button>
+            )}
+            {dangO && onTra && (
+              <button
+                type="button"
+                onClick={() => onTra(suatCuaO)}
+                disabled={khoaThaoTac}
+                className={LOP_NUT_CHINH}
+              >
+                <span className="material-symbols-outlined text-[18px]">logout</span>
+                Trả phòng
+              </button>
+            )}
+            {dangO && onHuyNhan && (
+              <button
+                type="button"
+                onClick={() => onHuyNhan(suatCuaO)}
+                disabled={khoaThaoTac}
+                className={LOP_NUT_HUY}
+              >
+                <span className="material-symbols-outlined text-[18px]">undo</span>
+                Huỷ nhận phòng
+              </button>
+            )}
+            {daTra && onHuyTra && (
+              <button
+                type="button"
+                onClick={() => onHuyTra(suatCuaO)}
+                disabled={khoaThaoTac}
+                className={LOP_NUT_HUY}
+              >
+                <span className="material-symbols-outlined text-[18px]">undo</span>
+                Huỷ trả phòng
+              </button>
+            )}
+            {!choNhan && !dangO && !daTra && (
+              <p className="text-body-sm text-on-surface-variant">
+                Không có thao tác nhận/trả cho suất này.
+              </p>
+            )}
+          </div>
+
+          {dangTaiSuat && (
+            <p className="text-[11px] text-outline">Đang tải suất phòng của đơn…</p>
+          )}
+        </section>
       )}
 
       <button

@@ -13,18 +13,18 @@
 
 ## §1. Mục tiêu
 
-Khách đã trả phòng (và đã thanh toán) gửi được nhận xét 1–5 sao kèm lời nhắn cho **từng phòng vật lý** và **từng dịch vụ** đã dùng trong đơn, **kèm tối đa 5 ảnh mỗi nhận xét**; nhận xét hiện công khai ngay và được tổng hợp thành điểm sao. Hai tiêu chí **vệ sinh** và **phục vụ** của khách sạn nằm ở `UC-KH-DANHGIA-02` nhưng dùng chung khối giao diện 4 mục.
+Khách đã trả phòng (và đã thanh toán) gửi được nhận xét 1–5 sao kèm lời nhắn cho **từng phòng bán được** (phòng đại diện nhóm hoặc phòng độc lập) và **từng dịch vụ** đã dùng trong đơn, **kèm tối đa 5 ảnh mỗi nhận xét**; nhận xét hiện công khai ngay và được tổng hợp thành điểm sao. Hai tiêu chí **vệ sinh** và **phục vụ** của khách sạn nằm ở `UC-KH-DANHGIA-02` nhưng dùng chung khối giao diện 4 mục.
 
 ## §2. Tiền điều kiện
 
 - Đã đăng nhập role `customer`; đơn thuộc đúng `kh_ma` trong token (`404` nếu đơn của khách khác).
 - `hoadonkhachsan.hdks_trangthai_tt = 'DA_THANH_TOAN'`.
-- Ngày dùng đã qua hẳn so với hôm nay **hoặc** phòng/dịch vụ đã trả phòng (`DG-01`): phòng dùng `MAX(chitiethd_phong.cthd_phong_ngay) < CURRENT_DATE` hoặc suất của phòng đó đã có `checkin_hdks.cko_luc`; dịch vụ dùng `MAX(chitiethd_dvks.cthd_dvks_ngay) < CURRENT_DATE` hoặc **mọi** suất của đơn đã trả phòng. Trả phòng sớm trong ngày thì đánh giá được **ngay hôm đó**.
+- Ngày dùng đã qua hẳn so với hôm nay **hoặc** phòng/dịch vụ đã trả phòng (`DG-01`): phòng dùng `MAX(chitiethd_phong.cthd_phong_ngay) < CURRENT_DATE` hoặc suất chứa phòng đó đã có `checkin_hdks.cko_luc`; dịch vụ dùng `MAX(chitiethd_dvks.cthd_dvks_ngay) < CURRENT_DATE` hoặc **mọi** suất của đơn đã trả phòng. `phong_da_dat` lưu phòng **vật lý**, còn `chitiethd_phong` lưu phòng **bán được**, nên phải quy phòng vật lý về phòng đại diện cùng `nhom_phong_ma` trước khi so (phòng độc lập giữ nguyên mã). Trả phòng sớm trong ngày thì đánh giá được **ngay hôm đó**.
 - Mỗi phòng/dịch vụ của đơn chưa có nhận xét nào.
 
 ## §3. Hậu điều kiện
 
-- Thêm dòng `danhgiaphong` (mỗi phòng vật lý 1 dòng) và/hoặc `danhgiadichvuks` (mỗi dịch vụ 1 dòng) với `NOW()` làm thời điểm.
+- Thêm dòng `danhgiaphong` (mỗi phòng bán được của đơn 1 dòng) và/hoặc `danhgiadichvuks` (mỗi dịch vụ 1 dòng) với `NOW()` làm thời điểm.
 - Ảnh khách gửi kèm được ghi vào `hinhanhdanhgiaphong` / `hinhanhdanhgiadichvuks` (tối đa 5/nhận xét), trỏ đúng dòng nhận xét bằng FK tổng hợp; không sửa/xoá ảnh sau khi gửi.
 - `khachsan.ks_danhgia` được tính lại = `ROUND(AVG(danhgiaphong.dgp_sao), 2)` của **toàn bộ đánh giá phòng thuộc khách sạn** (đi qua `phong.dmp_ma → danhmucphong.ks_ma`) trong **cùng transaction**.
 - Điểm danh mục phòng (`dmp_danhgia`) tự đổi ở lần đọc kế tiếp vì tính bằng `RATING_SQL`, không ghi cột.

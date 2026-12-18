@@ -1,11 +1,6 @@
 // src/components/hotel/tracuuphong/LuoiTonPhong.jsx
 import { Fragment, useEffect, useRef, useState } from 'react';
-import {
-  TRANG_THAI_O,
-  gomNhomPhong,
-  lopO,
-  nhanO,
-} from '../../../utils/traCuuPhong';
+import { gomNhomPhong, lopO, nhanO } from '../../../utils/traCuuPhong';
 
 /**
  * Lưới **phòng vật lý × khung giờ** của một ngày (UC-KS-TRACUU-01 §6.4).
@@ -13,6 +8,9 @@ import {
  * - Dòng = phòng vật lý; cột = khung giờ của khách sạn (đúng thứ tự `meta.khung_gio`).
  * - Nhóm theo Khu → Tầng → phòng bán được, tiêu đề nhóm ghi tên + số phòng + dải số.
  * - Bảng cuộn ngang, cột "Phòng" dính trái (FE-RSP: bảng `overflow-x-auto` + sticky).
+ * - Ô đã bán chỉ hiện trạng thái nhận phòng (chờ nhận / quá giờ / đang ở / đã trả) — TON-21;
+ *   **không** ghi tên khách trên ô (tên chỉ có ở panel chi tiết). Ô chờ nhận / quá giờ nền hổ
+ *   phách, đang ở nền xanh dương, đã trả nền đỏ nhạt (TON-25); nhãn do BE suy ra, FE chỉ hiển thị.
  * - Ô vừa đổi trạng thái nháy nền 2 giây sau lần tự làm mới (TON-18).
  */
 const LuoiTonPhong = ({
@@ -173,13 +171,6 @@ const LuoiTonPhong = ({
                                     })}
                                   >
                                     <span className="block truncate">{nhanO(o)}</span>
-                                    {o?.trang_thai === TRANG_THAI_O.TRONG &&
-                                      o?.tran !== null &&
-                                      o?.tran !== undefined && (
-                                        <span className="block text-[11px] font-normal opacity-80">
-                                          trần {o.tran}
-                                        </span>
-                                      )}
                                   </button>
                                 </td>
                               );

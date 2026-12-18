@@ -380,7 +380,8 @@ const TonPhongKSModel = {
   },
 
   /**
-   * Dòng gán phòng của các phòng trong một ngày, kèm đơn đang chiếm (TON-13).
+   * Dòng gán phòng của các phòng trong một ngày, kèm đơn đang chiếm (TON-13) và
+   * nhận/trả phòng thực tế của đúng suất (TON-21).
    * Danh sách **không** trả SĐT khách (SĐT chỉ ở chi tiết ô — §5.1).
    */
   getGanTheoNgay: async (phongMaList = [], ngay) => {
@@ -389,9 +390,14 @@ const TonPhongKSModel = {
 
     const { rows } = await db.query(
       `SELECT d.phong_ma, d.kg_ma, d.hdks_ma, d.pdd_donvi,
-              h.hdks_tenkhach, h.hdks_trangthai_tt, h.hdks_hanthanhtoan
+              h.hdks_tenkhach, h.hdks_trangthai_tt, h.hdks_hanthanhtoan,
+              c.cki_luc, c.cko_luc, c.cki_so_khach,
+              (d.pdd_ngay + kg.kg_checkin) AS bat_dau
          FROM phong_da_dat d
          JOIN hoadonkhachsan h ON h.hdks_ma = d.hdks_ma
+         JOIN phong_khung_gio kg ON kg.kg_ma = d.kg_ma
+         LEFT JOIN checkin_hdks c
+           ON c.hdks_ma = d.hdks_ma AND c.pdd_donvi = d.pdd_donvi
         WHERE d.pdd_ngay = $2::date
           AND d.phong_ma = ANY($1)
         LIMIT 2000`,
@@ -429,6 +435,7 @@ const TonPhongKSModel = {
               h.hdks_hanthanhtoan, h.hdks_thoidiemlaphd,
               c.cki_luc, c.cki_so_khach, c.cki_ghi_chu,
               c.cko_luc, c.cko_ghi_chu,
+              (d.pdd_ngay + kg.kg_checkin) AS bat_dau,
               kk.khach_dai_dien, kk.so_khach_khai,
               (SELECT COALESCE(SUM(c2.cthd_phong_soluong), 0)::int
                  FROM chitiethd_phong c2
@@ -438,6 +445,7 @@ const TonPhongKSModel = {
                 WHERE x.hdks_ma = h.hdks_ma) AS so_phong_vat_ly_cua_don
          FROM phong_da_dat d
          JOIN hoadonkhachsan h ON h.hdks_ma = d.hdks_ma
+         JOIN phong_khung_gio kg ON kg.kg_ma = d.kg_ma
          LEFT JOIN checkin_hdks c
            ON c.hdks_ma = d.hdks_ma AND c.pdd_donvi = d.pdd_donvi
          LEFT JOIN LATERAL (

@@ -20,7 +20,8 @@
  * để màn tra cứu và luồng đặt phòng không lệch nhau.
  */
 
-const { TRANG_THAI_O } = require('../constants/traCuuPhong');
+const { TRANG_THAI_O, TRANG_THAI_NHAN } = require('../constants/traCuuPhong');
+const { CI_QUA_GIO_PHUT } = require('../constants/checkin');
 
 /** Trần mặc định khi dòng giá không khai báo `so_luong`. */
 const TRAN_MAC_DINH = 1;
@@ -109,4 +110,60 @@ function trangThaiO({
   return TRANG_THAI_O.TRONG;
 }
 
-module.exports = { tranPhong, tranBanThucTe, conLaiPhong, trangThaiO, TRAN_MAC_DINH };
+/** Mốc thời gian (Date hoặc chuỗi `timestamp`) → `Date`; sai ⇒ `null`. */
+function mocThoiGian(value) {
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value;
+  if (!value) return null;
+  const date = new Date(String(value).replace(' ', 'T'));
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+/**
+ * Trạng thái **nhận phòng** của một ô đã bán — TON-21.
+ *
+ * Thứ tự ưu tiên: đã trả (`cko_luc`) → đang ở (`cki_luc`) → quá giờ chưa tới
+ * (đã quá `CI_QUA_GIO_PHUT` phút sau giờ vào) → chờ nhận. Dùng **giờ server**
+ * (`bayGio`) để màn tra cứu và màn lễ tân không lệch nhau (`CI-06`, `CI-07`).
+ *
+ * @param {{checkinLuc?: Date|string|null, checkoutLuc?: Date|string|null,
+ *   batDau?: Date|string|null}} input
+ * @param {Date} [bayGio] giờ server
+ * @returns {string} một giá trị của `TRANG_THAI_NHAN`
+ */
+function trangThaiNhan({ checkinLuc = null, checkoutLuc = null, batDau = null } = {}, bayGio = new Date()) {
+  if (mocThoiGian(checkoutLuc)) return TRANG_THAI_NHAN.DA_TRA;
+  if (mocThoiGian(checkinLuc)) return TRANG_THAI_NHAN.DANG_O;
+
+  const lucVao = mocThoiGian(batDau);
+  const now = mocThoiGian(bayGio) || new Date();
+  if (lucVao && lucVao.getTime() + CI_QUA_GIO_PHUT * 60 * 1000 < now.getTime()) {
+    return TRANG_THAI_NHAN.QUA_GIO;
+  }
+
+  return TRANG_THAI_NHAN.CHUA_NHAN;
+}
+
+/**
+ * Số phút **quá giờ chưa tới** (đã trừ `CI_QUA_GIO_PHUT`); `0` khi chưa quá.
+ * Chỉ để hiển thị nhãn “Quá giờ N phút”, không dùng để chặn (`CI-07`).
+ */
+function phutQuaGio(batDau, bayGio = new Date()) {
+  const lucVao = mocThoiGian(batDau);
+  const now = mocThoiGian(bayGio) || new Date();
+  if (!lucVao) return 0;
+
+  const phut = Math.floor(
+    (now.getTime() - lucVao.getTime()) / 60000 - CI_QUA_GIO_PHUT
+  );
+  return Math.max(0, phut);
+}
+
+module.exports = {
+  tranPhong,
+  tranBanThucTe,
+  conLaiPhong,
+  trangThaiO,
+  trangThaiNhan,
+  phutQuaGio,
+  TRAN_MAC_DINH,
+};

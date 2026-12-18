@@ -18,6 +18,17 @@ export const TRANG_THAI_O = {
   LOI_CAU_HINH: 'LOI_CAU_HINH',
 };
 
+/**
+ * Bốn trạng thái con của ô **đã bán** (TON-21). BE suy ra bằng giờ server rồi trả
+ * `nhan_trang_thai` + `tre_phut`; FE **chỉ đổi nhãn**, không tự tính lại giờ.
+ */
+export const TRANG_THAI_NHAN = {
+  CHUA_NHAN: 'CHUA_NHAN',
+  QUA_GIO: 'QUA_GIO',
+  DANG_O: 'DANG_O',
+  DA_TRA: 'DA_TRA',
+};
+
 /** `2026-12-16` theo giờ máy ⇒ `YYYY-MM-DD` (không dùng `toISOString`). */
 export const ngayIso = (date = new Date()) => {
   const nam = date.getFullYear();
@@ -65,22 +76,46 @@ export const nhanNgayDangXem = (ngay) => {
   return formatNgay(ngay);
 };
 
-/** Tên khách rút gọn cho ô lưới: `Nguyễn Văn A` ⇒ `Nguyễn A`. */
-export const rutGonTen = (ten) => {
-  const tu = String(ten || '').trim().split(/\s+/).filter(Boolean);
-  if (tu.length === 0) return '';
-  if (tu.length === 1) return tu[0];
-  return `${tu[0]} ${tu[tu.length - 1]}`;
+/** `Date.now()` ⇒ `HH:MM:SS` — nhãn "Cập nhật lúc" của hai chế độ xem. */
+export const gioCapNhat = (moc) => {
+  if (!moc) return '';
+  const date = new Date(moc);
+  const hai = (so) => String(so).padStart(2, '0');
+  return `${hai(date.getHours())}:${hai(date.getMinutes())}:${hai(date.getSeconds())}`;
 };
 
-/** Nhãn một ô lưới theo trạng thái (TON-13). */
+/**
+ * Nhãn trạng thái **nhận phòng** của ô đã bán — TON-21.
+ * `Chờ nhận` / `Quá giờ 12′` / `Đang ở 14:05` / `Đã trả 11:20`; ô không phải
+ * `DA_BAN` (hoặc BE chưa trả) ⇒ `''`.
+ * @param {object|null} o ô lưới hoặc payload chi tiết ô
+ */
+export const nhanNhan = (o) => {
+  const gioNhan = gioPhut(o?.checkin_luc ?? o?.don?.checkin?.luc);
+  const gioTra = gioPhut(o?.checkout_luc ?? o?.don?.checkout?.luc);
+
+  switch (o?.nhan_trang_thai) {
+    case TRANG_THAI_NHAN.CHUA_NHAN:
+      return 'Chờ nhận';
+    case TRANG_THAI_NHAN.QUA_GIO:
+      return o.tre_phut > 0 ? `Quá giờ ${o.tre_phut}′` : 'Quá giờ';
+    case TRANG_THAI_NHAN.DANG_O:
+      return gioNhan ? `Đang ở ${gioNhan}` : 'Đang ở';
+    case TRANG_THAI_NHAN.DA_TRA:
+      return gioTra ? `Đã trả ${gioTra}` : 'Đã trả';
+    default:
+      return '';
+  }
+};
+
+/** Nhãn một ô lưới theo trạng thái (TON-13, TON-21). */
 export const nhanO = (o) => {
   if (!o) return '—';
   switch (o.trang_thai) {
     case TRANG_THAI_O.TRONG:
       return 'Trống';
     case TRANG_THAI_O.DA_BAN:
-      return o.ten_khach ? `Đã bán · ${rutGonTen(o.ten_khach)}` : 'Đã bán';
+      return nhanNhan(o) || 'Đã bán';
     case TRANG_THAI_O.GIU_CHO: {
       const gio = gioPhut(o.han_thanh_toan);
       return gio ? `Giữ chỗ ${gio}` : 'Giữ chỗ';
@@ -93,21 +128,33 @@ export const nhanO = (o) => {
   }
 };
 
-/** Lớp màu của một ô (dùng token theme, không hard-code mã màu). */
+/**
+ * Lớp màu của một ô: ưu tiên token theme; ba trạng thái con của ô đã bán dùng palette
+ * Tailwind cho dễ phân biệt (`TON-25`) — **chưa nhận / quá giờ = hổ phách**, **đang ở =
+ * xanh dương**, **đã trả = nền đỏ nhạt** sẵn có của nhóm đã bán.
+ */
 export const lopO = (o, { dangChon = false, nhay = false } = {}) => {
   const trangThai = o?.trang_thai ?? TRANG_THAI_O.KHONG_BAN;
-  const nen = {
-    [TRANG_THAI_O.TRONG]:
-      'border-tertiary/25 bg-tertiary-fixed/40 text-on-tertiary-fixed hover:bg-tertiary-fixed/60',
-    [TRANG_THAI_O.DA_BAN]:
-      'border-error/30 bg-error-container text-on-error-container hover:bg-error-container/80',
-    [TRANG_THAI_O.GIU_CHO]:
-      'border-secondary/30 bg-secondary-fixed text-on-secondary-fixed-variant hover:bg-secondary-fixed-dim',
-    [TRANG_THAI_O.KHONG_BAN]:
-      'border-outline-variant/40 bg-surface-container-low text-outline hover:bg-surface-container',
-    [TRANG_THAI_O.LOI_CAU_HINH]:
-      'border-error bg-error-container/70 text-on-error-container ring-1 ring-error hover:bg-error-container',
-  }[trangThai];
+  const nhan = trangThai === TRANG_THAI_O.DA_BAN ? o?.nhan_trang_thai : null;
+  const dangO = nhan === TRANG_THAI_NHAN.DANG_O;
+  const choNhan = nhan === TRANG_THAI_NHAN.CHUA_NHAN || nhan === TRANG_THAI_NHAN.QUA_GIO;
+
+  const nen = dangO
+    ? 'border-blue-300 bg-blue-100 text-blue-900 hover:bg-blue-200'
+    : choNhan
+      ? 'border-amber-300 bg-amber-100 text-amber-900 hover:bg-amber-200'
+      : {
+        [TRANG_THAI_O.TRONG]:
+          'border-tertiary/25 bg-tertiary-fixed/40 text-on-tertiary-fixed hover:bg-tertiary-fixed/60',
+        [TRANG_THAI_O.DA_BAN]:
+          'border-error/30 bg-error-container text-on-error-container hover:bg-error-container/80',
+        [TRANG_THAI_O.GIU_CHO]:
+          'border-secondary/30 bg-secondary-fixed text-on-secondary-fixed-variant hover:bg-secondary-fixed-dim',
+        [TRANG_THAI_O.KHONG_BAN]:
+          'border-outline-variant/40 bg-surface-container-low text-outline hover:bg-surface-container',
+        [TRANG_THAI_O.LOI_CAU_HINH]:
+          'border-error bg-error-container/70 text-on-error-container ring-1 ring-error hover:bg-error-container',
+      }[trangThai];
 
   return [
     'flex min-h-11 w-full flex-col items-start justify-center gap-0.5 rounded-lg border px-2 py-1.5 text-left text-label-sm font-semibold transition-colors sm:min-h-10',
@@ -176,8 +223,13 @@ export const chuoiTinhTrang = (chiTiet) => {
   )} · ${kg.gio}`;
 
   switch (chiTiet.trang_thai) {
-    case TRANG_THAI_O.DA_BAN:
-      return `${dau}: đã bán (${chiTiet.don?.hdks_ma ?? '—'}).`;
+    case TRANG_THAI_O.DA_BAN: {
+      // Kèm trạng thái con (chờ nhận / quá giờ / đang ở / đã trả) — TON-21.
+      const con = nhanNhan(chiTiet);
+      return `${dau}: đã bán (${chiTiet.don?.hdks_ma ?? '—'}${
+        con ? ` · ${con.toLowerCase()}` : ''
+      }).`;
+    }
     case TRANG_THAI_O.GIU_CHO: {
       const gio = gioPhut(chiTiet.don?.hdks_hanthanhtoan);
       return `${dau}: đang giữ chỗ${gio ? ` đến ${gio}` : ''}.`;

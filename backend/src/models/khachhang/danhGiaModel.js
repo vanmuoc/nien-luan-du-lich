@@ -279,13 +279,30 @@ const DanhGiaModel = {
   /**
    * Các suất của đơn **đã trả phòng** - để mở đánh giá ngay trong ngày (DG-01, DG-16).
    * Trả một dòng cho mỗi (suất, ngày) đã trả; hàm thuần tự khử trùng theo `phong_ma`.
+   *
+   * `phong_da_dat` giữ **phòng vật lý** (phòng con của nhóm, TON-04), còn dòng hoá đơn
+   * `chitiethd_phong` (nguồn của `don.phongRows`) giữ **phòng bán được** — phòng đại diện
+   * nhóm hoặc phòng độc lập. Phải quy phòng vật lý về phòng bán trước khi so mã, nếu không
+   * phòng thuộc nhóm sẽ không bao giờ khớp và bị khoá đánh giá dù đã trả phòng.
    */
   getTraPhong: async (hdksMa) => {
     const { rows } = await db.query(
-      `SELECT d.pdd_donvi, d.phong_ma, c.cko_luc
+      `SELECT d.pdd_donvi,
+              COALESCE(dai.phong_ma, d.phong_ma) AS phong_ma,
+              c.cko_luc
          FROM phong_da_dat d
          JOIN checkin_hdks c
            ON c.hdks_ma = d.hdks_ma AND c.pdd_donvi = d.pdd_donvi
+         LEFT JOIN LATERAL (
+           SELECT b.phong_ma
+             FROM phong v
+             JOIN phong b
+               ON b.is_dai_dien IS TRUE
+              AND b.nhom_phong_ma = v.nhom_phong_ma
+            WHERE v.phong_ma = d.phong_ma
+              AND v.nhom_phong_ma IS NOT NULL
+            LIMIT 1
+         ) dai ON TRUE
         WHERE d.hdks_ma = $1
           AND c.cko_luc IS NOT NULL
         ORDER BY d.pdd_donvi

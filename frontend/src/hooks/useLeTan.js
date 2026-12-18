@@ -22,11 +22,13 @@ function readPositive(value, fallback) {
  * - Bỏ qua response cũ khi đổi trang/bộ lọc (FE-PAG-11).
  *
  * @param {object} filters `ngay`, `kg_ma`, `trang_thai`, `q` (phải ổn định tham chiếu)
+ * @param {{prefix?:string}} [options] tiền tố khoá phân trang trên URL — màn tra cứu dùng
+ *   `s_` để không đụng `page`/`pageSize` của lưới phòng (mặc định rỗng: màn lễ tân).
  */
-export function useLeTan(filters = {}) {
+export function useLeTan(filters = {}, { prefix = '' } = {}) {
   const [searchParams, setSearchParams] = useSearchParams();
-  const page = readPositive(searchParams.get('page'), 1);
-  const rawPageSize = readPositive(searchParams.get('pageSize'), DEFAULT_PAGE_SIZE);
+  const page = readPositive(searchParams.get(`${prefix}page`), 1);
+  const rawPageSize = readPositive(searchParams.get(`${prefix}pageSize`), DEFAULT_PAGE_SIZE);
   const pageSize = PAGE_SIZES.includes(rawPageSize) ? rawPageSize : DEFAULT_PAGE_SIZE;
 
   const filtersKey = JSON.stringify(filters);
@@ -92,14 +94,14 @@ export function useLeTan(filters = {}) {
       setSearchParams(
         (prev) => {
           const params = new URLSearchParams(prev);
-          params.set('page', String(nextPage));
-          params.set('pageSize', String(nextPageSize));
+          params.set(`${prefix}page`, String(nextPage));
+          params.set(`${prefix}pageSize`, String(nextPageSize));
           return params;
         },
         { replace: true }
       );
     },
-    [setSearchParams]
+    [setSearchParams, prefix]
   );
 
   const setPage = useCallback(

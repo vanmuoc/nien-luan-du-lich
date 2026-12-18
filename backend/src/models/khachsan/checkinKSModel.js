@@ -521,13 +521,26 @@ const CheckinKSModel = {
     return rows[0] || null;
   },
 
-  /** Suất này đã có nhận xét phòng chưa — để chặn huỷ trả phòng (CI-19). */
+  /**
+   * Suất này đã có nhận xét phòng chưa — để chặn huỷ trả phòng (CI-19).
+   *
+   * `danhgiaphong.phong_ma` là **phòng bán được** (đại diện nhóm hoặc phòng độc lập),
+   * còn `phong_da_dat` giữ **phòng vật lý** (phòng con của nhóm). Phải mở rộng phòng bán
+   * về mọi phòng vật lý của cùng nhóm rồi mới so với suất, nếu không sẽ bỏ sót nhận xét.
+   */
   coDanhGiaPhongCuaSuat: async (client, hdksMa, donVi) => {
     const { rows } = await client.query(
       `SELECT 1
          FROM danhgiaphong dg
+         JOIN phong b ON b.phong_ma = dg.phong_ma
+         JOIN phong v
+           ON (b.is_dai_dien IS TRUE
+               AND b.nhom_phong_ma IS NOT NULL
+               AND v.nhom_phong_ma = b.nhom_phong_ma
+               AND v.is_dai_dien IS NOT TRUE)
+           OR (b.is_dai_dien IS NOT TRUE AND v.phong_ma = b.phong_ma)
          JOIN phong_da_dat d
-           ON d.hdks_ma = dg.hdks_ma AND d.phong_ma = dg.phong_ma
+           ON d.hdks_ma = dg.hdks_ma AND d.phong_ma = v.phong_ma
         WHERE dg.hdks_ma = $1 AND d.pdd_donvi = $2
         LIMIT 1`,
       [hdksMa, donVi]

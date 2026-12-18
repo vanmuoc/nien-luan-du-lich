@@ -14,6 +14,17 @@ const TRANG_THAI_O = {
   LOI_CAU_HINH: 'LOI_CAU_HINH',
 };
 
+/**
+ * Trạng thái **nhận phòng** của một ô `DA_BAN` (TON-21) — suy ra từ `checkin_hdks`,
+ * **không** thay cho `TRANG_THAI_O`. Server tính bằng giờ server; FE chỉ hiển thị.
+ */
+const TRANG_THAI_NHAN = {
+  CHUA_NHAN: 'CHUA_NHAN',
+  QUA_GIO: 'QUA_GIO',
+  DANG_O: 'DANG_O',
+  DA_TRA: 'DA_TRA',
+};
+
 /** Đơn đã trả tiền mới tính là "đã bán"; còn lại là "giữ chỗ" (TON-13). */
 const TT_DA_THANH_TOAN = 'DA_THANH_TOAN';
 
@@ -30,6 +41,7 @@ const CHU_KY_LAM_MOI_GIAY = 20;
 
 module.exports = {
   TRANG_THAI_O,
+  TRANG_THAI_NHAN,
   TT_DA_THANH_TOAN,
   SO_NGAY_TRA_CUU,
   SO_NGAY_TRA_CUU_TOI_DA,
