@@ -12,7 +12,12 @@ export const danhGiaKSService = {
   getTongQuan: (params) =>
     axiosClient.get('/danh-gia-ks/tong-quan', { params }).then(unwrap),
 
-  /** `{ page, pageSize, loai, sao, chua_phan_hoi, ...bộ lọc }` → `{ data, meta }`. */
+  /**
+   * `{ page, pageSize, loai, sao, chua_phan_hoi, hdksMa, ...bộ lọc }` → `{ data, meta }`.
+   *
+   * `hdksMa` (tuỳ chọn) lọc nhận xét của **một đơn** — trang chi tiết đơn khách sạn dùng
+   * (`UC-KS-DONHANG-01`); bỏ trống = toàn khách sạn như trang `/hotel/danh-gia`.
+   */
   getPage: (query) => axiosClient.get('/danh-gia-ks', { params: query }).then(unwrapPage),
 
   /** `{ nhom: 'ngay'|'thang'|'nam', ...bộ lọc, page, pageSize }` → `{ data, meta }`. */

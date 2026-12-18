@@ -15,6 +15,8 @@ const db = require('../../config/db');
  * Ba loại nhận xét hợp nhất thành một danh sách đọc chung.
  * Các cột `khu_ma`, `phong_ma`, `dvks_ma`, `dmdvks_ma` phục vụ bộ lọc thống kê
  * (UC-KS-THONGKE-02): tiêu chí vệ sinh/phục vụ không gắn khu/phòng nên để NULL.
+ * `$1` là mã khách sạn; `NULL` = **toàn sàn** (chỉ route admin truyền `NULL`,
+ * route khách sạn luôn lấy mã từ token - `SEC-10`).
  */
 const UNION_TAT_CA = `
   FROM (
@@ -34,14 +36,17 @@ const UNION_TAT_CA = `
            COALESCE(NULLIF(p.phong_ten, ''), p.phong_so, p.phong_ma) AS phong_ten,
            NULL::text AS dvks_ma,
            NULL::text AS dmdvks_ma,
-           NULL::text AS dmdvks_ten
+           NULL::text AS dmdvks_ten,
+           h.ks_ma,
+           ks.ks_ten
       FROM danhgiaphong g
       JOIN hoadonkhachsan h ON h.hdks_ma = g.hdks_ma
       JOIN phong p ON p.phong_ma = g.phong_ma
+      JOIN khachsan ks ON ks.ks_ma = h.ks_ma
       LEFT JOIN danhmucphong dmp ON dmp.dmp_ma = p.dmp_ma
       LEFT JOIN tang tg ON tg.tang_stt = p.tang_stt
       LEFT JOIN khu k ON k.khu_ma = tg.khu_ma
-     WHERE h.ks_ma = $1
+     WHERE ($1::text IS NULL OR h.ks_ma = $1)
     UNION ALL
     SELECT 'dichvu'::text,
            g.hdks_ma,
@@ -67,10 +72,13 @@ const UNION_TAT_CA = `
            NULL::text,
            g.dvks_ma,
            COALESCE(v.dmdvks_ma, ''),
-           COALESCE(dm.dmdvks_ten, '')
+           COALESCE(dm.dmdvks_ten, ''),
+           h.ks_ma,
+           ks.ks_ten
       FROM danhgiadichvuks g
       JOIN hoadonkhachsan h ON h.hdks_ma = g.hdks_ma
       JOIN dichvuks v ON v.dvks_ma = g.dvks_ma
+      JOIN khachsan ks ON ks.ks_ma = h.ks_ma
       LEFT JOIN danhmucdichvuks dm ON dm.dmdvks_ma = v.dmdvks_ma
       LEFT JOIN LATERAL (
         SELECT COUNT(*)::int AS so_khu,
@@ -80,8 +88,8 @@ const UNION_TAT_CA = `
           JOIN khu ku ON ku.khu_ma = dk.khu_ma
          WHERE dk.dvks_ma = v.dvks_ma
       ) kv ON TRUE
-     WHERE h.ks_ma = $1
-    UNION ALL
+      WHERE ($1::text IS NULL OR h.ks_ma = $1)
+     UNION ALL
     SELECT CASE g.dgks_loai WHEN 'VESINH' THEN 'vesinh' ELSE 'phucvu' END,
            g.hdks_ma,
            g.dgks_loai,
@@ -101,10 +109,13 @@ const UNION_TAT_CA = `
            NULL::text,
            NULL::text,
            NULL::text,
-           NULL::text
+           NULL::text,
+           h.ks_ma,
+           ks.ks_ten
       FROM danhgiakhachsan g
       JOIN hoadonkhachsan h ON h.hdks_ma = g.hdks_ma
-     WHERE h.ks_ma = $1
+      JOIN khachsan ks ON ks.ks_ma = h.ks_ma
+     WHERE ($1::text IS NULL OR h.ks_ma = $1)
   ) tc`;
 
 const COT_NHAN_XET = `
@@ -113,8 +124,11 @@ const COT_NHAN_XET = `
   tc.khu_ma, tc.khu_ten, tc.phong_ma, tc.phong_ten, tc.dvks_ma, tc.dmdvks_ma, tc.dmdvks_ten`;
 
 /**
- * Điều kiện lọc dùng chung. Tham số cố định $2..$10:
- * loai, sao, trạng thái phản hồi, từ ngày, đến ngày, khu, phòng, dịch vụ, danh mục.
+ * Điều kiện lọc dùng chung. Tham số cố định $2..$11:
+ * loai, sao, trạng thái phản hồi, từ ngày, đến ngày, khu, phòng, dịch vụ, danh mục, mã đơn.
+ *
+ * `$11` (mã đơn) chỉ dùng cho danh sách nhận xét **của một đơn** — trang chi tiết đơn
+ * khách sạn (UC-KS-DONHANG-01). Các truy vấn thống kê truyền `null` nên không đổi hành vi.
  */
 function buildWhere() {
   return `
@@ -130,7 +144,8 @@ function buildWhere() {
     AND ($7::text IS NULL OR tc.khu_ma = $7)
     AND ($8::text IS NULL OR tc.phong_ma = $8)
     AND ($9::text IS NULL OR tc.dvks_ma = $9)
-    AND ($10::text IS NULL OR tc.dmdvks_ma = $10)`;
+    AND ($10::text IS NULL OR tc.dmdvks_ma = $10)
+    AND ($11::text IS NULL OR tc.hdks_ma = $11)`;
 }
 
 function buildParams(query) {
@@ -144,6 +159,7 @@ function buildParams(query) {
     query.phongMa ?? null,
     query.dvksMa ?? null,
     query.dmdvksMa ?? null,
+    query.hdksMa ?? null,
   ];
 }
 
@@ -503,7 +519,7 @@ const DanhGiaModel = {
        ${UNION_TAT_CA}
        WHERE ${buildWhere()}
        ORDER BY tc.thoidiem DESC, tc.hdks_ma DESC, tc.loai ASC, tc.ma_doi_tuong ASC
-       LIMIT $11 OFFSET $12`,
+       LIMIT $12 OFFSET $13`,
       [ksMa, ...buildParams(query), limit, offset]
     );
     return rows;
@@ -531,7 +547,7 @@ const DanhGiaModel = {
        WHERE ${buildWhere()}
        GROUP BY ${ky}
        ORDER BY ky DESC
-       LIMIT $11 OFFSET $12`,
+       LIMIT $12 OFFSET $13`,
       [ksMa, ...buildParams(query), limit, offset]
     );
     return rows;
@@ -559,13 +575,14 @@ const DanhGiaModel = {
     const { rows } = await db.query(
       `SELECT ${group.ma} AS ma,
               ${group.ten} AS ten,
+              MIN(tc.ks_ten) AS ks_ten,
               ${METRICS}
        ${UNION_TAT_CA}
        WHERE ${buildWhere()}
          ${dieuKien}
        GROUP BY ${group.nhom}
        ORDER BY so_nhan_xet DESC, ma ASC
-       LIMIT $11 OFFSET $12`,
+       LIMIT $12 OFFSET $13`,
       [ksMa, ...buildParams(query), limit, offset]
     );
     return rows;

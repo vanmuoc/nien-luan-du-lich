@@ -2,9 +2,13 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
+  TRANG_THAI_CUA_SO,
   mocKhungGio,
   chongNhau,
   canhBaoThoiGian,
+  moTaMoc,
+  trangThaiCuaSo,
+  cuaSoNhanPhong,
   toKhachItem,
   gomPhongVatLy,
 } = require('./checkin');
@@ -287,4 +291,124 @@ test('gomPhongVatLy: khách của suất không có trong đơn thì bỏ qua', 
     [{ pdd_donvi: 9, ckk_stt: 1, ckk_hoten: 'Mồ côi' }]
   );
   assert.deepEqual(suat[0].khach, []);
+});
+
+test('trangThaiCuaSo: trước giờ nhận ⇒ CHUA_TOI (CI-30)', () => {
+  const tu = new Date(2026, 11, 19, 6, 30, 0);
+  const den = new Date(2026, 11, 19, 11, 0, 0);
+
+  assert.equal(
+    trangThaiCuaSo(tu, den, new Date(2026, 11, 19, 6, 29, 0)).trang_thai,
+    TRANG_THAI_CUA_SO.CHUA_TOI
+  );
+});
+
+test('trangThaiCuaSo: đúng giờ nhận và trong khoảng ⇒ TRONG_CUA_SO (CI-30)', () => {
+  const tu = new Date(2026, 11, 19, 6, 30, 0);
+  const den = new Date(2026, 11, 19, 11, 0, 0);
+
+  assert.equal(
+    trangThaiCuaSo(tu, den, new Date(2026, 11, 19, 6, 30, 0)).trang_thai,
+    TRANG_THAI_CUA_SO.TRONG
+  );
+  assert.equal(
+    trangThaiCuaSo(tu, den, new Date(2026, 11, 19, 10, 59, 59)).trang_thai,
+    TRANG_THAI_CUA_SO.TRONG
+  );
+});
+
+test('trangThaiCuaSo: đúng giờ trả trở đi ⇒ QUA_GIO_RA (nửa mở, CI-30)', () => {
+  const tu = new Date(2026, 11, 19, 6, 30, 0);
+  const den = new Date(2026, 11, 19, 11, 0, 0);
+
+  assert.equal(
+    trangThaiCuaSo(tu, den, new Date(2026, 11, 19, 11, 0, 0)).trang_thai,
+    TRANG_THAI_CUA_SO.QUA_GIO_RA
+  );
+  assert.equal(
+    trangThaiCuaSo(tu, den, new Date(2026, 11, 20, 8, 0, 0)).trang_thai,
+    TRANG_THAI_CUA_SO.QUA_GIO_RA
+  );
+});
+
+test('trangThaiCuaSo: thiếu đầu mút ⇒ không chặn (TRONG_CUA_SO)', () => {
+  const moc = new Date(2026, 11, 19, 8, 0, 0);
+
+  assert.deepEqual(trangThaiCuaSo(null, moc), {
+    batDau: null,
+    ketThuc: moc,
+    trang_thai: TRANG_THAI_CUA_SO.TRONG,
+  });
+  assert.equal(trangThaiCuaSo(moc, null).trang_thai, TRANG_THAI_CUA_SO.TRONG);
+  assert.equal(trangThaiCuaSo('không-phải-giờ', 'cũng-không').trang_thai, TRANG_THAI_CUA_SO.TRONG);
+});
+
+test('trangThaiCuaSo: nhận chuỗi timestamp của PostgreSQL', () => {
+  const cuaSo = trangThaiCuaSo(
+    '2026-12-19 06:30:00',
+    '2026-12-19 11:00:00',
+    new Date(2026, 11, 19, 9, 0, 0)
+  );
+  assert.equal(cuaSo.trang_thai, TRANG_THAI_CUA_SO.TRONG);
+  assert.equal(cuaSo.batDau.getHours(), 6);
+});
+
+test('cuaSoNhanPhong: lấy min giờ vào và max giờ trả trên mọi khung của suất (CI-30)', () => {
+  const rows = [
+    { pdd_ngay: '2026-12-19', kg_checkin: '06:30:00', kg_checkout: '08:30:00' },
+    { pdd_ngay: '2026-12-19', kg_checkin: '09:00:00', kg_checkout: '11:00:00' },
+  ];
+
+  const cuaSo = cuaSoNhanPhong(rows, new Date(2026, 11, 19, 9, 30, 0));
+  assert.equal(cuaSo.trang_thai, TRANG_THAI_CUA_SO.TRONG);
+  assert.equal(cuaSo.batDau.getHours(), 6);
+  assert.equal(cuaSo.batDau.getMinutes(), 30);
+  assert.equal(cuaSo.ketThuc.getHours(), 11);
+  assert.equal(cuaSo.ketThuc.getMinutes(), 0);
+
+  // Giữa hai khung vẫn nằm trong cửa sổ của suất (khách đã tới trong ngày).
+  assert.equal(
+    cuaSoNhanPhong(rows, new Date(2026, 11, 19, 8, 45, 0)).trang_thai,
+    TRANG_THAI_CUA_SO.TRONG
+  );
+  assert.equal(
+    cuaSoNhanPhong(rows, new Date(2026, 11, 19, 11, 0, 0)).trang_thai,
+    TRANG_THAI_CUA_SO.QUA_GIO_RA
+  );
+  assert.equal(
+    cuaSoNhanPhong(rows, new Date(2026, 11, 19, 6, 0, 0)).trang_thai,
+    TRANG_THAI_CUA_SO.CHUA_TOI
+  );
+});
+
+test('cuaSoNhanPhong: khung qua đêm đẩy giờ trả sang ngày kế tiếp', () => {
+  const rows = [{ pdd_ngay: '2026-12-19', kg_checkin: '18:00', kg_checkout: '06:00' }];
+
+  const cuaSo = cuaSoNhanPhong(rows, new Date(2026, 11, 20, 5, 0, 0));
+  assert.equal(cuaSo.trang_thai, TRANG_THAI_CUA_SO.TRONG);
+  assert.equal(cuaSo.ketThuc.getDate(), 20);
+  assert.equal(cuaSo.ketThuc.getHours(), 6);
+  assert.equal(
+    cuaSoNhanPhong(rows, new Date(2026, 11, 20, 6, 0, 0)).trang_thai,
+    TRANG_THAI_CUA_SO.QUA_GIO_RA
+  );
+});
+
+test('cuaSoNhanPhong: suất không có dòng/khung giờ sai ⇒ không chặn', () => {
+  assert.deepEqual(cuaSoNhanPhong([], new Date(2026, 11, 19, 8, 0, 0)), {
+    batDau: null,
+    ketThuc: null,
+    trang_thai: TRANG_THAI_CUA_SO.TRONG,
+  });
+  assert.equal(
+    cuaSoNhanPhong([{ pdd_ngay: null, kg_checkin: null, kg_checkout: null }]).trang_thai,
+    TRANG_THAI_CUA_SO.TRONG
+  );
+});
+
+test('moTaMoc: ngày giờ địa phương dạng HH:MM DD/MM/YYYY', () => {
+  assert.equal(moTaMoc(new Date(2026, 11, 19, 6, 30, 0)), '06:30 19/12/2026');
+  assert.equal(moTaMoc('2026-12-19 11:00:00'), '11:00 19/12/2026');
+  assert.equal(moTaMoc(null), '');
+  assert.equal(moTaMoc('không-phải-giờ'), '');
 });

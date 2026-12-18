@@ -111,3 +111,59 @@ export const formatDemNguoc = (giay) => {
 /** Đơn còn thanh toán được: chưa trả tiền và chưa huỷ. */
 export const coTheThanhToan = (don) =>
   Boolean(don) && don.trang_thai_tt === 'CHUA_THANH_TOAN' && don.ttd_ma !== 'TTD02';
+
+/**
+ * Gom các dòng phòng của **một đơn** theo phòng bán được (mỗi dòng là một cặp ngày +
+ * khung giờ) để màn khách sạn đọc theo phòng thay vì một bảng dài (UC-KS-DONHANG-01).
+ *
+ * `cong_khai` = `true` khi BE báo phòng đã được sàn duyệt và là phòng bán được — chỉ khi
+ * đó mới tạo được liên kết `/phong/:phongMa`. Hàm thuần, không gọi API (FE-CP-01).
+ *
+ * @param {Array<object>} rows
+ * @returns {Array<{phong_ma:string, phong_ten:string, phong_so:string,
+ *   cong_khai:boolean, dong:object[], so_dong:number, so_luong:number,
+ *   tong_thanh_tien:number, tong_ks_nhan:number}>}
+ */
+export const gomPhongTheoMa = (rows) => {
+  const ds = Array.isArray(rows) ? rows : [];
+  const theoPhong = new Map();
+
+  ds.forEach((row) => {
+    const ma = row?.phong_ma;
+    if (!ma) return;
+
+    if (!theoPhong.has(ma)) {
+      theoPhong.set(ma, {
+        phong_ma: ma,
+        phong_ten: row.phong_ten || '',
+        phong_so: row.phong_so || '',
+        cong_khai: row.cong_khai === true,
+        dong: [],
+      });
+    }
+
+    const phong = theoPhong.get(ma);
+    if (row.cong_khai === true) phong.cong_khai = true;
+    phong.dong.push(row);
+  });
+
+  return [...theoPhong.values()].map((phong) => ({
+    ...phong,
+    so_dong: phong.dong.length,
+    so_luong: phong.dong.reduce((tong, row) => tong + (Number(row.so_luong) || 0), 0),
+    tong_thanh_tien: phong.dong.reduce((tong, row) => tong + (Number(row.thanh_tien) || 0), 0),
+    tong_ks_nhan: phong.dong.reduce((tong, row) => tong + (Number(row.giathue) || 0), 0),
+  }));
+};
+
+/**
+ * Tổng giá khách sạn **thực nhận** của đơn = tổng `giathue` các dòng phòng + dịch vụ.
+ * Không tự trừ phí sàn ở FE: đơn có mã giảm giá thì `tổng − phí sàn` sẽ lệch.
+ *
+ * @param {object} don
+ */
+export const tongTienKsNhan = (don) => {
+  const phong = Array.isArray(don?.phong) ? don.phong : [];
+  const dichVu = Array.isArray(don?.dichVu) ? don.dichVu : [];
+  return [...phong, ...dichVu].reduce((tong, row) => tong + (Number(row.giathue) || 0), 0);
+};

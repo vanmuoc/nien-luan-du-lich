@@ -7,6 +7,7 @@ import BangSuatPhong from '../../components/letan/BangSuatPhong';
 import HopThoaiCheckin from '../../components/letan/HopThoaiCheckin';
 import HopThoaiKhachSuat from '../../components/letan/HopThoaiKhachSuat';
 import HopThoaiTraPhong from '../../components/letan/HopThoaiTraPhong';
+import KhuDichVu from '../../components/letan/KhuDichVu';
 import { useToast } from '../../components/hotel/phong/phongShared';
 import { useKhachSuat } from '../../hooks/useKhachSuat';
 import { useLeTan } from '../../hooks/useLeTan';
@@ -26,6 +27,7 @@ import {
   khachGuiLen,
   khoaSuat,
   loiDinhDangKhach,
+  lyDoKhoaNhan,
   moTaCanhBaoLuot,
   moTaLoiCheckin,
   nhanNgayLeTan,
@@ -73,6 +75,8 @@ const LeTan = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const confirm = useConfirm();
   const [toast, showToast] = useToast();
+  /** Tab nghiệp vụ: nhận/trả phòng hay nhận dịch vụ (UC-KS-CHECKINDV-01). */
+  const [tab, setTab] = useState('phong');
 
   const homNay = ngayIso();
   const ngay = searchParams.get('ngay') || homNay;
@@ -226,8 +230,24 @@ const LeTan = () => {
 
   const moHopThoai = useCallback(
     (dsSuat) => {
+      const biKhoa = dsSuat.filter((suat) => !coTheNhan(suat));
       const ds = dsSuat.filter(coTheNhan);
-      if (!ds.length) return;
+      if (!ds.length) {
+        showToast(
+          biKhoa.map(lyDoKhoaNhan).find(Boolean) ||
+            'Suất này không còn ở trạng thái chờ nhận',
+          'error'
+        );
+        return;
+      }
+      if (biKhoa.length) {
+        showToast(
+          `${
+            biKhoa.map(lyDoKhoaNhan).find(Boolean) || 'Có suất chưa tới cửa sổ nhận phòng'
+          } · bỏ ${biKhoa.length} suất`,
+          'error'
+        );
+      }
 
       setHopThoaiSuat(ds);
       setDsKhach((prev) => {
@@ -247,7 +267,7 @@ const LeTan = () => {
       setHopThoai(true);
       taiChiTietDon([...new Set(ds.map((suat) => suat.hdks_ma))]);
     },
-    [taiChiTietDon]
+    [taiChiTietDon, showToast]
   );
 
   const nhanMotSuat = useCallback(
@@ -311,6 +331,24 @@ const LeTan = () => {
   /** Mỗi đơn một `POST` — đơn nào lỗi thì báo riêng, đơn khác vẫn ghi (transaction theo đơn). */
   const guiNhanPhong = useCallback(async () => {
     if (dangGui || !hopThoai || !nhomHopThoai.length) return;
+
+    // Suất có thể đã ra khỏi cửa sổ nhận phòng trong lúc hộp thoại mở (trang tự làm mới) —
+    // chặn trước khi gửi; BE vẫn là nơi chặn cuối (`CI-30`).
+    const ngoaiCuaSo = [];
+    for (const don of nhomHopThoai) {
+      for (const item of don.suats) {
+        if (!coTheNhan(item)) {
+          ngoaiCuaSo.push(
+            `Suất ${item.don_vi}: ${lyDoKhoaNhan(item) || 'không nhận phòng được lúc này'}`
+          );
+        }
+      }
+    }
+    if (ngoaiCuaSo.length) {
+      setLoiHopThoai(ngoaiCuaSo.join(' · '));
+      showToast(ngoaiCuaSo[0], 'error');
+      return;
+    }
 
     // Kiểm nhanh phía FE để lễ tân thấy ngay khách còn thiếu trường nào / sai định dạng
     // (server vẫn kiểm lại toàn bộ — E15).
@@ -509,6 +547,38 @@ const LeTan = () => {
 
   return (
     <div className="flex h-full flex-col gap-4 overflow-y-auto bg-background p-4 sm:p-6">
+      {/* ===== Tab nghiệp vụ: nhận/trả phòng | nhận dịch vụ ===== */}
+      <div
+        role="tablist"
+        aria-label="Nghiệp vụ lễ tân"
+        className="flex flex-wrap gap-1 rounded-xl border border-outline-variant/60 bg-surface-container-low p-1"
+      >
+        {[
+          { key: 'phong', label: 'Nhận / trả phòng', icon: 'hotel' },
+          { key: 'dich-vu', label: 'Nhận dịch vụ', icon: 'room_service' },
+        ].map((item) => (
+          <button
+            key={item.key}
+            type="button"
+            role="tab"
+            aria-selected={tab === item.key}
+            onClick={() => setTab(item.key)}
+            className={`inline-flex min-h-11 items-center gap-1.5 rounded-lg px-4 text-sm font-semibold transition-colors sm:min-h-9 ${
+              tab === item.key
+                ? 'bg-primary text-on-primary'
+                : 'text-on-surface hover:bg-surface-container-lowest'
+            }`}
+          >
+            <span className="material-symbols-outlined text-[18px]">{item.icon}</span>
+            {item.label}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'dich-vu' ? (
+        <KhuDichVu />
+      ) : (
+        <>
       {/* ===== Đầu trang ===== */}
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="min-w-0">
@@ -782,6 +852,8 @@ const LeTan = () => {
             <span>Quá giờ chưa tới và trễ giờ trả chỉ cảnh báo, không tự huỷ đơn.</span>
             <span>Trả sớm không nhả suất đã bán; khách đánh giá được ngay sau khi trả.</span>
           </p>
+        </>
+      )}
         </>
       )}
 

@@ -26,7 +26,6 @@ const ADMIN_MENU = [
       // { title: "Ngân hàng hỗ trợ", path: "/admin/ngan-hang" },
       // { title: "Thông tin địa lý", path: "/admin/quan-ly-thong-tin-dia-ly" },
       { title: "Quản lý mã giảm giá", path: "/admin/ma-giam-gia-san" },
-      { title: "Thống kê doanh thu", path: "/admin/ma-giam-gia-san" },
     ],
   },
   {
@@ -41,8 +40,8 @@ const ADMIN_MENU = [
       { title: "Loại phòng", path: "/admin/loai-phong" },
       // { title: "Trạng thái sảnh", path: "/admin/trang-thai-sanh" },
       { title: "Loại dịch vụ khách sạn", path: "/admin/loai-dv-ks" },
-      { title: "Thống kê doanh thu", path: "/admin/loai-dv-ks" },
-      { title: "Thống kê đánh giá", path: "/admin/loai-dv-ks" },
+      { title: "Thống kê doanh thu", path: "/admin/thong-ke-doanh-thu" },
+      { title: "Thống kê đánh giá", path: "/admin/thong-ke-danh-gia" },
     ],
   },
   {

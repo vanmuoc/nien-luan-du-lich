@@ -5,7 +5,7 @@
  * (FE-CP-01).
  */
 
-import { formatNgay } from './donDatPhong';
+import { formatNgay, formatThoiDiem } from './donDatPhong';
 import { gioPhut, ngayCong, ngayIso } from './traCuuPhong';
 
 /** Số khách tối đa một suất — khớp `CI_SO_KHACH_TOI_DA` bên backend. */
@@ -268,14 +268,43 @@ export const LOC_TRANG_THAI = [
 /** Khoá một suất trong state chọn: một phòng vật lý của một đơn (`CI-01`). */
 export const khoaSuat = (suat) => `${suat?.hdks_ma ?? ''}|${suat?.don_vi ?? ''}`;
 
-/** Chỉ suất đã thanh toán, chưa nhận phòng mới tick được để nhận (`CI-02`). */
+/**
+ * Chỉ suất đã thanh toán, chưa nhận phòng **và đang trong cửa sổ nhận phòng** mới tick được để
+ * nhận (`CI-02`, `CI-30`).
+ */
 export const coTheNhan = (suat) =>
-  suat?.trang_thai === TRANG_THAI_SUAT.CHO_NHAN ||
-  suat?.trang_thai === TRANG_THAI_SUAT.QUA_GIO;
+  trongCuaSoNhan(suat) &&
+  (suat?.trang_thai === TRANG_THAI_SUAT.CHO_NHAN ||
+    suat?.trang_thai === TRANG_THAI_SUAT.QUA_GIO);
 
 /** Chỉ suất đã nhận phòng, chưa trả mới tick được để trả (`CI-13`). */
 export const coTheTra = (suat) =>
   suat?.trang_thai === TRANG_THAI_SUAT.DANG_O && Boolean(suat?.checkin);
+
+/**
+ * BE nói suất đang trong **cửa sổ nhận phòng** (`CI-30`): từ `nhan_tu` tới trước `nhan_den`.
+ * Thiếu trường (payload cũ) ⇒ coi như trong cửa sổ để không khoá oan nút.
+ */
+export const trongCuaSoNhan = (suat) => suat?.nhan_duoc !== false;
+
+/** Lý do khoá nút **Nhận phòng**; chuỗi rỗng khi suất nhận được. */
+export const lyDoKhoaNhan = (suat) => {
+  if (suat?.ly_do_khoa === 'CHUA_TOI') {
+    return `Chưa tới giờ nhận phòng (từ ${formatThoiDiem(suat.nhan_tu) || '—'})`;
+  }
+  if (suat?.ly_do_khoa === 'QUA_GIO_RA') {
+    return `Đã quá giờ trả phòng (${formatThoiDiem(suat.nhan_den) || '—'})`;
+  }
+  return '';
+};
+
+/** Cửa sổ nhận phòng dạng người đọc được: `19/12/2026 06:30 → 19/12/2026 11:00`; rỗng nếu thiếu. */
+export const moTaCuaSoNhan = (suat) => {
+  const tu = formatThoiDiem(suat?.nhan_tu);
+  const den = formatThoiDiem(suat?.nhan_den);
+  if (!tu && !den) return '';
+  return `${tu || '—'} → ${den || '—'}`;
+};
 
 /** Suất tick được khi nhận **hoặc** trả được — một cột chọn duy nhất. */
 export const coTheChon = (suat) => coTheNhan(suat) || coTheTra(suat);
@@ -349,8 +378,6 @@ export const moTaCanhBaoSuat = (suat) => {
 export const moTaCanhBaoLuot = (item) => {
   const dau = `Suất ${item?.don_vi ?? '—'}`;
   switch (item?.loai) {
-    case 'SOM_GIO':
-      return `${dau}: nhận phòng sớm ${item.so_phut} phút so với giờ vào`;
     case 'QUA_GIO':
       return `${dau}: quá giờ chưa tới ${item.so_phut} phút`;
     case 'VUOT_SUC_CHUA':

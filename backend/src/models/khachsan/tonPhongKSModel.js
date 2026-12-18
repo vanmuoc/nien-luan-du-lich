@@ -163,45 +163,73 @@ function buildWhere(
 
 const TonPhongKSModel = {
   /**
-   * Một trang phòng vật lý kèm thông tin phòng bán được (đại diện nhóm).
-   * Phân trang **phía server** (FE-PAG-01..04).
+   * Danh sách **nhóm phòng** (phòng bán) sau bộ lọc, kèm **số phòng khớp** của từng nhóm.
+   * Đây là **đơn vị phân trang** của lưới: trang cắt theo nhóm nên không bao giờ mất dòng
+   * phòng vật lý của một nhóm (`TON-29`).
+   *
+   * `so_phong` = số phòng của nhóm **khớp bộ lọc** (bằng số phòng vật lý khi không lọc).
+   * Sắp theo đúng thứ tự dòng của lưới (khu → tầng → số phòng) để trang không đảo thứ tự.
    */
-  getPhongPage: async (ksMa, query) => {
+  getNhomLoc: async (ksMa, query) => {
     const params = thamSoGoc(ksMa, query.ngay);
     const where = buildWhere(query, params);
 
-    params.push(query.limit);
-    const limitIndex = params.length;
-    params.push(query.offset);
-    const offsetIndex = params.length;
-
     const { rows } = await db.query(
-      `${CTE_PHONG}
-       SELECT phong_loc.phong_ma, phong_loc.phong_ten, phong_loc.phong_so,
-              phong_loc.phong_succhua, phong_loc.tang_stt, phong_loc.tang_ten,
-              phong_loc.khu_ma, phong_loc.khu_ten, phong_loc.dmp_ma,
-              phong_loc.ban_ma, phong_loc.ban_ten,
-              phong_loc.so_phong_vat_ly, phong_loc.da_duyet, phong_loc.loi_cau_hinh
-         FROM phong_loc
-         ${where}
-        ORDER BY phong_loc.khu_ten, phong_loc.tang_ten, phong_loc.phong_so, phong_loc.phong_ma
-        LIMIT $${limitIndex} OFFSET $${offsetIndex}`,
+      `${CTE_PHONG},
+       nhom_goc AS (
+         SELECT ban_ma, MIN(khu_ten) AS khu_ten, MIN(tang_ten) AS tang_ten,
+                MIN(phong_so) AS phong_so
+           FROM phong_loc
+          GROUP BY ban_ma
+       ),
+       phong_khop AS (
+         SELECT phong_loc.phong_ma, phong_loc.ban_ma
+           FROM phong_loc
+           ${where}
+       )
+       SELECT g.ban_ma, COUNT(k.phong_ma)::int AS so_phong
+         FROM nhom_goc g
+         JOIN phong_khop k ON k.ban_ma = g.ban_ma
+        GROUP BY g.ban_ma, g.khu_ten, g.tang_ten, g.phong_so
+        ORDER BY g.khu_ten, g.tang_ten, g.phong_so, g.ban_ma`,
       params
     );
     return rows;
   },
 
-  /** Tổng số phòng vật lý sau bộ lọc (cho `meta.total`). */
-  countPhong: async (ksMa, query) => {
+  /**
+   * **Toàn bộ** phòng vật lý của các nhóm được chọn, kèm cờ `khop_loc` — `TON-29`.
+   *
+   * Nhóm chỉ cần **một** phòng khớp bộ lọc là vào trang, nhưng trang vẫn hiện **đủ** phòng
+   * của nhóm để tiêu đề nhóm ghi đúng “3 phòng · 1 khớp lọc”. `khop_loc = false` cho phòng
+   * không khớp bộ lọc hiện tại.
+   */
+  getPhongCuaNhom: async (ksMa, query, banList = []) => {
+    if (!banList.length) return [];
+
     const params = thamSoGoc(ksMa, query.ngay);
     const where = buildWhere(query, params);
+    params.push(banList);
+    const banIndex = params.length;
 
     const { rows } = await db.query(
-      `${CTE_PHONG}
-       SELECT COUNT(*)::int AS total FROM phong_loc ${where}`,
+      `${CTE_PHONG},
+       phong_khop AS (
+         SELECT phong_loc.phong_ma FROM phong_loc ${where}
+       )
+       SELECT phong_loc.phong_ma, phong_loc.phong_ten, phong_loc.phong_so,
+              phong_loc.phong_succhua, phong_loc.tang_stt, phong_loc.tang_ten,
+              phong_loc.khu_ma, phong_loc.khu_ten, phong_loc.dmp_ma,
+              phong_loc.ban_ma, phong_loc.ban_ten,
+              phong_loc.so_phong_vat_ly, phong_loc.da_duyet, phong_loc.loi_cau_hinh,
+              EXISTS (SELECT 1 FROM phong_khop k
+                       WHERE k.phong_ma = phong_loc.phong_ma) AS khop_loc
+         FROM phong_loc
+        WHERE phong_loc.ban_ma = ANY($${banIndex}::varchar[])
+        ORDER BY phong_loc.khu_ten, phong_loc.tang_ten, phong_loc.phong_so, phong_loc.phong_ma`,
       params
     );
-    return rows[0]?.total ?? 0;
+    return rows;
   },
 
   /**
@@ -436,6 +464,7 @@ const TonPhongKSModel = {
               c.cki_luc, c.cki_so_khach, c.cki_ghi_chu,
               c.cko_luc, c.cko_ghi_chu,
               (d.pdd_ngay + kg.kg_checkin) AS bat_dau,
+              cs.nhan_tu, cs.nhan_den,
               kk.khach_dai_dien, kk.so_khach_khai,
               (SELECT COALESCE(SUM(c2.cthd_phong_soluong), 0)::int
                  FROM chitiethd_phong c2
@@ -455,6 +484,16 @@ const TonPhongKSModel = {
             WHERE k.hdks_ma = d.hdks_ma
               AND k.pdd_donvi = d.pdd_donvi
          ) kk ON TRUE
+         LEFT JOIN LATERAL (
+           SELECT min(x.pdd_ngay + kgx.kg_checkin) AS nhan_tu,
+                  max(x.pdd_ngay + kgx.kg_checkout
+                      + CASE WHEN kgx.kg_checkout <= kgx.kg_checkin
+                             THEN interval '1 day' ELSE interval '0' END) AS nhan_den
+             FROM phong_da_dat x
+             JOIN phong_khung_gio kgx ON kgx.kg_ma = x.kg_ma
+            WHERE x.hdks_ma = d.hdks_ma
+              AND x.pdd_donvi = d.pdd_donvi
+         ) cs ON TRUE
         WHERE d.phong_ma = $1
           AND d.kg_ma = $2
           AND d.pdd_ngay = $3::date
@@ -462,6 +501,26 @@ const TonPhongKSModel = {
       [phongMa, kgMa, ngay]
     );
     return rows[0] || null;
+  },
+
+  /**
+   * Khách lưu trú **đã khai của một suất** (`checkin_khach`, UC-KS-CHECKIN-01 §5.5).
+   * Chi tiết ô dùng để hiện đủ thông tin khai báo lúc check-in (`TON-28`).
+   * Sắp theo `ckk_stt` — khách #1 là người đại diện (`CI-21`).
+   */
+  getKhachCuaSuat: async (hdksMa, donVi) => {
+    const { rows } = await db.query(
+      `SELECT ckk_stt, ckk_hoten, ckk_loaigiayto, ckk_sogiayto,
+              to_char(ckk_ngaysinh, 'YYYY-MM-DD') AS ckk_ngaysinh,
+              ckk_gioitinh, ckk_quoctich, ckk_quequan, ckk_thuongtru
+         FROM checkin_khach
+        WHERE hdks_ma = $1
+          AND pdd_donvi = $2
+        ORDER BY ckk_stt
+        LIMIT 50`,
+      [hdksMa, donVi]
+    );
+    return rows;
   },
 
   /**

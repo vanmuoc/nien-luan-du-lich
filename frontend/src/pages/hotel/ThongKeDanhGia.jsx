@@ -8,6 +8,10 @@ import {
   useBoLocDanhGia,
 } from '../../hooks/useThongKeDanhGia';
 import Pagination from '../../components/common/Pagination';
+import ChonKhachSan from '../../components/thongke/ChonKhachSan';
+import { danhGiaKSService } from '../../services/khachsan/danhGiaKSService';
+import { thongKeKSService } from '../../services/khachsan/thongKeKSService';
+import { thongKeSanService } from '../../services/san/thongKeSanService';
 import {
   O_LOC,
   NHAN_LOC,
@@ -75,7 +79,7 @@ const NHOM_PHAN_TICH = [
   { value: 'danh_muc_dich_vu', label: 'Danh mục dịch vụ' },
 ];
 
-const locBanDau = () => ({
+const locBanDau = (laSan = false) => ({
   tuNgay: dauThang(),
   denNgay: homNay(),
   khuMa: '',
@@ -85,28 +89,39 @@ const locBanDau = () => ({
   loai: 'all',
   sao: 'all',
   trangThai: 'tat_ca',
+  ...(laSan ? { ksMa: '' } : {}),
 });
 
+/** Bộ lọc con gắn với một khách sạn cụ thể - đổi khách sạn phải xoá. */
+const LOC_THEO_KHACH_SAN = ['khuMa', 'phongMa', 'dvksMa', 'dmdvksMa'];
+
 /**
- * Thống kê nhận xét của khách sạn (UC-KS-THONGKE-02).
+ * Thống kê nhận xét của khách sạn (UC-KS-THONGKE-02) và của sàn
+ * (UC-ADM-THONGKE-01 — `laSan`, dùng lại đúng giao diện, thêm bộ lọc khách sạn).
  *
  * Gồm cả 4 loại: phòng, dịch vụ, vệ sinh, phục vụ. Lọc theo thời gian, khu, phòng,
  * dịch vụ, danh mục, loại, số sao và trạng thái phản hồi. Khi lọc theo khu/phòng,
  * nhận xét vệ sinh/phục vụ (không gắn khu/phòng) không xuất hiện - bấm “Toàn khách sạn”
  * để xem lại. Trang chỉ đọc; phản hồi thực hiện ở màn Nhận xét của khách.
+ *
+ * `boLocKhachSan` do trang admin truyền vào (kết quả `useKhachSanLoc`); trang khách sạn
+ * không truyền nên không gọi API danh sách khách sạn.
  */
-const ThongKeDanhGia = () => {
-  const [boLoc, setBoLoc] = useState(locBanDau);
-  const [nhap, setNhap] = useState(locBanDau);
+const ThongKeDanhGia = ({ laSan = false, boLocKhachSan }) => {
+  const nguon = laSan ? thongKeSanService : danhGiaKSService;
+  const nguonBoLoc = laSan ? thongKeSanService : thongKeKSService;
+
+  const [boLoc, setBoLoc] = useState(() => locBanDau(laSan));
+  const [nhap, setNhap] = useState(() => locBanDau(laSan));
   const [loiNhap, setLoiNhap] = useState('');
   const [nhomThoiGian, setNhomThoiGian] = useState('ngay');
   const [nhomPhanTich, setNhomPhanTich] = useState('loai');
 
-  const boLocData = useBoLocDanhGia();
-  const tongQuan = useDanhGiaTongQuan(boLoc);
+  const boLocData = useBoLocDanhGia(boLoc.ksMa || '', nguonBoLoc);
+  const tongQuan = useDanhGiaTongQuan(boLoc, nguon);
 
-  const thoiGian = useDanhGiaTheoThoiGian({ ...boLoc, nhom: nhomThoiGian });
-  const theoNhom = useDanhGiaTheoNhom({ ...boLoc, nhom: nhomPhanTich });
+  const thoiGian = useDanhGiaTheoThoiGian({ ...boLoc, nhom: nhomThoiGian }, nguon);
+  const theoNhom = useDanhGiaTheoNhom({ ...boLoc, nhom: nhomPhanTich }, nguon);
 
   const doiNhap = (field, value) => {
     setNhap((cu) => {
@@ -138,6 +153,12 @@ const ThongKeDanhGia = () => {
         ? 'all'
         : nhap.loai;
     const next = { ...nhap, loai: loaiHopLe };
+    // Đổi khách sạn ⇒ khu/phòng/dịch vụ của khách sạn cũ không còn giá trị.
+    if (laSan && next.ksMa !== boLoc.ksMa) {
+      LOC_THEO_KHACH_SAN.forEach((field) => {
+        next[field] = '';
+      });
+    }
     setNhap(next);
     setBoLoc({ ...next });
     resetTrang();
@@ -183,17 +204,20 @@ const ThongKeDanhGia = () => {
             </h1>
             <p className="mt-1 text-body-sm text-on-surface-variant">
               Bốn loại độc lập: phòng, dịch vụ, vệ sinh, phục vụ. Trang chỉ đọc.
+              {laSan ? ' Chọn “Tất cả khách sạn” để xem toàn sàn.' : ''}
             </p>
           </div>
-          <Link
-            to="/hotel/danh-gia"
-            className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-outline-variant px-3 text-sm font-semibold text-on-surface transition hover:bg-surface-container-low"
-          >
-            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-              rate_review
-            </span>
-            Phản hồi nhận xét
-          </Link>
+          {laSan ? null : (
+            <Link
+              to="/hotel/danh-gia"
+              className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-outline-variant px-3 text-sm font-semibold text-on-surface transition hover:bg-surface-container-low"
+            >
+              <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                rate_review
+              </span>
+              Phản hồi nhận xét
+            </Link>
+          )}
         </div>
 
         <form
@@ -221,6 +245,15 @@ const ThongKeDanhGia = () => {
                 className={O_LOC}
               />
             </label>
+            {laSan ? (
+              <ChonKhachSan
+                giaTri={nhap.ksMa || ''}
+                onChange={(value) => doiNhap('ksMa', value)}
+                danhSach={boLocKhachSan?.data || []}
+                loading={boLocKhachSan?.loading}
+                error={boLocKhachSan?.error}
+              />
+            ) : null}
             <label className="min-w-0">
               <span className={NHAN_LOC}>Khu</span>
               <select

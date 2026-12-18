@@ -7,6 +7,9 @@ import { usePagedList } from './usePagedList';
 /**
  * Gọi một endpoint tổng quan theo bộ lọc; tự bỏ response cũ khi lọc đổi nhanh.
  * `loading` suy ra từ khoá đã tải xong để không setState đồng bộ trong effect.
+ *
+ * @param {(query:object)=>Promise<object>} fetcher
+ * @param {object} params
  */
 export function useThongKeTongQuan(fetcher, params) {
   const [reloadKey, setReloadKey] = useState(0);
@@ -34,17 +37,20 @@ export function useThongKeTongQuan(fetcher, params) {
   return { data: state.data, error: state.error, loading: state.key !== fetchKey, reload };
 }
 
-const fetchTheoThoiGian = (query) => thongKeKSService.getDoanhThuTheoThoiGian(query);
-const fetchTheoNhom = (query) => thongKeKSService.getDoanhThuTheoNhom(query);
-
-/** Thẻ tổng quan doanh thu theo bộ lọc. */
-export function useDoanhThuTongQuan(params) {
-  return useThongKeTongQuan(thongKeKSService.getDoanhThuTongQuan, params);
+/**
+ * @param {object} params
+ * @param {typeof thongKeKSService} [nguon] nguồn API: khách sạn (mặc định) hoặc sàn
+ *   (`thongKeSanService`). Mặc định giữ nguyên hành vi 2 trang của khách sạn.
+ */
+export function useDoanhThuTongQuan(params, nguon = thongKeKSService) {
+  const fetcher = useCallback((query) => nguon.getDoanhThuTongQuan(query), [nguon]);
+  return useThongKeTongQuan(fetcher, params);
 }
 
 /** Bảng doanh thu theo ngày/tháng/năm - phân trang server (FE-PAG-01). */
-export function useDoanhThuTheoThoiGian(params) {
-  return usePagedList(fetchTheoThoiGian, {
+export function useDoanhThuTheoThoiGian(params, nguon = thongKeKSService) {
+  const fetchPage = useCallback((query) => nguon.getDoanhThuTheoThoiGian(query), [nguon]);
+  return usePagedList(fetchPage, {
     params,
     paramKey: 'tPage',
     pageSizeKey: 'tPageSize',
@@ -52,8 +58,9 @@ export function useDoanhThuTheoThoiGian(params) {
 }
 
 /** Bảng doanh thu theo khu/danh mục/loại/phòng/dịch vụ - phân trang server. */
-export function useDoanhThuTheoNhom(params) {
-  return usePagedList(fetchTheoNhom, {
+export function useDoanhThuTheoNhom(params, nguon = thongKeKSService) {
+  const fetchPage = useCallback((query) => nguon.getDoanhThuTheoNhom(query), [nguon]);
+  return usePagedList(fetchPage, {
     params,
     paramKey: 'gPage',
     pageSizeKey: 'gPageSize',

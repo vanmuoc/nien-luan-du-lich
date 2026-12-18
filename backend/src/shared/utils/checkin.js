@@ -6,6 +6,10 @@
  *   thật, xử lý khung **qua đêm** (giờ ra <= giờ vào ⇒ giờ ra thuộc ngày kế tiếp - TON-08).
  * - `chongNhau`: giao giờ **nửa mở** `[bắt đầu, kết thúc)`; chạm mép không tính trùng.
  * - `canhBaoThoiGian`: số phút sớm/trễ so với giờ server (CI-07) - chỉ để hiển thị.
+ * - `cuaSoNhanPhong` / `trangThaiCuaSo`: **cửa sổ nhận phòng** của một suất = từ
+ *   `MIN(pdd_ngay + kg_checkin)` tới `MAX(pdd_ngay + kg_checkout)` trên **mọi** khung giờ của
+ *   suất; ngoài cửa sổ thì không nhận phòng được (CI-30).
+ * - `moTaMoc`: một mốc thời gian → `HH:MM DD/MM/YYYY` cho câu báo lỗi.
  * - `gomPhongVatLy`: gom dòng `phong_da_dat` (kèm nhận/trả phòng và khách lưu trú) thành
  *   từng suất cho chi tiết đơn.
  *
@@ -15,6 +19,14 @@
  */
 
 const { CI_QUA_GIO_PHUT } = require('../constants/checkin');
+const { formatDateOnly } = require('./dateOnly');
+
+/** Ba kết quả của phép so giờ server với cửa sổ nhận phòng của suất (CI-30). */
+const TRANG_THAI_CUA_SO = {
+  TRONG: 'TRONG_CUA_SO',
+  CHUA_TOI: 'CHUA_TOI',
+  QUA_GIO_RA: 'QUA_GIO_RA',
+};
 
 /** Tách `YYYY-MM-DD` + `HH:MM` thành `Date` giờ địa phương; sai ⇒ `null`. */
 function docMoc(ngay, gio) {
@@ -88,6 +100,91 @@ function canhBaoThoiGian({ batDau = null, bayGio = new Date(), phutQuaGio = CI_Q
 
   const tre = -lechPhut;
   return { som_gio: null, qua_gio: tre > phutQuaGio ? tre : null };
+}
+
+/** `Date` / chuỗi `timestamp` → `Date`; rỗng hoặc sai ⇒ `null`. */
+function docMocThoiDiem(value) {
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value;
+  if (!value) return null;
+  const date = new Date(String(value).replace(' ', 'T'));
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+/**
+ * Một mốc thời gian → `HH:MM DD/MM/YYYY` (giờ địa phương của server) cho câu báo lỗi.
+ * Rỗng/sai ⇒ `''`.
+ *
+ * @param {Date|string|null} value
+ * @returns {string}
+ */
+function moTaMoc(value) {
+  const moc = docMocThoiDiem(value);
+  if (!moc) return '';
+  const hai = (so) => String(so).padStart(2, '0');
+  return `${hai(moc.getHours())}:${hai(moc.getMinutes())} ${hai(moc.getDate())}/${hai(
+    moc.getMonth() + 1
+  )}/${moc.getFullYear()}`;
+}
+
+/**
+ * So **giờ server** với cửa sổ nhận phòng `[bắt đầu, kết thúc)` — CI-30.
+ *
+ * Thiếu một đầu mút (dữ liệu cũ/khung giờ sai) ⇒ `TRONG_CUA_SO`: không đủ dữ liệu để chặn,
+ * tránh khoá oan lượt nhận phòng hợp lệ.
+ *
+ * @param {Date|string|null} batDau mốc sớm nhất của suất
+ * @param {Date|string|null} ketThuc mốc muộn nhất của suất
+ * @param {Date} [bayGio] giờ server
+ * @returns {{batDau:Date|null, ketThuc:Date|null,
+ *   trang_thai:'TRONG_CUA_SO'|'CHUA_TOI'|'QUA_GIO_RA'}}
+ */
+function trangThaiCuaSo(batDau, ketThuc, bayGio = new Date()) {
+  const tu = docMocThoiDiem(batDau);
+  const den = docMocThoiDiem(ketThuc);
+  const now = docMocThoiDiem(bayGio) || new Date();
+
+  if (!tu || !den) {
+    return { batDau: tu, ketThuc: den, trang_thai: TRANG_THAI_CUA_SO.TRONG };
+  }
+  if (now < tu) {
+    return { batDau: tu, ketThuc: den, trang_thai: TRANG_THAI_CUA_SO.CHUA_TOI };
+  }
+  if (now >= den) {
+    return { batDau: tu, ketThuc: den, trang_thai: TRANG_THAI_CUA_SO.QUA_GIO_RA };
+  }
+  return { batDau: tu, ketThuc: den, trang_thai: TRANG_THAI_CUA_SO.TRONG };
+}
+
+/**
+ * Cửa sổ nhận phòng của **một suất**: sớm nhất là `MIN(pdd_ngay + kg_checkin)`, muộn nhất là
+ * `MAX(pdd_ngay + kg_checkout)` (khung qua đêm cộng 1 ngày) trên **mọi dòng** của suất —
+ * không chỉ khung giờ của ô đang xem (CI-30).
+ *
+ * Suất nhiều khung cách quãng (Sáng 1 06:30–08:30, Sáng 2 09:00–11:00) thì khoảng giữa vẫn
+ * nằm trong cửa sổ: khách đã tới trong ngày vẫn nhận được phòng.
+ *
+ * @param {Array<{pdd_ngay?:Date|string, kg_checkin?:string, kg_checkout?:string,
+ *   ngay?:string, gio_vao?:string, gio_ra?:string}>} rows
+ * @param {Date} [bayGio]
+ * @returns {{batDau:Date|null, ketThuc:Date|null,
+ *   trang_thai:'TRONG_CUA_SO'|'CHUA_TOI'|'QUA_GIO_RA'}}
+ */
+function cuaSoNhanPhong(rows = [], bayGio = new Date()) {
+  let tu = null;
+  let den = null;
+
+  for (const row of rows) {
+    const moc = mocKhungGio(
+      formatDateOnly(row?.pdd_ngay ?? row?.ngay ?? ''),
+      row?.kg_checkin ?? row?.gio_vao,
+      row?.kg_checkout ?? row?.gio_ra
+    );
+    if (!moc) continue;
+    if (!tu || moc.batDau < tu) tu = moc.batDau;
+    if (!den || moc.ketThuc > den) den = moc.ketThuc;
+  }
+
+  return trangThaiCuaSo(tu, den, bayGio);
 }
 
 /**
@@ -185,4 +282,14 @@ function gomPhongVatLy(rows = [], khachRows = []) {
   return [...theoSuat.values()];
 }
 
-module.exports = { mocKhungGio, chongNhau, canhBaoThoiGian, toKhachItem, gomPhongVatLy };
+module.exports = {
+  TRANG_THAI_CUA_SO,
+  mocKhungGio,
+  chongNhau,
+  canhBaoThoiGian,
+  moTaMoc,
+  trangThaiCuaSo,
+  cuaSoNhanPhong,
+  toKhachItem,
+  gomPhongVatLy,
+};

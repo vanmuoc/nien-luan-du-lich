@@ -153,6 +153,27 @@ const KhachSanModel = {
     );
     return rows;
   },
+
+  /** Có khách sạn với mã này không? Dùng để chặn bộ lọc thống kê của sàn. */
+  exists: async (ksMa) => {
+    const { rows } = await db.query('SELECT 1 AS co FROM khachsan WHERE ks_ma = $1', [ksMa]);
+    return rows.length > 0;
+  },
+
+  /**
+   * Bảng tra cứu **mọi** khách sạn (mã + tên) cho bộ lọc thống kê của sàn.
+   * `LIMIT` cứng để dropdown không phình (§6.5, FE-PAG-04).
+   */
+  getLookupAll: async () => {
+    const { rows } = await db.query(
+      `SELECT ks_ma AS ma, ks_ten AS ten
+         FROM khachsan
+        ORDER BY ks_ten ASC, ks_ma ASC
+        LIMIT $1`,
+      [LOOKUP_LIMIT]
+    );
+    return rows;
+  },
 };
 
 module.exports = KhachSanModel;

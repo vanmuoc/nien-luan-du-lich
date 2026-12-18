@@ -8,6 +8,7 @@
  */
 
 const { gomPhongVatLy } = require('./checkin');
+const { soLuotConLai } = require('./checkinDvks');
 
 /** `numeric` của PostgreSQL trả về chuỗi ⇒ đổi sang số cho FE (null giữ nguyên). */
 function toNumber(value) {
@@ -55,6 +56,8 @@ function toDonItem(row) {
  *   tránh lộ phí sàn qua Network (chốt 16/12/2026, `SEC`).
  *
  * Màn khách sạn truyền `false`: trả đủ tên/số phòng và cả hai giá để đối soát.
+ * Riêng `phong[].cong_khai` (phòng đã duyệt công khai) chỉ có ở bản khách sạn — dùng để
+ * quyết định có tạo liên kết `/phong/:phongMa` hay không.
  *
  * Thanh toán (UC-KH-THANHTOAN-01): cả hai màn đều thấy `hdks_trangthai_tt` +
  * `hdks_hanthanhtoan` để hiện trạng thái tiền và đếm ngược giữ chỗ. Riêng `hdks_phisan`
@@ -83,7 +86,14 @@ function toDonChiTiet(
     ttd_ten: dau.ttd_ten ?? null,
     phong: phongRows.map((row) => ({
       phong_ma: row.phong_ma,
-      ...(anThongTinNoiBo ? {} : { phong_ten: row.phong_ten, phong_so: row.phong_so }),
+      ...(anThongTinNoiBo
+        ? {}
+        : {
+            phong_ten: row.phong_ten,
+            phong_so: row.phong_so,
+            // Chỉ màn khách sạn: phòng đã duyệt công khai ⇒ mở được `/phong/:phongMa`.
+            cong_khai: row.cong_khai === true,
+          }),
       kg_ma: row.kg_ma,
       kg_ten: row.kg_ten,
       ngay: row.ngay,
@@ -100,7 +110,10 @@ function toDonChiTiet(
       dvks_ma: row.dvks_ma,
       dvks_ten: row.dvks_ten,
       ngay: row.ngay,
-      so_luong: toNumber(row.so_luong) ?? 0,
+      so_luot: toNumber(row.so_luot) ?? 0,
+      da_dung: toNumber(row.da_dung) ?? 0,
+      con_lai: soLuotConLai(row.so_luot, row.da_dung),
+      so_luong: toNumber(row.so_luot) ?? 0,
       dongia: toNumber(row.dongia) ?? 0,
       ...(anThongTinNoiBo ? {} : { giathue: toNumber(row.giathue) ?? 0 }),
       thanh_tien: toNumber(row.thanh_tien) ?? 0,

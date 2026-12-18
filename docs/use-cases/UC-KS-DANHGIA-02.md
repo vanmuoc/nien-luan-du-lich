@@ -38,6 +38,11 @@ Khách sạn đọc được mọi nhận xét khách để lại cho **phòng**
 | `loai` | chuỗi | Không | `phong` / `dichvu` / `vesinh` / `phucvu` / `all` (mặc định) |
 | `sao` | số | Không | `1..5` hoặc `all` |
 | `chua_phan_hoi` | chuỗi | Không | `1`/`true` ⇒ chỉ nhận xét chưa phản hồi |
+| `hdksMa` | chuỗi | Không | mã đơn `^[A-Za-z0-9_]{1,20}$` — chỉ nhận xét **của một đơn**; dùng cho khối nhận xét ở trang chi tiết đơn (`UC-KS-DONHANG-01`). Bỏ trống = toàn khách sạn |
+
+`hdksMa` chỉ **thu hẹp** danh sách: `ks_ma` vẫn lấy từ token (`SEC-10`) nên đơn của khách sạn
+khác trả danh sách rỗng, không lộ dữ liệu. Trang `/hotel/danh-gia` không truyền tham số này nên
+hành vi không đổi.
 
 `PUT /api/danh-gia-ks/:loai/:hdksMa/:maDoiTuong/phan-hoi`
 

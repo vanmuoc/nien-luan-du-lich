@@ -55,16 +55,28 @@ const CHI_TINH = {
   dich_vu: 'dichvu',
 };
 
-function toNhomItem(row, nhom) {
+function toNhomItem(row, nhom, gopSan = false) {
+  const tenGoc = row.ten ?? row.ma;
   return {
     ma: row.ma,
-    ten: row.ten ?? row.ma,
+    // Gộp toàn sàn: mã khu/phòng/danh mục là duy nhất toàn hệ thống nhưng **tên** có thể
+    // trùng giữa các khách sạn ("Khu A"), nên ghép thêm tên khách sạn. Một khách sạn thì
+    // giữ nguyên nhãn như màn của khách sạn. Nhóm `khach_san` đã lấy tên khách sạn làm nhãn
+    // nên không ghép lặp (`TK-15`).
+    ten:
+      gopSan && nhom !== 'khach_san' && row.ks_ten
+        ? `${row.ks_ten} · ${tenGoc}`
+        : tenGoc,
     tong_doanh_thu: toMoney(row.tong_doanh_thu),
     doanh_thu_phong: toMoney(row.doanh_thu_phong),
     doanh_thu_dichvu: toMoney(row.doanh_thu_dichvu),
     phi_san: toMoney(row.phi_san),
     so_hoa_don: toNumber(row.so_hoa_don),
     so_dong: toNumber(row.so_dong_phong) + toNumber(row.so_dong_dich_vu),
+    // Tách riêng để FE không cộng lẫn suất phòng với lượt dịch vụ (2 đơn vị khác nhau).
+    so_luong_phong: toNumber(row.so_luong_phong),
+    so_luong_dich_vu: toNumber(row.so_luong_dich_vu),
+    // `so_luong` giữ cho client cũ đang đọc trường gộp.
     so_luong: toNumber(row.so_luong_phong) + toNumber(row.so_luong_dich_vu),
     chi_tinh: CHI_TINH[nhom] || 'tat_ca',
   };
@@ -73,7 +85,8 @@ function toNhomItem(row, nhom) {
 /**
  * Thống kê doanh thu + bộ lọc nhận xét của khách sạn
  * (UC-KS-THONGKE-01, UC-KS-THONGKE-02). Chỉ đọc.
- * `ksMa` luôn lấy từ token ở controller (`SEC-10`).
+ * `ksMa` lấy từ token ở controller khách sạn (`SEC-10`); route của sàn
+ * (UC-ADM-THONGKE-01) truyền `null` để gộp toàn sàn hoặc mã khách sạn đã chọn.
  */
 const ThongKeKSService = {
   getTongQuan: async (ksMa, query) => {
@@ -98,12 +111,32 @@ const ThongKeKSService = {
       ThongKeKSModel.countTheoNhom(ksMa, query),
     ]);
     return {
-      items: rows.map((row) => toNhomItem(row, query.nhom)),
+      items: rows.map((row) => toNhomItem(row, query.nhom, !ksMa)),
       meta: buildMeta(query, total),
     };
   },
 
-  getBoLocDanhGia: async (ksMa) => ThongKeKSModel.getBoLocDanhGia(ksMa),
+  /**
+   * Bộ lọc của trang thống kê nhận xét. `ksMa = null` ⇒ danh mục của mọi khách sạn,
+   * nhãn kèm tên khách sạn để phân biệt "Khu A" của hai khách sạn khác nhau.
+   */
+  getBoLocDanhGia: async (ksMa) => {
+    const data = await ThongKeKSModel.getBoLocDanhGia(ksMa);
+    if (ksMa) return data;
+
+    const themTenKhachSan = (rows) =>
+      rows.map((row) => ({
+        ...row,
+        ten: row.ks_ten ? `${row.ks_ten} · ${row.ten}` : row.ten,
+      }));
+
+    return {
+      khu: themTenKhachSan(data.khu),
+      phong: themTenKhachSan(data.phong),
+      dich_vu: themTenKhachSan(data.dich_vu),
+      danh_muc_dich_vu: themTenKhachSan(data.danh_muc_dich_vu),
+    };
+  },
 };
 
 module.exports = ThongKeKSService;

@@ -6,9 +6,13 @@ const { AppError } = require('../../shared/errors/AppError');
 const { buildMeta } = require('../../shared/utils/paging');
 const { formatDateOnly } = require('../../shared/utils/dateOnly');
 const {
+  TRANG_THAI_CUA_SO,
   mocKhungGio,
   canhBaoThoiGian,
+  cuaSoNhanPhong,
+  moTaMoc,
   toKhachItem,
+  trangThaiCuaSo,
 } = require('../../shared/utils/checkin');
 const {
   TRANG_THAI_SUAT,
@@ -65,8 +69,23 @@ function canhBaoCuaSuat(row) {
   return canhBao;
 }
 
-/** Một dòng danh sách suất → payload FE (§5.1). */
-function toSuatItem(row) {
+/**
+ * Cửa sổ nhận phòng của một dòng danh sách: SQL đã gom sẵn `bat_dau` (sớm nhất) và
+ * `gio_tra` (muộn nhất) trên mọi khung giờ của suất, nên chỉ cần so với giờ server (CI-30).
+ */
+function trangThaiCuaSoSuat(row, bayGio) {
+  return trangThaiCuaSo(row?.nhan_tu ?? row?.bat_dau, row?.nhan_den ?? row?.gio_tra, bayGio);
+}
+
+/**
+ * Một dòng danh sách suất → payload FE (§5.1).
+ *
+ * `nhan_tu` / `nhan_den` = cửa sổ nhận phòng của **cả suất** (`bat_dau` / `gio_tra` do SQL gom);
+ * `nhan_duoc` = giờ server đang nằm trong cửa sổ đó, `ly_do_khoa` nêu lý do khi bị khoá
+ * (`CHUA_TOI` / `QUA_GIO_RA` / `null`) — `CI-30`.
+ */
+function toSuatItem(row, bayGio = new Date()) {
+  const cuaSo = trangThaiCuaSoSuat(row, bayGio);
   return {
     hdks_ma: row.hdks_ma,
     don_vi: Number(row.pdd_donvi),
@@ -81,6 +100,10 @@ function toSuatItem(row) {
     co_hom_nay: row.co_hom_nay === true,
     bat_dau: row.bat_dau ?? null,
     gio_tra: row.gio_tra ?? null,
+    nhan_tu: row.nhan_tu ?? row.bat_dau ?? null,
+    nhan_den: row.nhan_den ?? row.gio_tra ?? null,
+    nhan_duoc: cuaSo.trang_thai === TRANG_THAI_CUA_SO.TRONG,
+    ly_do_khoa: cuaSo.trang_thai === TRANG_THAI_CUA_SO.TRONG ? null : cuaSo.trang_thai,
     tre_gio: Number(row.tre_gio) || 0,
     khung_gio: Array.isArray(row.khung_gio) ? row.khung_gio : [],
     // Danh sách lễ tân chỉ trả **tên người đại diện** + cờ đã khai, không trả giấy tờ (CI-25).
@@ -147,7 +170,7 @@ const CheckinKSService = {
     ]);
 
     return {
-      items: rows.map(toSuatItem),
+      items: rows.map((row) => toSuatItem(row, bayGio)),
       meta: {
         ...buildMeta(boLoc, total),
         ngay,
@@ -161,6 +184,7 @@ const CheckinKSService = {
   /**
    * Nhận phòng một hay nhiều suất của **một** đơn (CI-11), kèm khách lưu trú của từng suất.
    * Mọi bước kiểm và ghi nằm trong cùng transaction: một suất/khách lỗi ⇒ không ghi gì.
+   * Ngoài **cửa sổ nhận phòng** của suất (sớm hơn giờ vào / bằng-quá giờ trả) ⇒ `409` (CI-30).
    *
    * @param {string} ksMa
    * @param {string} hdksMa
@@ -224,6 +248,32 @@ const CheckinKSService = {
         );
       }
 
+      // Cửa sổ nhận phòng: chỉ nhận từ mốc vào **sớm nhất** tới **trước** mốc trả muộn nhất của
+      // suất (tính trên mọi khung giờ của suất, kể cả khung qua đêm) — CI-30. Không cho nhận
+      // sớm và không cho nhận sau giờ trả; tính bằng giờ server, không nhận giờ từ client.
+      const bayGioNhan = new Date();
+      for (const item of body.suat) {
+        const cuaSo = cuaSoNhanPhong(theoDonVi.get(item.donVi) || [], bayGioNhan);
+        if (cuaSo.trang_thai === TRANG_THAI_CUA_SO.CHUA_TOI) {
+          throw new AppError(
+            'CONFLICT',
+            409,
+            `Suất ${item.donVi} của đơn ${hdksMa}: chưa tới giờ nhận phòng (từ ${moTaMoc(
+              cuaSo.batDau
+            )})`
+          );
+        }
+        if (cuaSo.trang_thai === TRANG_THAI_CUA_SO.QUA_GIO_RA) {
+          throw new AppError(
+            'CONFLICT',
+            409,
+            `Suất ${item.donVi} của đơn ${hdksMa}: đã quá giờ trả phòng (${moTaMoc(
+              cuaSo.ketThuc
+            )}), không nhận phòng được`
+          );
+        }
+      }
+
       // Chỉ chặn khi phòng vật lý đang bị **đơn khác** đã thanh toán, chưa huỷ chiếm chồng giờ.
       const chonSet = new Set(body.suat.map((item) => item.donVi));
       const trungPhong = await CheckinKSModel.getSuatTrungPhong(client, hdksMa);
@@ -261,17 +311,16 @@ const CheckinKSService = {
           toCheckinItem(row, khachTheoSuat.get(Number(row.pdd_donvi)) || [])
         );
 
-      // Cảnh báo chỉ để hiển thị, không chặn (CI-09).
+      // Cảnh báo chỉ để hiển thị, không chặn (CI-09). `SOM_GIO` **không còn sinh ra** vì lượt
+      // nhận phòng ngoài cửa sổ đã bị chặn `409` (CI-30).
       const canhBao = [];
       for (const item of body.suat) {
         const rows = theoDonVi.get(item.donVi) || [];
-        const { som_gio: somGio, qua_gio: quaGio } = canhBaoThoiGian({
+        const { qua_gio: quaGio } = canhBaoThoiGian({
           batDau: mocSomNhat(rows),
           bayGio,
         });
-        if (somGio) {
-          canhBao.push({ don_vi: item.donVi, loai: CANH_BAO_SUAT.SOM_GIO, so_phut: somGio });
-        } else if (quaGio) {
+        if (quaGio) {
           canhBao.push({ don_vi: item.donVi, loai: CANH_BAO_SUAT.QUA_GIO, so_phut: quaGio });
         }
 

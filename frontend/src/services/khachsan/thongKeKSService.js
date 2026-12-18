@@ -21,5 +21,6 @@ export const thongKeKSService = {
     axiosClient.get('/thong-ke-ks/doanh-thu/theo-nhom', { params }).then(unwrapPage),
 
   /** `{ khu, phong, dich_vu, danh_muc_dich_vu }` cho bộ lọc trang thống kê nhận xét. */
-  getBoLocDanhGia: () => axiosClient.get('/thong-ke-ks/loc-danh-gia').then(unwrap),
+  getBoLocDanhGia: (params) =>
+    axiosClient.get('/thong-ke-ks/loc-danh-gia', { params }).then(unwrap),
 };

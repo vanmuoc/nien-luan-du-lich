@@ -4,11 +4,29 @@
  * UC-KS-THONGKE-02). Không đọc DB, không đọc `req/res` (BE-SV-01).
  */
 
-/** Cách tính tiền của một dòng hóa đơn (`TK-03`). */
-const CHE_DO_DOANH_THU = ['ks_nhan', 'khach_tra', 'sau_phi'];
+/**
+ * Cách tính tiền của một dòng hóa đơn (`TK-03`). Chỉ có **hai** cách:
+ * - `ks_nhan`   = `SUM(giathue × SL)` = khách sạn **thực nhận sau khi trả phí sàn**
+ *   (khách chuyển `dongia` vào tài khoản khách sạn, sàn thu lại `dongia − giathue`);
+ * - `khach_tra` = `SUM(dongia × SL)` = số tiền khách đã chuyển.
+ * KHÔNG có cách thứ ba "sau phí sàn": nó chính là `ks_nhan`, trừ thêm lần nữa là trừ hai lần.
+ */
+const CHE_DO_DOANH_THU = ['ks_nhan', 'khach_tra'];
 const TRANG_THAI_DOANH_THU = ['da_tt', 'chua_tt', 'tat_ca'];
+
+/** Alias cũ → giá trị hiện hành; giữ để link/bookmark cũ không trả `422` (`TK-03`). */
+const ALIAS_CHE_DO = {
+  khach_san_nhan: 'ks_nhan',
+  sau_phi: 'ks_nhan',
+};
 const NHOM_THOI_GIAN = ['ngay', 'thang', 'nam'];
+/**
+ * Các chiều phân tích của bảng theo nhóm (`TK-07`, `TK-15`). `khach_san` chỉ có nghĩa
+ * khi gộp toàn sàn (màn quản trị); màn khách sạn không vẽ lựa chọn này nhưng API vẫn
+ * nhận và trả đúng một dòng của chính khách sạn đó.
+ */
 const NHOM_DOANH_THU = [
+  'khach_san',
   'khu',
   'danh_muc_phong',
   'loai_phong',
@@ -79,6 +97,7 @@ function laNgayHopLe(value) {
 
 module.exports = {
   CHE_DO_DOANH_THU,
+  ALIAS_CHE_DO,
   TRANG_THAI_DOANH_THU,
   NHOM_THOI_GIAN,
   NHOM_DOANH_THU,

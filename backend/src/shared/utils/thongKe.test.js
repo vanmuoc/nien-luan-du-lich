@@ -2,6 +2,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
+  CHE_DO_DOANH_THU,
+  ALIAS_CHE_DO,
   toMoney,
   toNumber,
   toDiem,
@@ -9,6 +11,12 @@ const {
   nhanKy,
   laNgayHopLe,
 } = require('./thongKe');
+
+test('CHE_DO_DOANH_THU: chỉ 2 cách tính, `sau_phi` chỉ còn là alias của `ks_nhan`', () => {
+  assert.deepEqual(CHE_DO_DOANH_THU, ['ks_nhan', 'khach_tra']);
+  assert.equal(ALIAS_CHE_DO.sau_phi, 'ks_nhan');
+  assert.equal(ALIAS_CHE_DO.khach_san_nhan, 'ks_nhan');
+});
 
 test('toMoney: làm tròn về đồng, null/NaN thành 0', () => {
   assert.equal(toMoney('150000.4'), 150000);

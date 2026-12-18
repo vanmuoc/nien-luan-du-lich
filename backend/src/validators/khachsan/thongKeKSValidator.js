@@ -4,6 +4,7 @@ const { parsePaging } = require('../../shared/utils/paging');
 const { formatDateOnly } = require('../../shared/utils/dateOnly');
 const {
   CHE_DO_DOANH_THU,
+  ALIAS_CHE_DO,
   TRANG_THAI_DOANH_THU,
   NHOM_THOI_GIAN,
   NHOM_DOANH_THU,
@@ -57,7 +58,9 @@ function docKhoangNgay(query, errors) {
 function docCheDo(raw) {
   const value = str(raw);
   if (!value) return 'ks_nhan';
-  const alias = value === 'khach_san_nhan' ? 'ks_nhan' : value;
+  // `khach_san_nhan` và `sau_phi` là tên cũ; `sau_phi` nay **chính là** `ks_nhan`
+  // (trước đây trừ phí sàn lần thứ hai nên thấp hơn thực nhận - `TK-03`).
+  const alias = ALIAS_CHE_DO[value] || value;
   return CHE_DO_DOANH_THU.includes(alias) ? alias : null;
 }
 

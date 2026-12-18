@@ -53,7 +53,21 @@ WITH dong AS (
          c.cko_luc,
          c.cko_ghi_chu,
          kk.khach_dai_dien,
-         kk.so_khach_khai
+         kk.so_khach_khai,
+         -- Cửa sổ nhận phòng của **cả suất** (CI-30): min giờ vào → max giờ trả trên **mọi** dòng
+         -- của suất, không chỉ dòng thuộc ngày đang xem (đơn nhiều đêm vẫn đúng mốc cuối).
+         (SELECT min(x.pdd_ngay + kgx.kg_checkin)
+            FROM phong_da_dat x
+            JOIN phong_khung_gio kgx ON kgx.kg_ma = x.kg_ma
+           WHERE x.hdks_ma = d.hdks_ma
+             AND x.pdd_donvi = d.pdd_donvi) AS nhan_tu,
+         (SELECT max(x.pdd_ngay + kgx.kg_checkout
+                     + CASE WHEN kgx.kg_checkout <= kgx.kg_checkin
+                            THEN interval '1 day' ELSE interval '0' END)
+            FROM phong_da_dat x
+            JOIN phong_khung_gio kgx ON kgx.kg_ma = x.kg_ma
+           WHERE x.hdks_ma = d.hdks_ma
+             AND x.pdd_donvi = d.pdd_donvi) AS nhan_den
     FROM phong_da_dat d
     JOIN phong p ON p.phong_ma = d.phong_ma
     LEFT JOIN LATERAL (
@@ -115,6 +129,9 @@ suat AS (
          max(dong.cko_ghi_chu) AS cko_ghi_chu,
          max(dong.khach_dai_dien) AS khach_dai_dien,
          max(dong.so_khach_khai) AS so_khach_khai,
+         -- Giống nhau ở mọi dòng của suất; gom bằng max cho hợp lệ GROUP BY.
+         max(dong.nhan_tu) AS nhan_tu,
+         max(dong.nhan_den) AS nhan_den,
          bool_or(dong.pdd_ngay = $2::date) AS co_hom_nay,
          min(dong.pdd_ngay + dong.kg_checkin) AS bat_dau,
          max(dong.pdd_ngay + dong.kg_checkout

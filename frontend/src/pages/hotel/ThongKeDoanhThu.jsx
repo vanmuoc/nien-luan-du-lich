@@ -5,6 +5,9 @@ import {
   useDoanhThuTheoThoiGian,
   useDoanhThuTheoNhom,
 } from '../../hooks/useThongKeDoanhThu';
+import { thongKeKSService } from '../../services/khachsan/thongKeKSService';
+import { thongKeSanService } from '../../services/san/thongKeSanService';
+import ChonKhachSan from '../../components/thongke/ChonKhachSan';
 import Pagination from '../../components/common/Pagination';
 import {
   O_LOC,
@@ -19,7 +22,6 @@ import {
   Bang,
   Th,
   Td,
-  CanhBao,
 } from '../../components/thongke/ThongKeUI';
 
 /** `Date` → `YYYY-MM-DD` theo giờ máy (không dùng toISOString). */
@@ -35,19 +37,14 @@ const dauThang = () => {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
 };
 
-/** Ba cách tính tiền của một dòng hóa đơn (`TK-03`). */
+/** Hai cách tính tiền của một dòng hóa đơn (`TK-03`). */
 const CHE_DO = [
-  { value: 'ks_nhan', label: 'Khách sạn nhận' },
+  { value: 'ks_nhan', label: 'Thực nhận sau phí' },
   { value: 'khach_tra', label: 'Khách trả' },
-  { value: 'sau_phi', label: 'Sau phí sàn' },
 ];
 
-/** Trạng thái hóa đơn được tính (`TK-04`). */
-const TRANG_THAI = [
-  { value: 'da_tt', label: 'Đã thanh toán' },
-  { value: 'chua_tt', label: 'Chưa thanh toán' },
-  { value: 'tat_ca', label: 'Tất cả' },
-];
+/** Chỉ hóa đơn đã thanh toán được tính (`TK-04`). */
+const NHAN_TRANG_THAI = 'Chỉ tính hóa đơn đã thanh toán';
 
 const NHOM_THOI_GIAN = [
   { value: 'ngay', label: 'Theo ngày' },
@@ -64,7 +61,11 @@ const NHOM_PHAN_TICH = [
   { value: 'dich_vu', label: 'Dịch vụ' },
 ];
 
+/** Màn sàn có thêm chiều “Khách sạn”: mỗi khách sạn một dòng (`TK-15`). */
+const NHOM_PHAN_TICH_SAN = [{ value: 'khach_san', label: 'Khách sạn' }, ...NHOM_PHAN_TICH];
+
 const CHI_TINH = {
+  khach_san: 'Tất cả dòng phòng + dịch vụ',
   khu: 'Tất cả dòng phòng + dịch vụ',
   danh_muc_phong: 'Chỉ dòng phòng',
   loai_phong: 'Chỉ dòng phòng',
@@ -73,31 +74,38 @@ const CHI_TINH = {
   dich_vu: 'Chỉ dòng dịch vụ',
 };
 
-const locBanDau = () => ({
+const locBanDau = (laSan = false) => ({
   tuNgay: dauThang(),
   denNgay: homNay(),
   cheDo: 'ks_nhan',
   trangThai: 'da_tt',
+  ...(laSan ? { ksMa: '' } : {}),
 });
 
 /**
- * Thống kê doanh thu của khách sạn (UC-KS-THONGKE-01).
+ * Thống kê doanh thu của khách sạn (UC-KS-THONGKE-01) và của sàn
+ * (UC-ADM-THONGKE-01 — `laSan`, dùng lại đúng giao diện, thêm bộ lọc khách sạn).
  *
- * Chỉ đọc. Số liệu tính trên dòng hóa đơn theo 3 cách (khách sạn nhận / khách trả /
- * sau phí sàn) và 3 trạng thái thanh toán. Mốc thời gian là ngày khách thanh toán,
- * đơn chưa thanh toán lấy ngày lập hóa đơn. Hai bảng đều phân trang phía server.
+ * Chỉ đọc. Số liệu tính trên dòng hóa đơn theo 2 cách (thực nhận sau phí / khách trả)
+ * của hóa đơn **đã thanh toán**. Mốc thời gian là ngày khách thanh toán. Hai bảng đều
+ * phân trang phía server.
+ *
+ * `boLocKhachSan` do trang admin truyền vào (kết quả `useKhachSanLoc`); trang khách sạn
+ * không truyền nên không gọi API danh sách khách sạn.
  */
-const ThongKeDoanhThu = () => {
-  const [boLoc, setBoLoc] = useState(locBanDau);
-  const [nhap, setNhap] = useState(locBanDau);
+const ThongKeDoanhThu = ({ laSan = false, boLocKhachSan }) => {
+  const nguon = laSan ? thongKeSanService : thongKeKSService;
+
+  const [boLoc, setBoLoc] = useState(() => locBanDau(laSan));
+  const [nhap, setNhap] = useState(() => locBanDau(laSan));
   const [loiNhap, setLoiNhap] = useState('');
   const [nhomThoiGian, setNhomThoiGian] = useState('ngay');
   const [nhomPhanTich, setNhomPhanTich] = useState('khu');
 
-  const tongQuan = useDoanhThuTongQuan(boLoc);
+  const tongQuan = useDoanhThuTongQuan(boLoc, nguon);
 
-  const thoiGian = useDoanhThuTheoThoiGian({ ...boLoc, nhom: nhomThoiGian });
-  const theoNhom = useDoanhThuTheoNhom({ ...boLoc, nhom: nhomPhanTich });
+  const thoiGian = useDoanhThuTheoThoiGian({ ...boLoc, nhom: nhomThoiGian }, nguon);
+  const theoNhom = useDoanhThuTheoNhom({ ...boLoc, nhom: nhomPhanTich }, nguon);
 
   const doiNhap = (field, value) => setNhap((cu) => ({ ...cu, [field]: value }));
 
@@ -132,7 +140,10 @@ const ThongKeDoanhThu = () => {
   };
 
   const data = tongQuan.data || {};
-  const dangTaiTongQuan = tongQuan.loading && !tongQuan.data;
+  // Trong lúc tải, thẻ không giữ số của bộ lọc trước; khi lỗi không hiện `0 đ` giả.
+  const theTien = (value) => (tongQuan.loading ? '…' : tongQuan.error ? '—' : tien(value));
+  const theSo = (value) =>
+    tongQuan.loading ? '…' : tongQuan.error ? '—' : Number(value) || 0;
 
   return (
     <div className="min-h-dvh w-full overflow-y-auto bg-background p-4 sm:p-6">
@@ -142,7 +153,8 @@ const ThongKeDoanhThu = () => {
             Thống kê doanh thu
           </h1>
           <p className="mt-1 text-body-sm text-on-surface-variant">
-            Theo ngày khách thanh toán; đơn chưa thanh toán lấy ngày lập hóa đơn. Đơn vị: đồng.
+            Theo ngày khách thanh toán. Đơn vị: đồng.
+            {laSan ? ' Chọn “Tất cả khách sạn” để xem toàn sàn.' : ''}
           </p>
         </div>
 
@@ -150,7 +162,11 @@ const ThongKeDoanhThu = () => {
           onSubmit={apDung}
           className="rounded-2xl border border-outline-variant/70 bg-surface-container-lowest p-4"
         >
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <div
+            className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${
+              laSan ? 'xl:grid-cols-3 3xl:grid-cols-5' : 'xl:grid-cols-4'
+            }`}
+          >
             <label className="min-w-0">
               <span className={NHAN_LOC}>Từ ngày</span>
               <input
@@ -171,20 +187,21 @@ const ThongKeDoanhThu = () => {
                 className={O_LOC}
               />
             </label>
-            <label className="min-w-0">
+            {laSan ? (
+              <ChonKhachSan
+                giaTri={nhap.ksMa || ''}
+                onChange={(value) => doiNhap('ksMa', value)}
+                danhSach={boLocKhachSan?.data || []}
+                loading={boLocKhachSan?.loading}
+                error={boLocKhachSan?.error}
+              />
+            ) : null}
+            <div className="min-w-0">
               <span className={NHAN_LOC}>Trạng thái hóa đơn</span>
-              <select
-                value={nhap.trangThai}
-                onChange={(event) => doiNhap('trangThai', event.target.value)}
-                className={O_LOC}
-              >
-                {TRANG_THAI.map((item) => (
-                  <option key={item.value} value={item.value}>
-                    {item.label}
-                  </option>
-                ))}
-              </select>
-            </label>
+              <p className="flex min-h-11 items-center rounded-lg border border-outline-variant bg-surface-container-low px-3 text-sm text-on-surface-variant">
+                {NHAN_TRANG_THAI}
+              </p>
+            </div>
             <div className="flex min-w-0 items-end">
               <button
                 type="submit"
@@ -200,7 +217,7 @@ const ThongKeDoanhThu = () => {
 
           <fieldset className="mt-4 min-w-0">
             <legend className={NHAN_LOC}>Cách tính doanh thu</legend>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               {CHE_DO.map((item) => (
                 <button
                   key={item.value}
@@ -226,8 +243,8 @@ const ThongKeDoanhThu = () => {
           ) : null}
 
           <p className="mt-3 text-xs text-on-surface-variant">
-            “Khách sạn nhận” = giá thuê × số lượng; “Khách trả” = đơn giá × số lượng;
-            “Sau phí sàn” = khách sạn nhận − phí sàn.
+            “Khách trả” = đơn giá × số lượng (tiền khách chuyển vào tài khoản khách sạn);
+            “Thực nhận sau phí” = giá thuê × số lượng (phần khách sạn giữ lại sau khi trả phí sàn).
           </p>
         </form>
 
@@ -235,45 +252,36 @@ const ThongKeDoanhThu = () => {
           <LoiKhoi message={tongQuan.error.message} onRetry={tongQuan.reload} />
         ) : null}
 
-        {data.tam_tinh ? (
-          <CanhBao>
-            Số liệu đang là <strong>tạm tính</strong> vì gồm hóa đơn chưa thanh toán.
-            {boLoc.trangThai === 'tat_ca'
-              ? ' Hóa đơn đã hoàn tiền không được tính vào doanh thu.'
-              : ''}
-          </CanhBao>
-        ) : null}
-
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 3xl:grid-cols-5">
           <TheSoLieu
             nhan="Tổng doanh thu"
             icon="payments"
             noiBat
-            giaTri={dangTaiTongQuan ? '…' : tien(data.tong_doanh_thu)}
+            giaTri={theTien(data.tong_doanh_thu)}
             ghiChu={CHE_DO.find((item) => item.value === boLoc.cheDo)?.label}
           />
           <TheSoLieu
             nhan="Doanh thu phòng"
             icon="bed"
-            giaTri={dangTaiTongQuan ? '…' : tien(data.doanh_thu_phong)}
+            giaTri={theTien(data.doanh_thu_phong)}
             ghiChu={`${Number(data.so_dong_phong) || 0} dòng phòng`}
           />
           <TheSoLieu
             nhan="Doanh thu dịch vụ"
             icon="room_service"
-            giaTri={dangTaiTongQuan ? '…' : tien(data.doanh_thu_dichvu)}
+            giaTri={theTien(data.doanh_thu_dichvu)}
             ghiChu={`${Number(data.so_dong_dich_vu) || 0} dòng dịch vụ`}
           />
           <TheSoLieu
             nhan="Phí sàn"
             icon="percent"
-            giaTri={dangTaiTongQuan ? '…' : tien(data.phi_san)}
-            ghiChu="Chênh lệch khách trả − khách sạn nhận"
+            giaTri={theTien(data.phi_san)}
+            ghiChu="Chênh lệch khách trả − thực nhận"
           />
           <TheSoLieu
             nhan="Số hóa đơn"
             icon="receipt_long"
-            giaTri={dangTaiTongQuan ? '…' : Number(data.so_hoa_don) || 0}
+            giaTri={theSo(data.so_hoa_don)}
             ghiChu={`${boLoc.tuNgay} → ${boLoc.denNgay}`}
           />
         </div>
@@ -371,7 +379,7 @@ const ThongKeDoanhThu = () => {
                 onChange={(event) => doiNhomPhanTich(event.target.value)}
                 className={O_LOC}
               >
-                {NHOM_PHAN_TICH.map((item) => (
+                {(laSan ? NHOM_PHAN_TICH_SAN : NHOM_PHAN_TICH).map((item) => (
                   <option key={item.value} value={item.value}>
                     {item.label}
                   </option>
@@ -388,7 +396,7 @@ const ThongKeDoanhThu = () => {
             <RongKhoi>Chưa có dữ liệu cho nhóm đã chọn.</RongKhoi>
           ) : (
             <>
-              <Bang minWidthClass="min-w-[58rem]">
+              <Bang minWidthClass="min-w-[64rem]">
                 <thead>
                   <tr className="bg-surface-container-low">
                     <Th dau>Nhóm</Th>
@@ -397,7 +405,8 @@ const ThongKeDoanhThu = () => {
                     <Th canPhai>Doanh thu dịch vụ</Th>
                     <Th canPhai>Phí sàn</Th>
                     <Th canPhai>Số hóa đơn</Th>
-                    <Th canPhai>Số lượng</Th>
+                    <Th canPhai>Suất phòng</Th>
+                    <Th canPhai>Lượt dịch vụ</Th>
                   </tr>
                 </thead>
                 <tbody>
@@ -416,7 +425,8 @@ const ThongKeDoanhThu = () => {
                       <Td canPhai>{tien(row.doanh_thu_dichvu)}</Td>
                       <Td canPhai>{tien(row.phi_san)}</Td>
                       <Td canPhai>{row.so_hoa_don}</Td>
-                      <Td canPhai>{row.so_luong}</Td>
+                      <Td canPhai>{row.so_luong_phong}</Td>
+                      <Td canPhai>{row.so_luong_dich_vu}</Td>
                     </tr>
                   ))}
                 </tbody>

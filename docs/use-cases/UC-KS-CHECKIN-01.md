@@ -61,6 +61,8 @@ Mỗi khách lưu trú được khai **đủ thông tin lưu trú** ngay khi nh�
 
 `soKhach` **không** còn là trường vào: server đặt `cki_so_khach` = `suat[].khach.length` (`CI-21`). Gửi kèm `soKhach` cũng bị bỏ qua.
 
+Thời điểm nhận **không** gửi từ client: server so **giờ server** với cửa sổ `[nhan_tu, nhan_den)` của từng suất; ngoài cửa sổ ⇒ `409` (E19, `CI-30`).
+
 `hdksMa` trên URL: `^[A-Za-z0-9_]{1,10}$` (`validateHdksMa` đang có).
 
 ### 4.3. Một khách lưu trú (`suat[].khach[]`, `PUT .../khach`)
@@ -116,6 +118,10 @@ Nhận cả camelCase và snake_case ở biên validator; payload trả về lu�
       "co_hom_nay": true,
       "bat_dau": "2026-12-18T06:30:00.000Z",
       "gio_tra": "2026-12-18T08:30:00.000Z",
+      "nhan_tu": "2026-12-18T06:30:00.000Z",
+      "nhan_den": "2026-12-18T08:30:00.000Z",
+      "nhan_duoc": true,
+      "ly_do_khoa": null,
       "tre_gio": 0,
       "khung_gio": [
         {
@@ -170,6 +176,7 @@ Quy ước:
 - `khung_gio` là **mọi** khung giờ/ngày của suất trong ngày xem (kể cả khung qua đêm của hôm qua còn trong phòng — `CI-08`), sắp theo `ngay`, `gio_vao`.
 - `bat_dau` = mốc sớm nhất trong các khung giờ trên (dùng để xếp hạng + hiện giờ hẹn); `null` khi suất chỉ còn phần qua đêm của hôm qua mà không có khung giờ nào hôm nay.
 - `gio_tra` = mốc trả muộn nhất `MAX(pdd_ngay + kg_checkout)`, khung qua đêm cộng 1 ngày; `tre_gio` = số phút đã quá `gio_tra` khi suất còn `DANG_O` (0 khi chưa tới giờ hoặc đã trả) — `CI-18`.
+- `nhan_tu` / `nhan_den` = **cửa sổ nhận phòng** của suất (`CI-30`), khoảng nửa mở `[nhan_tu, nhan_den)`, tính trên **mọi dòng** của suất (đơn nhiều đêm lấy mốc đêm đầu → đêm cuối nên không bị khoá sớm ở đêm giữa); suất gói trong một ngày thì trùng `bat_dau`/`gio_tra`. `nhan_duoc` = giờ server đang nằm trong cửa sổ; `ly_do_khoa` ∈ `CHUA_TOI` (chưa tới `nhan_tu`) | `QUA_GIO_RA` (đã bằng/quá `nhan_den`) | `null` (nhận được). Bốn trường **chỉ để khoá nút + nêu lý do**, không đổi `trang_thai` (`CI-06`) nên nhãn/màu trên bảng giữ nguyên.
 - `canh_bao` của dòng (chỉ để hiển thị): `QUA_GIO` (quá giờ chưa tới), `TRE_GIO` (quá giờ trả), `VUOT_SUC_CHUA` (`so_khach > phong_succhua`), `[]` khi bình thường.
 - `tong_quan` tính trên **toàn bộ** suất sau bộ lọc, không chỉ trang hiện tại; `tong_khach` cộng `checkin.so_khach` của suất đã nhận, kể cả suất đã trả; `da_tra`/`tre_gio` đếm suất đã trả / suất trễ giờ trả.
 - Thứ tự: `QUA_GIO` → `CHO_NHAN` → `GIU_CHO` → `DANG_O` → `DA_TRA`, trong nhóm theo `bat_dau` tăng dần rồi `phong_so`, `hdks_ma`, `don_vi`.
@@ -203,14 +210,14 @@ Quy ước:
       }
     ],
     "canh_bao": [
-      { "don_vi": 1, "loai": "SOM_GIO", "so_phut": 25 }
+      { "don_vi": 1, "loai": "QUA_GIO", "so_phut": 12 }
     ]
   },
   "message": "Đã nhận phòng 1 suất"
 }
 ```
 
-- `canh_bao` của lượt: `SOM_GIO` (nhận sớm hơn `kg_checkin`, kèm `so_phut`), `QUA_GIO` (quá 30 phút sau `kg_checkin`, kèm `so_phut`), `VUOT_SUC_CHUA` (kèm `so_khach`, `suc_chua`) — tính theo **số khách đã khai**, chỉ cảnh báo, **không** chặn (`CI-09`).
+- `canh_bao` của lượt: `QUA_GIO` (quá 30 phút sau `kg_checkin` nhưng vẫn trong cửa sổ nhận phòng, kèm `so_phut`), `VUOT_SUC_CHUA` (kèm `so_khach`, `suc_chua`) — tính theo **số khách đã khai**, chỉ cảnh báo, **không** chặn (`CI-09`). `SOM_GIO` **không còn** vì lượt nhận sớm đã bị `409` (`CI-30`).
 - `luc` là giờ **server** (`now()`), không nhận từ client (`CI-04`).
 
 ### 5.3. `DELETE /api/dat-phong-ks/:hdksMa/checkin/:donVi`
@@ -263,6 +270,8 @@ Thêm **một** khoá `phongVatLy` (chỉ màn khách sạn), mỗi suất kèm 
 
 `don` có thêm `checkin` của **đúng suất** đang xem: `{ luc, so_khach, ghi_chu, khach_dai_dien, da_khai_khach }` hoặc `null`; và `don_vi` để FE hiện “Suất 2”. Ô tra cứu **không** trả danh sách đầy đủ (`CI-25`) — muốn xem/sửa thì mở chi tiết đơn.
 
+`don` còn có **cửa sổ nhận phòng** của suất (`CI-30`, `TON-26`): `nhan_tu` (mốc sớm nhất), `nhan_den` (mốc muộn nhất), `nhan_duoc` (giờ server đang trong cửa sổ), `ly_do_khoa` ∈ `CHUA_TOI` | `QUA_GIO_RA` | `null` — tính trên **mọi khung giờ của suất** (min giờ vào → max giờ trả, khung qua đêm cộng 1 ngày), không phải chỉ khung giờ của ô đang xem. Panel dùng bốn trường này để **khoá nút Nhận phòng** + nêu lý do; `nhan_trang_thai`/`tre_phut` giữ nguyên.
+
 ### 5.6. `PUT /api/dat-phong-ks/:hdksMa/checkin/:donVi/khach`
 
 ```json
@@ -296,8 +305,8 @@ Thêm **một** khoá `phongVatLy` (chỉ màn khách sạn), mỗi suất kèm 
    Cùng bộ hộp thoại + handler này còn dùng ở `/hotel/tra-cuu-phong` (`UC-KS-TRACUU-01`, `TON-22`/`TON-23`): chế độ **Danh sách suất** và khối **Thao tác lễ tân** trong panel chi tiết ô mở nhận/trả ngay tại đó, cùng gọi `GET /api/le-tan` và bốn endpoint ghi bên dưới. **Hai màn chạy song song**, sửa một màn không được đổi giao diện màn kia.
 2. FE gọi `GET /api/le-tan`. BE: quét đơn quá hạn (`huyDonQuaHan`, lỗi chỉ `console.warn`) → dựng danh sách suất của ngày (gồm suất qua đêm của hôm qua còn trong phòng) → suy trạng thái bằng giờ server → lọc → đếm + tổng quan → phân trang.
 3. FE vẽ thẻ tổng quan (tổng suất, đã nhận, chờ nhận, quá giờ, tổng khách), bộ lọc (ngày, khung giờ, trạng thái, tìm kiếm) và bảng suất: phòng, khách + SĐT, khung giờ, số khách thực tế / sức chứa **kèm tên người đại diện**, trạng thái **kèm hai dòng giờ `Nhận HH:MM` / `Trả HH:MM`**, giờ hẹn. Dòng **đã nhận phòng** bấm được để xem khách lưu trú (`CI-29`).
-4. Lễ tân tick các suất **chưa nhận phòng** rồi bấm **Nhận phòng**: hộp thoại nổi giữa vùng nội dung; mỗi suất một danh sách **biểu mẫu khách** (mặc định 1 biểu mẫu trống), nút **Thêm khách** tới `MIN(sức chứa phòng, 20)` — đủ sức chứa thì nút tắt, nhãn `(tối đa N)` (`CI-26`) — mỗi khách một nút **Xoá** (giữ tối thiểu 1); ô **ghi chú** dùng chung; dịch vụ của đơn hiện **chỉ đọc** (không sửa được ở đây).
-5. Bấm **Xác nhận** → FE kiểm nhanh trường bắt buộc (báo ngay khách nào còn thiếu) **và lỗi định dạng** (CCCD 12 chữ số, hộ chiếu 6–12 chữ/số, giấy tờ khác ≥ 3 ký tự, ngày sinh không ở tương lai — `CI-27`: viền đỏ + câu báo dưới ô, không gửi request) rồi mỗi **đơn** trong số suất đã chọn gửi **một** `POST /api/dat-phong-ks/:hdksMa/checkin` (`CI-11`: cùng transaction, một suất/khách lỗi thì cả đơn không ghi). Chọn suất của nhiều đơn thì FE gửi lần lượt từng đơn và báo lỗi riêng từng đơn; đơn nào `422` thì hiện đủ `errors[]` kèm vị trí (`Suất 1 · khách 2: …` — `CI-28`), không chỉ “Dữ liệu không hợp lệ”. Thành công: đóng hộp thoại, tải lại danh sách, hiện cảnh báo (nếu có) bằng dải thông báo nhỏ trên bảng. Hộp thoại đóng **ngay** khi đơn cuối cùng ghi xong (hiệu ứng mờ 200ms; tiêu đề giữ nguyên số suất tới khi mờ hết) và toast `Đã nhận phòng N suất` — có đơn lỗi thì `Đã nhận N suất, M đơn lỗi`.
+4. Lễ tân tick các suất **chưa nhận phòng và đang trong cửa sổ nhận phòng** (`CI-30`) rồi bấm **Nhận phòng**: suất ngoài cửa sổ vẫn hiện nút nhưng **xám, bấm không được**, kèm câu lý do ngay dưới nút (“Chưa tới giờ nhận phòng (từ …)” / “Đã quá giờ trả phòng (…)”) — không bị ẩn hay rơi sang nhánh “Chờ thanh toán”. Hộp thoại nổi giữa vùng nội dung; mỗi suất một danh sách **biểu mẫu khách** (mặc định 1 biểu mẫu trống), nút **Thêm khách** tới `MIN(sức chứa phòng, 20)` — đủ sức chứa thì nút tắt, nhãn `(tối đa N)` (`CI-26`) — mỗi khách một nút **Xoá** (giữ tối thiểu 1); ô **ghi chú** dùng chung; dịch vụ của đơn hiện **chỉ đọc** (không sửa được ở đây). Đầu mỗi suất hiện **cửa sổ nhận phòng**; nếu vì dữ liệu đã cũ mà có suất ra ngoài cửa sổ thì hộp thoại liệt kê suất đó + lý do và **tắt nút Xác nhận**. Panel chi tiết ô ở `/hotel/tra-cuu-phong` hiện cùng cửa sổ và khoá nút **Nhận phòng** theo đúng bốn trường `nhan_tu`/`nhan_den`/`nhan_duoc`/`ly_do_khoa`.
+5. Bấm **Xác nhận** → FE kiểm nhanh trường bắt buộc (báo ngay khách nào còn thiếu) **và lỗi định dạng** (CCCD 12 chữ số, hộ chiếu 6–12 chữ/số, giấy tờ khác ≥ 3 ký tự, ngày sinh không ở tương lai — `CI-27`: viền đỏ + câu báo dưới ô, không gửi request), kiểm lại cửa sổ nhận phòng của từng suất (**ra ngoài cửa sổ trong lúc hộp thoại mở ⇒ không gửi**, báo lý do) rồi mỗi **đơn** trong số suất đã chọn gửi **một** `POST /api/dat-phong-ks/:hdksMa/checkin` (`CI-11`: cùng transaction, một suất/khách lỗi thì cả đơn không ghi; ngoài cửa sổ ⇒ `409` — `CI-30`, server là nơi chặn cuối). Chọn suất của nhiều đơn thì FE gửi lần lượt từng đơn và báo lỗi riêng từng đơn; đơn nào `422` thì hiện đủ `errors[]` kèm vị trí (`Suất 1 · khách 2: …` — `CI-28`), không chỉ “Dữ liệu không hợp lệ”. Thành công: đóng hộp thoại, tải lại danh sách, hiện cảnh báo (nếu có) bằng dải thông báo nhỏ trên bảng. Hộp thoại đóng **ngay** khi đơn cuối cùng ghi xong (hiệu ứng mờ 200ms; tiêu đề giữ nguyên số suất tới khi mờ hết) và toast `Đã nhận phòng N suất` — có đơn lỗi thì `Đã nhận N suất, M đơn lỗi`.
 6. Suất đã nhận phòng hiện `Đang ở · 2 khách · Nguyễn Văn A · 07:02` + nút **Huỷ nhận phòng** (hỏi lại, nói rõ khách đã khai sẽ mất) → `DELETE /api/dat-phong-ks/:hdksMa/checkin/:donVi`.
 7. Đổi ngày/bộ lọc/trang: ghi lên URL, về trang 1 khi đổi ngày hoặc bộ lọc; bỏ qua response cũ (cờ `ignore`) để trang nhanh không ghi đè số mới (`FE-PAG-11`).
 8. Trang tự làm mới **20 giây** khi tab đang hiện (`useLamMoiTongDong`… `useLamMoiTuDong`), dừng khi tab ẩn; có nút **Cập nhật ngay** + nhãn giờ cập nhật; mất mạng khi tự làm mới thì **giữ số cũ** + nhãn “Mất kết nối, đang thử lại”.
@@ -313,8 +322,8 @@ Thêm **một** khoá `phongVatLy` (chỉ màn khách sạn), mỗi suất kèm 
 | A2 | Bộ lọc không khớp | Rỗng + “Không có suất phù hợp bộ lọc” + nút **Xoá bộ lọc** |
 | A3 | Suất chưa thanh toán còn hạn | **Không** có trong danh sách lễ tân: đơn tạm `CHUA_THANH_TOAN` bị ẩn hoàn toàn (`TT-03`), và bị xoá khi khách đóng hộp thoại QR hoặc hết 2 phút. Trạng thái suất `GIU_CHO` (`CI-06`) chỉ còn dùng cho dữ liệu cũ |
 | A4 | Phiên giữ chỗ quá **2 phút** (hoặc khách đóng hộp thoại) | Đơn tạm bị xoá, dòng gán bị xoá ⇒ suất không bao giờ xuất hiện ở lễ tân (`TT-04`, `TT-05`) |
-| A5 | Khách tới sớm hơn `kg_checkin` | Nhận phòng được, trả cảnh báo `SOM_GIO` + số phút; phòng đang bị đơn khác chiếm chồng giờ thì `409` (`CI-05`) |
-| A6 | Quá 30 phút chưa tới | `QUA_GIO` + nhãn “Quá giờ chưa tới”; **không** tự huỷ, **không** nhả tồn; vẫn nhận phòng được |
+| A5 | Khách tới **trước** giờ nhận phòng | **Không** nhận phòng được: `409` “Suất N của đơn …: chưa tới giờ nhận phòng (từ HH:MM DD/MM/YYYY)” (`CI-30`). Giao diện khoá nút + nêu lý do trước khi bấm; cửa sổ tính trên **mọi khung giờ của suất** nên suất nhiều khung cách quãng (Sáng 1 + Sáng 2) vẫn nhận được trong khoảng giữa. Phòng bị đơn khác chiếm chồng giờ thì vẫn `409` (`CI-05`) |
+| A6 | Quá 30 phút chưa tới | `QUA_GIO` + nhãn “Quá giờ chưa tới”; **không** tự huỷ, **không** nhả tồn; vẫn nhận phòng được **miễn còn trong cửa sổ nhận phòng** (`CI-30`) |
 | A7 | Suất đã nhận phòng | Nút **Nhận phòng** tắt cho suất đó; bấm lại qua API ⇒ `409` |
 | A8 | Tổng khách đã khai > `phong_succhua` | Giao diện **không** cho thêm khách quá sức chứa (`CI-26`); dữ liệu gửi ngoài giao diện vẫn lưu được + trả `VUOT_SUC_CHUA` + dòng cảnh báo trên bảng (`CI-09`) |
 | A9 | Đơn không có `phong_da_dat` (dữ liệu trước `029`) | `409`, message hướng dẫn nhận phòng theo đơn/liên hệ kỹ thuật; **không** tự sinh dòng gán |
@@ -351,6 +360,7 @@ Thêm **một** khoá `phongVatLy` (chỉ màn khách sạn), mỗi suất kèm 
 | E16 | 409 | `CONFLICT` | Sửa khách của suất chưa nhận phòng | `Suất 1 chưa nhận phòng nên chưa sửa khách được` |
 | E17 | 409 | `CONFLICT` | Sửa khách của suất đã trả phòng | `Suất 1 đã trả phòng, huỷ trả phòng trước khi sửa khách` |
 | E18 | 409 | `CONFLICT` | Sửa khách của đơn đã huỷ / đã hoàn tiền | `Đơn đã huỷ, không sửa khách được` / `Đơn đã hoàn tiền, không sửa khách được` |
+| E19 | 409 | `CONFLICT` | Nhận phòng **ngoài cửa sổ** của suất (`CI-30`): sớm hơn `nhan_tu` hoặc đã bằng/quá `nhan_den` | `Suất 1 của đơn HD00000012: chưa tới giờ nhận phòng (từ 06:30 19/12/2026)` / `Suất 1 của đơn HD00000012: đã quá giờ trả phòng (11:00 19/12/2026), không nhận phòng được` |
 
 ## §9. Ánh xạ code
 
@@ -358,7 +368,7 @@ Thêm **một** khoá `phongVatLy` (chỉ màn khách sạn), mỗi suất kèm 
 |---|---|
 | Migration | `backend/db/migrations/036_checkin_hdks.sql`, `037_checkout_hdks.sql`, `039_checkin_khach.sql` (+ `.down.sql`; cả ba **đã chạy** trên DB dev 18/12/2026 — AI chỉ đưa file, người dùng tự chạy DDL) |
 | Hằng số | `backend/src/shared/constants/checkin.js` — `CI_QUA_GIO_PHUT`, `CI_SO_KHACH_TOI_DA`, `CI_SO_SUAT_TOI_DA`, `CI_SO_NGAY_TRUOC/SAU`, `CI_HOTEN_TOI_DA`, `CI_GIAYTO_TOI_DA`, `CI_QUOCTICH_TOI_DA`, `CI_DIACHI_TOI_DA`, `LOAI_GIAY_TO`, `GIOI_TINH`, `TRANG_THAI_SUAT`, `CANH_BAO_SUAT` |
-| Hàm thuần | `backend/src/shared/utils/checkin.js` — `mocKhungGio`, `chongNhau`, `canhBaoThoiGian`, `toKhachItem`, `gomPhongVatLy` |
+| Hàm thuần | `backend/src/shared/utils/checkin.js` — `mocKhungGio`, `chongNhau`, `canhBaoThoiGian`, `trangThaiCuaSo`, `cuaSoNhanPhong`, `moTaMoc`, `toKhachItem`, `gomPhongVatLy` |
 | Model (mới) | `backend/src/models/khachsan/checkinKSModel.js` — `getSuatPage`, `countSuat`, `getTongQuan`, `khoaDon`, `getSuatCuaDon`, `getCheckinCuaDon`, `getKhachCuaDon`, `getCheckinCuaSuat`, `getSuatTrungPhong`, `insertNhieu`, `insertKhach`, `xoaKhachCuaSuat`, `thayKhach`, `xoaCheckin` |
 | Service (mới) | `backend/src/services/khachsan/checkinKSService.js` — `getPage`, `checkin`, `suaKhach`, `huyCheckin` |
 | Validator (mới) | `backend/src/validators/khachsan/checkinKSValidator.js` — `validateLeTanQuery`, `validateCheckinBody`, `validateKhachBody`, `validateDonViParam`, `docDsKhach` |
@@ -366,8 +376,9 @@ Thêm **một** khoá `phongVatLy` (chỉ màn khách sạn), mỗi suất kèm 
 | Route (mới) | `backend/src/routes/khachsan/leTanRoutes.js` (mount `/api/le-tan`); `datPhongKSRoutes.js` thêm `POST /:hdksMa/checkin`, `PUT /:hdksMa/checkin/:donVi/khach`, `DELETE /:hdksMa/checkin/:donVi`, mount trong `backend/server.js` |
 | Model (sửa) | `backend/src/models/khachhang/datPhongModel.js` — `getChiTietDayDu` đọc thêm suất + `checkin_hdks` + `getKhachCuaDon` |
 | Shared (sửa) | `backend/src/shared/utils/donDatPhong.js` — `toDonChiTiet` trả `phongVatLy` (kèm `khach`) khi `anThongTinNoiBo = false` |
-| Model (sửa) | `backend/src/models/khachsan/tonPhongKSModel.js` — `getDonCuaO` trả `pdd_donvi` + `checkin` + tên đại diện/số khách |
-| Service (sửa) | `backend/src/services/khachsan/tonPhongKSService.js` — `getChiTietO` trả `don.checkin` (kèm `khach_dai_dien`, `da_khai_khach`) |
+| Model (sửa) | `backend/src/models/khachsan/checkinKSModel.js` — `CTE_SUAT` trả thêm `nhan_tu`/`nhan_den` (correlated min/max trên **mọi** dòng của suất) để suy `nhan_duoc`/`ly_do_khoa` (`CI-30`) |
+| Model (sửa) | `backend/src/models/khachsan/tonPhongKSModel.js` — `getDonCuaO` trả `pdd_donvi` + `checkin` + tên đại diện/số khách + `nhan_tu`/`nhan_den` (LATERAL min/max trên mọi khung giờ của suất) |
+| Service (sửa) | `backend/src/services/khachsan/tonPhongKSService.js` — `getChiTietO` trả `don.checkin` (kèm `khach_dai_dien`, `da_khai_khach`) + `nhan_tu`/`nhan_den`/`nhan_duoc`/`ly_do_khoa` (`CI-30`, `TON-26`) |
 | FE Service (mới) | `frontend/src/services/khachsan/checkinService.js` — `getPage`, `checkin`, `thayKhach`, `huyCheckin` |
 | FE Hook (mới) | `frontend/src/hooks/useLeTan.js` (phân trang URL + tự làm mới 20 giây), `frontend/src/hooks/useSuaKhach.js` (biểu mẫu sửa khách + gọi `thayKhach`), `frontend/src/hooks/useKhachSuat.js` (nạp khách của suất cho hộp thoại `CI-29`) |
 | FE Hàm thuần (mới) | `frontend/src/utils/leTan.js` — nhãn/màu trạng thái, `dsKhungGioSuat`, `gomTheoDon`, mô tả cảnh báo, `taoKhachTrong`, `khachTuDuLieu`, `khachGuiLen`, `truongKhachThieu`, `moTaKhachSuat`, `soKhachToiDaSuat` (`CI-26`), `loiDinhDangKhach` (`CI-27`), `moTaLoiCheckin`/`moTaLoiKhach` (`CI-28`) |
@@ -386,7 +397,11 @@ Thêm **một** khoá `phongVatLy` (chỉ màn khách sạn), mỗi suất kèm 
 - [ ] Given suất đã nhận phòng, When `POST` lại cùng `donVi`, Then `409` và **không** thêm dòng `checkin_hdks`/`checkin_khach` nào.
 - [ ] Given một suất gửi 2 khách mà khách thứ 2 thiếu `ngaySinh`, Then `422` và **không** suất nào/khách nào được ghi (rollback).
 - [ ] Given khai 3 khách với phòng sức chứa 2, Then lưu thành công + cảnh báo `VUOT_SUC_CHUA` (3/2).
-- [ ] Given khách tới sớm 25 phút, Then lưu thành công + cảnh báo `SOM_GIO: 25`.
+- [ ] Given khách tới sớm 25 phút so với `nhan_tu`, Then `409` (E19) và **không** ghi dòng `checkin_hdks`/`checkin_khach` nào; đúng giờ `nhan_tu` hoặc trong khoảng thì `200`.
+- [ ] Given suất Sáng 1 (06:30–08:30) + Sáng 2 (09:00–11:00) cùng ngày, When nhận lúc 08:45, Then `200` (cửa sổ là min…max của **suất**, không phải của khung đang xem); lúc 06:29 ⇒ `409` “chưa tới giờ nhận phòng”; lúc 11:00 ⇒ `409` “đã quá giờ trả phòng”.
+- [ ] Given suất qua đêm 18:00–06:00 ngày 19, When nhận lúc 05:00 ngày 20, Then `200`; lúc 06:00 ngày 20 ⇒ `409`.
+- [ ] Given `GET /api/le-tan` và `GET /api/ton-phong-ks/chi-tiet`, Then có `nhan_tu`, `nhan_den`, `nhan_duoc`, `ly_do_khoa` đúng cửa sổ; `trang_thai`/`nhan_trang_thai` **không** đổi so với trước.
+- [ ] Given suất ngoài cửa sổ, When xem `/hotel/le-tan`, chế độ **Danh sách suất** và panel chi tiết ô ở `/hotel/tra-cuu-phong`, Then nút **Nhận phòng** xám + câu lý do; hộp thoại nhận phòng liệt kê suất bị khoá và tắt **Xác nhận**; gọi thẳng API vẫn `409` (server chặn cuối).
 - [ ] Given quá 30 phút sau `kg_checkin` chưa nhận, Then dòng có `trang_thai = QUA_GIO` và `canh_bao` chứa `QUA_GIO`; đơn **không** đổi trạng thái, `phong_ton_ngay` **không** đổi.
 - [ ] Given suất qua đêm hôm qua đã nhận phòng, When xem danh sách **hôm nay** lúc 05:00, Then suất đó vẫn xuất hiện; sau 06:00 thì không còn.
 - [ ] Given phòng vật lý đang bị đơn khác chiếm giờ chồng lấn, Then `409` (E13); chạm mép (08:30 = 08:30) **không** bị chặn.
@@ -426,6 +441,7 @@ Thêm **một** khoá `phongVatLy` (chỉ màn khách sạn), mỗi suất kèm 
 - Kiểm lại sau khi sửa cùng ngày (Chromium, `KS00000002`): suất **sức chứa 2** ⇒ bấm **Thêm khách** ra biểu mẫu thứ 2 rồi nút tắt + nhãn `(tối đa 2)`, bấm tiếp **không** thêm; CCCD `0798239093` (10 số) ⇒ viền đỏ `rgb(186, 26, 26)` + `aria-invalid="true"` + câu báo dưới ô, **không** phát request nào, console 0 lỗi; sửa đủ 12 số ⇒ lỗi biến mất ngay không cần bấm lại; hai khách trùng số ⇒ server `422` và FE hiện `Đơn HD00000001: Suất 1 · khách 2: Số giấy tờ bị trùng trong cùng suất`. Hộp thoại **Sửa khách** (tạo một lượt nhận phòng thật rồi huỷ): tiêu đề `Suất 1 · AA.301 · 2 khách`, nút Thêm tắt `(tối đa 2)`, CCCD `12345` ⇒ `Khách 1: CCCD phải gồm đúng 12 chữ số` + viền đỏ, **không** gửi `PUT`. Đo lại **320 / 2560 / 3440px** khi lỗi đang hiện: cuộn ngang trang 0, hộp thoại 293px (320) và 704px (2560/3440, trần `44rem`), 0 phần tử tràn ngang.
 - `frontend/src/utils/leTan.js` chạy 14 assert (nạp qua `vite.ssrLoadModule`): `soKhachToiDaSuat` (2 / 20 / 20 / 20), `loiDinhDangKhach` (CCCD, hộ chiếu, giấy tờ khác, ngày sinh tương lai, trường trống), `moTaLoiCheckin`/`moTaLoiKhach` (map `suat[i].khach[j]`, `suat[i]`, `khach[j]`, fallback `message`).
 - Chốt 18/12/2026: nhận/trả phòng **không còn chỉ** ở `/hotel/le-tan` — trang tra cứu (`UC-KS-TRACUU-01`, `TON-22`/`TON-23`) đảm nhận luôn nghiệp vụ này qua chế độ **Danh sách suất** và panel chi tiết ô. Trang lễ tân **giữ nguyên giao diện**, chỉ dùng chung component/hook/service; không thêm endpoint nào (`GET /api/le-tan` + bốn endpoint ghi cũ là đủ).
+- Chốt 18/12/2026 (`CI-30`): **chặn nhận phòng ngoài cửa sổ**. Trước đây khách tới sớm vẫn nhận được (chỉ cảnh báo `SOM_GIO`); nay BE chặn `409` khi sớm hơn `nhan_tu` hoặc đã bằng/quá `nhan_den`, cảnh báo `SOM_GIO` **không còn sinh ra**. Không đổi CSDL/route: cửa sổ suy ra từ `phong_da_dat` + `phong_khung_gio` sẵn có. `GET /api/le-tan` và chi tiết ô trả thêm 4 trường để FE khoá nút + nêu lý do ở **ba nơi** (panel chi tiết ô, bảng + hộp thoại của chế độ danh sách, `/hotel/le-tan`); `trang_thai`/`nhan_trang_thai` giữ nguyên nên lưới không đổi nhãn/màu.
 
 ## §12. Câu hỏi mở
 

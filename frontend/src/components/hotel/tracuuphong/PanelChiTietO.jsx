@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { copyText } from '../../../utils/clipboard';
 import { TRANG_THAI_O, TRANG_THAI_NHAN, chuoiTinhTrang, gioPhut, nhanNhan } from '../../../utils/traCuuPhong';
 import { formatNgay, formatThoiDiem } from '../../../utils/donDatPhong';
+import { lyDoKhoaNhan, moTaCuaSoNhan, NHAN_GIOI_TINH, NHAN_LOAI_GIAY_TO } from '../../../utils/leTan';
 
 const NHAN_TRANG_THAI = {
   [TRANG_THAI_O.TRONG]: 'Còn trống',
@@ -26,6 +27,27 @@ const LOP_NUT_CHINH =
 
 const LOP_NUT_HUY =
   'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-error/50 px-3 text-label-md font-semibold text-error hover:bg-error-container/40 disabled:cursor-not-allowed disabled:opacity-50';
+
+/** Nhãn nhỏ phía trên từng nhóm thông tin trong khối "Đơn đang chiếm ô này". */
+const LOP_NHAN_NHOM = 'text-[11px] font-semibold uppercase tracking-wide text-outline';
+
+/**
+ * Một ô nhãn–giá trị của khối đơn: nhãn nhỏ phía trên, giá trị đậm phía dưới.
+ * `rong` cho giá trị dài (cửa sổ nhận phòng, tên khách, ghi chú) chiếm cả hai cột.
+ * Chỉ dùng bên trong `<dl>` — `<div>` bọc `<dt>`/`<dd>` là hợp lệ từ HTML 5.2.
+ */
+const MucThongTin = ({ nhan, children, rong = false, lopGiaTri = 'text-on-surface' }) => (
+  <div
+    className={`min-w-0 rounded-lg bg-surface-container-low px-2.5 py-2 ${
+      rong ? 'col-span-full' : ''
+    }`}
+  >
+    <dt className="text-[11px] font-semibold uppercase tracking-wide text-outline">{nhan}</dt>
+    <dd className={`mt-0.5 break-words text-sm font-semibold leading-snug ${lopGiaTri}`}>
+      {children}
+    </dd>
+  </div>
+);
 
 /** Nội dung chi tiết một ô — dùng chung cho panel nổi (< 2560px) và panel cạnh (≥ 2560px). */
 export const NoiDungChiTiet = ({
@@ -91,11 +113,27 @@ export const NoiDungChiTiet = ({
     chiTiet.nhan_trang_thai === TRANG_THAI_NHAN.QUA_GIO;
   const dangO = chiTiet.nhan_trang_thai === TRANG_THAI_NHAN.DANG_O;
   const daTra = chiTiet.nhan_trang_thai === TRANG_THAI_NHAN.DA_TRA;
+  // Cửa sổ nhận phòng của **cả suất** do BE suy ra bằng giờ server (`CI-30`).
+  const nhanDuoc = chiTiet.nhan_duoc !== false;
+  const cuaSoNhan = moTaCuaSoNhan(chiTiet);
+  const lyDoNhan = lyDoKhoaNhan(chiTiet);
   const coThaoTac = Boolean(onNhan || onTra || onHuyNhan || onHuyTra);
   const khoaThaoTac = Boolean(xuLy) || dangTaiSuat;
+  // Khách lưu trú **thực tế của đúng suất** (`TON-28`) — mỗi khách đủ 7 trường khai lúc check-in.
+  const khachCuaSuat = Array.isArray(don?.checkin?.khach) ? don.checkin.khach : [];
+  const soKhachKhai = Number(don?.checkin?.so_khach) || 0;
   /** Suất của đúng ô đang xem — panel chỉ có `don`, cần thêm phòng để báo lỗi/khoá nút. */
   const suatCuaO = don
-    ? { ...don, phong_so: phong.phong_so, phong_ma: phong.phong_ma }
+    ? {
+        ...don,
+        phong_so: phong.phong_so,
+        phong_ma: phong.phong_ma,
+        // Cửa sổ nhận phòng nằm ở cấp `data` của chi tiết ô (`TON-26`), không nằm trong `don`.
+        nhan_tu: chiTiet.nhan_tu ?? null,
+        nhan_den: chiTiet.nhan_den ?? null,
+        nhan_duoc: chiTiet.nhan_duoc ?? null,
+        ly_do_khoa: chiTiet.ly_do_khoa ?? null,
+      }
     : null;
 
   const chep = async (value) => {
@@ -142,110 +180,197 @@ export const NoiDungChiTiet = ({
       )}
 
       {don ? (
-        <section className="space-y-2 rounded-xl border border-outline-variant/60 bg-surface-container-lowest p-3">
-          <p className="text-label-sm font-label-sm text-outline">Đơn đang chiếm ô này</p>
-          <p className="text-headline-sm font-bold text-on-surface">{don.hdks_ma}</p>
+        <section className="rounded-xl border border-outline-variant/60 bg-surface-container-lowest p-3">
+          <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1.5">
+            <div className="min-w-0">
+              <p className={LOP_NHAN_NHOM}>Đơn đang chiếm ô này</p>
+              <p className="mt-0.5 break-words text-lg font-bold leading-tight text-on-surface">
+                {don.hdks_ma}
+              </p>
+            </div>
+            <span
+              className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ${
+                daThanhToan
+                  ? 'bg-tertiary-fixed/60 text-on-tertiary-fixed'
+                  : 'bg-secondary-fixed text-on-secondary-fixed-variant'
+              }`}
+            >
+              <span className="material-symbols-outlined text-[15px]">
+                {daThanhToan ? 'check_circle' : 'schedule'}
+              </span>
+              {daThanhToan ? 'Đã thanh toán' : 'Chưa thanh toán'}
+            </span>
+          </div>
 
-          <dl className="space-y-1 text-body-sm">
-            <div className="flex flex-wrap gap-1">
-              <dt className="text-outline">Khách:</dt>
-              <dd className="min-w-0 text-on-surface">{don.hdks_tenkhach || '—'}</dd>
+          <div className="mt-3 rounded-lg bg-surface-container-low px-3 py-2">
+            <p className={LOP_NHAN_NHOM}>Khách đặt</p>
+            <p className="mt-0.5 break-words text-sm font-semibold text-on-surface">
+              {don.hdks_tenkhach || '—'}
+            </p>
+            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span className="text-[11px] font-semibold uppercase tracking-wide text-outline">
+                SĐT
+              </span>
+              {don.hdks_sdt ? (
+                <>
+                  <a
+                    href={`tel:${don.hdks_sdt}`}
+                    className="text-sm font-semibold text-primary hover:underline"
+                  >
+                    {don.hdks_sdt}
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => chep(don.hdks_sdt)}
+                    className="rounded-md border border-outline-variant px-2 py-1 text-[11px] font-semibold text-on-surface hover:bg-surface-container"
+                  >
+                    Sao chép
+                  </button>
+                </>
+              ) : (
+                <span className="text-sm text-on-surface">—</span>
+              )}
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <dt className="text-outline">SĐT:</dt>
-              <dd className="flex min-w-0 flex-wrap items-center gap-1.5">
-                {don.hdks_sdt ? (
-                  <>
-                    <a
-                      href={`tel:${don.hdks_sdt}`}
-                      className="font-semibold text-primary hover:underline"
-                    >
-                      {don.hdks_sdt}
-                    </a>
-                    <button
-                      type="button"
-                      onClick={() => chep(don.hdks_sdt)}
-                      className="rounded border border-outline-variant px-1.5 py-0.5 text-[11px] text-on-surface hover:bg-surface-container-low"
-                    >
-                      Sao chép
-                    </button>
-                  </>
-                ) : (
-                  <span className="text-on-surface">—</span>
-                )}
-              </dd>
-            </div>
-            <div className="flex flex-wrap gap-1">
-              <dt className="text-outline">Thanh toán:</dt>
-              <dd className={daThanhToan ? 'text-tertiary' : 'text-secondary'}>
-                {daThanhToan
-                  ? 'Đã thanh toán'
-                  : `Chưa thanh toán · giữ chỗ đến ${gioPhut(don.hdks_hanthanhtoan) || '—'}`}
-              </dd>
-            </div>
-            <div className="flex flex-wrap gap-1">
-              <dt className="text-outline">Lập lúc:</dt>
-              <dd className="text-on-surface">{formatThoiDiem(don.hdks_thoidiemlaphd) || '—'}</dd>
-            </div>
-            <div className="flex flex-wrap gap-1">
-              <dt className="text-outline">Số phòng vật lý của đơn:</dt>
-              <dd className="text-on-surface">{don.so_phong_vat_ly_cua_don ?? '—'}</dd>
-            </div>
-            <div className="flex flex-wrap gap-1">
-              <dt className="text-outline">Tổng suất phòng (phòng × ngày):</dt>
-              <dd className="text-on-surface">{don.so_phong_cua_don ?? '—'}</dd>
-            </div>
-            <div className="flex flex-wrap gap-1">
-              <dt className="text-outline">Suất đang xem:</dt>
-              <dd className="text-on-surface">{don.don_vi ?? '—'}</dd>
-            </div>
-            <div className="flex flex-wrap gap-1">
-              <dt className="text-outline">Nhận phòng:</dt>
-              <dd className={don.checkin ? 'text-tertiary' : 'text-on-surface-variant'}>
+          </div>
+
+          <div className="mt-3 border-t border-outline-variant/50 pt-3">
+            <p className={LOP_NHAN_NHOM}>Thông tin đơn</p>
+            <dl className="mt-1.5 grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(8.5rem,1fr))]">
+              <MucThongTin nhan="Lập lúc">
+                {formatThoiDiem(don.hdks_thoidiemlaphd) || '—'}
+              </MucThongTin>
+              {!daThanhToan && (
+                <MucThongTin nhan="Giữ chỗ đến">
+                  {gioPhut(don.hdks_hanthanhtoan) || '—'}
+                </MucThongTin>
+              )}
+              <MucThongTin nhan="Số phòng vật lý">
+                {don.so_phong_vat_ly_cua_don ?? '—'}
+              </MucThongTin>
+              <MucThongTin nhan="Tổng suất (phòng × ngày)">
+                {don.so_phong_cua_don ?? '—'}
+              </MucThongTin>
+            </dl>
+          </div>
+
+          <div className="mt-3 border-t border-outline-variant/50 pt-3">
+            <p className={LOP_NHAN_NHOM}>
+              Suất {don.don_vi ?? '—'} · nhận / trả phòng
+            </p>
+            <dl className="mt-1.5 grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(8.5rem,1fr))]">
+              {cuaSoNhan && (
+                <MucThongTin
+                  nhan="Cửa sổ nhận phòng"
+                  rong
+                  lopGiaTri={nhanDuoc ? 'text-on-surface' : 'text-error'}
+                >
+                  {cuaSoNhan}
+                </MucThongTin>
+              )}
+              <MucThongTin
+                nhan="Nhận phòng"
+                lopGiaTri={don.checkin ? 'text-tertiary' : 'text-on-surface-variant'}
+              >
                 {don.checkin
                   ? `${formatThoiDiem(don.checkin.luc) || '—'} · ${don.checkin.so_khach} khách`
                   : 'Chưa nhận phòng'}
-              </dd>
-            </div>
-            {don.checkin && (
-              <div className="flex flex-wrap gap-1">
-                <dt className="text-outline">Khách lưu trú:</dt>
-                <dd className="min-w-0 text-on-surface">
-                  {don.checkin.da_khai_khach
-                    ? `${don.checkin.so_khach} khách${
-                        don.checkin.khach_dai_dien ? ` · ${don.checkin.khach_dai_dien}` : ''
-                      }`
-                    : 'Chưa khai báo khách'}
-                </dd>
-              </div>
-            )}
-            {don.checkin?.ghi_chu && (
-              <div className="flex flex-wrap gap-1">
-                <dt className="text-outline">Ghi chú nhận phòng:</dt>
-                <dd className="min-w-0 text-on-surface">{don.checkin.ghi_chu}</dd>
-              </div>
-            )}
-            <div className="flex flex-wrap gap-1">
-              <dt className="text-outline">Trả phòng:</dt>
-              <dd className={don.checkout ? 'text-on-surface' : 'text-on-surface-variant'}>
+              </MucThongTin>
+              <MucThongTin
+                nhan="Trả phòng"
+                lopGiaTri={don.checkout ? 'text-on-surface' : 'text-on-surface-variant'}
+              >
                 {don.checkout
                   ? formatThoiDiem(don.checkout.luc) || '—'
                   : don.checkin
                     ? 'Đang ở'
                     : '—'}
-              </dd>
-            </div>
-            {don.checkout?.ghi_chu && (
-              <div className="flex flex-wrap gap-1">
-                <dt className="text-outline">Ghi chú trả phòng:</dt>
-                <dd className="min-w-0 text-on-surface">{don.checkout.ghi_chu}</dd>
+              </MucThongTin>
+              {don.checkin?.ghi_chu && (
+                <MucThongTin nhan="Ghi chú nhận phòng" rong>
+                  {don.checkin.ghi_chu}
+                </MucThongTin>
+              )}
+              {don.checkout?.ghi_chu && (
+                <MucThongTin nhan="Ghi chú trả phòng" rong>
+                  {don.checkout.ghi_chu}
+                </MucThongTin>
+              )}
+            </dl>
+          </div>
+
+          {don.checkin && (
+            <div className="mt-3 border-t border-outline-variant/50 pt-3">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+                <p className={LOP_NHAN_NHOM}>Khách lưu trú</p>
+                <p className="text-[11px] font-normal text-outline">
+                  {khachCuaSuat.length > 0
+                    ? `${khachCuaSuat.length} khách đã khai · khách #1 là người đại diện`
+                    : `Khai nhận ${soKhachKhai} khách`}
+                </p>
               </div>
-            )}
-          </dl>
+
+              {khachCuaSuat.length === 0 ? (
+                <p className="mt-1.5 rounded-lg border border-dashed border-outline-variant px-3 py-2 text-body-sm text-outline">
+                  Suất này chưa khai báo khách lưu trú.
+                </p>
+              ) : (
+                <ul className="mt-1.5 space-y-2">
+                  {khachCuaSuat.map((nguoi, index) => (
+                    <li
+                      key={`${nguoi.stt ?? index}-${nguoi.so_giay_to ?? ''}`}
+                      className="rounded-lg border border-outline-variant/60 p-2.5"
+                    >
+                      <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+                        <p className="min-w-0 break-words text-sm font-semibold text-on-surface">
+                          Khách {nguoi.stt || index + 1} · {nguoi.ho_ten || '—'}
+                        </p>
+                        <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-surface-container px-2 py-0.5 text-[11px] font-semibold text-on-surface-variant">
+                          <span
+                            className="material-symbols-outlined text-[13px]"
+                            aria-hidden="true"
+                          >
+                            person
+                          </span>
+                          {NHAN_GIOI_TINH[nguoi.gioi_tinh] || nguoi.gioi_tinh || '—'}
+                        </span>
+                      </div>
+
+                      <dl className="mt-1.5 grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(8.5rem,1fr))]">
+                        <MucThongTin nhan="Loại giấy tờ">
+                          {NHAN_LOAI_GIAY_TO[nguoi.loai_giay_to] || nguoi.loai_giay_to || '—'}
+                        </MucThongTin>
+                        <MucThongTin nhan="Số giấy tờ">{nguoi.so_giay_to || '—'}</MucThongTin>
+                        <MucThongTin nhan="Ngày sinh">
+                          {nguoi.ngay_sinh ? formatNgay(nguoi.ngay_sinh) : '—'}
+                        </MucThongTin>
+                        <MucThongTin nhan="Giới tính">
+                          {NHAN_GIOI_TINH[nguoi.gioi_tinh] || nguoi.gioi_tinh || '—'}
+                        </MucThongTin>
+                        <MucThongTin nhan="Quốc tịch">{nguoi.quoc_tich || '—'}</MucThongTin>
+                        <MucThongTin nhan="Quê quán" rong>
+                          {nguoi.que_quan || '—'}
+                        </MucThongTin>
+                        <MucThongTin nhan="Thường trú" rong>
+                          {nguoi.thuong_tru || '—'}
+                        </MucThongTin>
+                      </dl>
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              {khachCuaSuat.length > 0 && soKhachKhai > khachCuaSuat.length && (
+                <p className="mt-1.5 rounded-lg bg-error-container px-2.5 py-1.5 text-[11px] font-semibold text-on-error-container">
+                  Khai nhận phòng {soKhachKhai} khách nhưng mới khai báo {khachCuaSuat.length} —
+                  bổ sung trong chi tiết đơn.
+                </p>
+              )}
+            </div>
+          )}
 
           <Link
             to={`/hotel/dat-phong/${don.hdks_ma}`}
-            className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-primary-container px-3 text-label-md font-semibold text-on-primary hover:bg-primary"
+            className="mt-3 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-primary-container px-3 text-label-md font-semibold text-on-primary hover:bg-primary"
           >
             <span className="material-symbols-outlined text-[18px]">open_in_new</span>
             Mở đơn {don.hdks_ma}
@@ -270,7 +395,8 @@ export const NoiDungChiTiet = ({
               <button
                 type="button"
                 onClick={() => onNhan(suatCuaO)}
-                disabled={khoaThaoTac}
+                disabled={khoaThaoTac || !nhanDuoc}
+                title={nhanDuoc ? undefined : lyDoNhan || 'Chưa tới cửa sổ nhận phòng'}
                 className={LOP_NUT_CHINH}
               >
                 <span className="material-symbols-outlined text-[18px]">login</span>
@@ -316,6 +442,12 @@ export const NoiDungChiTiet = ({
               </p>
             )}
           </div>
+
+          {choNhan && !nhanDuoc && (
+            <p className="rounded-lg bg-error-container px-3 py-2 text-body-sm font-semibold text-on-error-container">
+              {lyDoNhan || 'Chưa tới cửa sổ nhận phòng của suất này.'}
+            </p>
+          )}
 
           {dangTaiSuat && (
             <p className="text-[11px] text-outline">Đang tải suất phòng của đơn…</p>
@@ -383,3 +515,5 @@ const PanelChiTietO = ({ open, onClose, children }) => {
 };
 
 export default PanelChiTietO;
+
+

@@ -55,6 +55,12 @@ function loaiTieuChiTuUrl(loai) {
   return loai === 'vesinh' ? 'VESINH' : 'PHUCVU';
 }
 
+/**
+ * Nhóm gắn với một khách sạn cụ thể. Khi gộp toàn sàn (chỉ route admin), nhãn phải kèm
+ * tên khách sạn vì "Khu A" của hai khách sạn khác nhau là hai mã khác nhau.
+ */
+const NHOM_THEO_KHACH_SAN = new Set(['khu', 'phong', 'dichvu', 'danh_muc_dich_vu']);
+
 /** Chỉ số nhận xét dùng chung cho dòng theo thời gian và theo nhóm. */
 function toChiSo(row) {
   return {
@@ -92,7 +98,8 @@ function toTongQuan(row) {
 
 /**
  * Khách sạn đọc + phản hồi nhận xét phòng, dịch vụ, vệ sinh, phục vụ của mình
- * (UC-KS-DANHGIA-02, UC-KS-THONGKE-02). `ksMa` luôn lấy từ token ở controller (SEC-10).
+ * (UC-KS-DANHGIA-02, UC-KS-THONGKE-02). `ksMa` lấy từ token ở controller khách sạn
+ * (`SEC-10`); route sàn (UC-ADM-THONGKE-01) truyền `null` (toàn sàn) hoặc mã đã chọn.
  */
 const DanhGiaKSService = {
   /** Thẻ tổng quan: 4 điểm, tổng nhận xét, số chưa/đã phản hồi - khớp bộ lọc. */
@@ -101,7 +108,7 @@ const DanhGiaKSService = {
     return toTongQuan(row);
   },
 
-  /** Danh sách nhận xét: phân trang server + lọc loại/sao/trạng thái/khu/phòng/dịch vụ/ngày. */
+  /** Danh sách nhận xét: phân trang server + lọc loại/sao/trạng thái/khu/phòng/dịch vụ/ngày/đơn. */
   getPage: async (ksMa, query) => {
     const filters = {
       ksMa,
@@ -114,6 +121,8 @@ const DanhGiaKSService = {
       phongMa: query.phongMa,
       dvksMa: query.dvksMa,
       dmdvksMa: query.dmdvksMa,
+      // Một đơn: trang chi tiết đơn khách sạn (UC-KS-DONHANG-01).
+      hdksMa: query.hdksMa,
     };
 
     const [rows, total] = await Promise.all([
@@ -179,11 +188,15 @@ const DanhGiaKSService = {
     ]);
 
     return {
-      items: rows.map((row) => ({
-        ma: row.ma,
-        ten: row.ten ?? row.ma,
-        ...toChiSo(row),
-      })),
+      items: rows.map((row) => {
+        const tenGoc = row.ten ?? row.ma;
+        const gopSan = !ksMa && row.ks_ten && NHOM_THEO_KHACH_SAN.has(query.nhom);
+        return {
+          ma: row.ma,
+          ten: gopSan ? `${row.ks_ten} · ${tenGoc}` : tenGoc,
+          ...toChiSo(row),
+        };
+      }),
       meta: buildMeta(query, total),
     };
   },

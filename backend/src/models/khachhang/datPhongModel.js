@@ -434,6 +434,14 @@ const DatPhongModel = {
     return rows;
   },
 
+  /**
+   * Các dòng phòng của đơn (mỗi ngày + khung giờ một dòng).
+   *
+   * `cong_khai` = phòng là **phòng bán được** (đại diện nhóm hoặc độc lập) **và** trạng
+   * thái duyệt mới nhất là `TTDP03` — cùng điều kiện với trang phòng công khai, nhờ vậy
+   * màn khách sạn chỉ tạo liên kết `/phong/:phongMa` khi trang đó thật sự mở được.
+   * Màn khách bỏ khoá này ở `toDonChiTiet` (`anThongTinNoiBo`).
+   */
   getChiTietPhong: async (hdksMa) => {
     const { rows } = await db.query(
       `SELECT c.phong_ma, p.phong_ten, p.phong_so,
@@ -442,7 +450,8 @@ const DatPhongModel = {
               c.cthd_phong_soluong AS so_luong,
               c.cthd_phong_dongia AS dongia,
               c.cthd_phong_giathue AS giathue,
-              c.phong_thanhtien AS thanh_tien
+              c.phong_thanhtien AS thanh_tien,
+              (${WHERE_PHONG_CONG_KHAI}) AS cong_khai
          FROM chitiethd_phong c
          JOIN phong p ON p.phong_ma = c.phong_ma
          JOIN phong_khung_gio kg ON kg.kg_ma = c.kg_ma
@@ -458,12 +467,20 @@ const DatPhongModel = {
     const { rows } = await db.query(
       `SELECT c.dvks_ma, v.dvks_ten,
               TO_CHAR(c.cthd_dvks_ngay, 'YYYY-MM-DD') AS ngay,
-              c.cthd_dvks_soluong AS so_luong,
+              c.cthd_dvks_soluong AS so_luot,
+              COALESCE(k.da_dung, 0) AS da_dung,
               c.cthd_dvks_dongia AS dongia,
               c.cthd_dvks_giathue AS giathue,
               c.cthd_dvks_thanhtien AS thanh_tien
          FROM chitiethd_dvks c
          JOIN dichvuks v ON v.dvks_ma = c.dvks_ma
+         LEFT JOIN LATERAL (
+           SELECT count(*)::int AS da_dung
+             FROM checkin_dvks x
+            WHERE x.hdks_ma = c.hdks_ma
+              AND x.dvks_ma = c.dvks_ma
+              AND x.cdv_ngay = c.cthd_dvks_ngay
+         ) k ON TRUE
         WHERE c.hdks_ma = $1
         ORDER BY c.cthd_dvks_ngay ASC, v.dvks_ten ASC, c.dvks_ma ASC
         LIMIT 500`,

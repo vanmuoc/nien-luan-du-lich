@@ -111,6 +111,13 @@ test('validateDanhGiaKSQuery: bộ lọc khu/phòng/dịch vụ/ngày/trạng th
   batLoi422(() => validateDanhGiaKSQuery({ khuMa: 'KHU 1; DROP' }));
 });
 
+test('validateDanhGiaKSQuery: lọc nhận xét của một đơn (hdksMa)', () => {
+  assert.equal(validateDanhGiaKSQuery({}).hdksMa, null);
+  assert.equal(validateDanhGiaKSQuery({ hdksMa: 'HD00000002' }).hdksMa, 'HD00000002');
+  assert.equal(validateDanhGiaKSQuery({ hdksMa: ' all ' }).hdksMa, null);
+  batLoi422(() => validateDanhGiaKSQuery({ hdksMa: 'HD00000002; DROP TABLE' }));
+});
+
 test('validateDanhGiaTongQuanQuery: không mặc định ngày (giữ hành vi màn cũ)', () => {
   const ketQua = validateDanhGiaTongQuanQuery({});
   assert.equal(ketQua.tuNgay, null);

@@ -9,6 +9,7 @@ import {
   gioTraDuKien,
   khoaSuat,
   lopTrangThaiSuat,
+  lyDoKhoaNhan,
   moTaCanhBaoSuat,
   moTaKhachSuat,
   moTaSoKhach,
@@ -113,6 +114,15 @@ const BangSuatPhong = ({
             const khungGio = dsKhungGioSuat(suat, ngay);
             const dangONay = suat.trang_thai === TRANG_THAI_SUAT.DANG_O;
             const daTraRoi = suat.trang_thai === TRANG_THAI_SUAT.DA_TRA;
+            // Suất đã thanh toán & chưa nhận: nút chỉ bấm được **trong cửa sổ nhận phòng**
+            // (từ `nhan_tu` tới trước `nhan_den`) — `CI-30`.
+            const choNhan =
+              suat.trang_thai === TRANG_THAI_SUAT.CHO_NHAN ||
+              suat.trang_thai === TRANG_THAI_SUAT.QUA_GIO;
+            const nhanDuoc = coTheNhan(suat);
+            const lyDoNhan = nhanDuoc
+              ? ''
+              : lyDoKhoaNhan(suat) || 'Chưa tới cửa sổ nhận phòng';
             // Giờ nhận thực tế + giờ trả (thực tế khi đã trả, còn lại là dự kiến) — CI-29.
             const gioNhan = gioPhut(suat.checkin?.luc);
             const daTraLuc = Boolean(suat.checkout?.luc);
@@ -274,15 +284,24 @@ const BangSuatPhong = ({
                   onClick={(event) => event.stopPropagation()}
                   className="border-b border-outline-variant/40 px-3 py-2"
                 >
-                  {coTheNhan(suat) ? (
-                    <button
-                      type="button"
-                      onClick={() => onNhanMot(suat)}
-                      className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-primary-container px-3 text-xs font-semibold text-on-primary hover:bg-primary sm:min-h-9"
-                    >
-                      <span className="material-symbols-outlined text-[18px]">login</span>
-                      Nhận phòng
-                    </button>
+                  {choNhan ? (
+                    <div className="flex flex-col gap-1">
+                      <button
+                        type="button"
+                        onClick={() => onNhanMot(suat)}
+                        disabled={!nhanDuoc}
+                        title={lyDoNhan || undefined}
+                        className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-primary-container px-3 text-xs font-semibold text-on-primary hover:bg-primary disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-9"
+                      >
+                        <span className="material-symbols-outlined text-[18px]">login</span>
+                        Nhận phòng
+                      </button>
+                      {!nhanDuoc && (
+                        <p className="whitespace-normal text-[11px] font-medium text-error">
+                          {lyDoNhan}
+                        </p>
+                      )}
+                    </div>
                   ) : dangONay ? (
                     <div className="flex flex-col gap-1.5">
                       <button

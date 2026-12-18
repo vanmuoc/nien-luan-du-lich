@@ -56,6 +56,13 @@ test('tổng quan: ngày sai, khoảng ngược, cách tính/trạng thái lạ 
   batLoi422(() => validateDoanhThuTongQuanQuery({ trangThai: 'sai' }));
 });
 
+test('cách tính: 2 giá trị, alias cũ `sau_phi` = `ks_nhan` (không trừ phí lần hai)', () => {
+  assert.equal(validateDoanhThuTongQuanQuery({ cheDo: 'khach_san_nhan' }).cheDo, 'ks_nhan');
+  assert.equal(validateDoanhThuTongQuanQuery({ cheDo: 'sau_phi' }).cheDo, 'ks_nhan');
+  assert.equal(validateDoanhThuTongQuanQuery({ cheDo: 'khach_tra' }).cheDo, 'khach_tra');
+  batLoi422(() => validateDoanhThuTongQuanQuery({ cheDo: 'thuc_nhan' }));
+});
+
 test('theo thời gian: mặc định nhóm ngày + phân trang', () => {
   const ketQua = validateDoanhThuThoiGianQuery({});
   assert.equal(ketQua.nhom, 'ngay');
@@ -76,8 +83,9 @@ test('theo thời gian: nhận tháng/năm, kẹp pageSize', () => {
   batLoi422(() => validateDoanhThuThoiGianQuery({ nhom: 'quy' }));
 });
 
-test('theo nhóm: 6 nhóm hợp lệ', () => {
+test('theo nhóm: 7 nhóm hợp lệ (thêm `khach_san` cho màn sàn)', () => {
   for (const nhom of [
+    'khach_san',
     'khu',
     'danh_muc_phong',
     'loai_phong',

@@ -2,6 +2,7 @@
 const express = require('express');
 const DatPhongKSController = require('../../controllers/khachsan/datPhongKSController');
 const CheckinKSController = require('../../controllers/khachsan/checkinKSController');
+const CheckinDvksController = require('../../controllers/khachsan/checkinDvksController');
 const { verifyToken, requireRole } = require('../../middlewares/auth');
 const { validate, validateQuery, validateParam } = require('../../middlewares/validate');
 const {
@@ -14,6 +15,11 @@ const {
   validateCheckoutBody,
   validateDonViParam,
 } = require('../../validators/khachsan/checkinKSValidator');
+const {
+  validateCheckinBody: validateCheckinDvksBody,
+  validateDvksMaParam,
+  validateNgayParam,
+} = require('../../validators/khachsan/checkinDvksValidator');
 
 const router = express.Router();
 
@@ -66,6 +72,23 @@ router.delete(
   validateParam('hdksMa', validateHdksMa),
   validateParam('donVi', validateDonViParam),
   CheckinKSController.huyCheckout
+);
+
+// Nhận **lượt dùng dịch vụ** của một đơn (UC-KS-CHECKINDV-01, DVCI-07) và huỷ lượt nhận nhầm
+// (DVCI-09). `ngay` nằm trên URL để huỷ đúng lượt của đúng ngày.
+router.post(
+  '/:hdksMa/dich-vu/checkin',
+  validateParam('hdksMa', validateHdksMa),
+  validate(validateCheckinDvksBody),
+  CheckinDvksController.checkin
+);
+router.delete(
+  '/:hdksMa/dich-vu/checkin/:dvksMa/:ngay/:donVi',
+  validateParam('hdksMa', validateHdksMa),
+  validateParam('dvksMa', validateDvksMaParam),
+  validateParam('ngay', validateNgayParam),
+  validateParam('donVi', validateDonViParam),
+  CheckinDvksController.huyCheckin
 );
 
 module.exports = router;

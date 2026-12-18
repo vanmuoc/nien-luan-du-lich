@@ -3,11 +3,16 @@ const TonPhongKSModel = require('../../models/khachsan/tonPhongKSModel');
 const TonDichVuModel = require('../../models/shared/tonDichVuModel');
 const ThanhToanService = require('../khachhang/thanhToanService');
 const { AppError } = require('../../shared/errors/AppError');
-const { buildMeta } = require('../../shared/utils/paging');
+const { buildMeta, chiaTrangTheoNhom } = require('../../shared/utils/paging');
 const { dsNgay } = require('../../shared/utils/lichGiaCongKhai');
 const { formatDateOnly } = require('../../shared/utils/dateOnly');
 const { buildTonTheoNgay, gomTonTheoDichVu } = require('../../shared/utils/tonDichVu');
 const { trangThaiO, trangThaiNhan, phutQuaGio } = require('../../shared/utils/tonPhong');
+const {
+  TRANG_THAI_CUA_SO,
+  trangThaiCuaSo,
+  toKhachItem,
+} = require('../../shared/utils/checkin');
 const {
   TT_DA_THANH_TOAN,
   TRANG_THAI_NHAN,
@@ -47,13 +52,23 @@ const TonPhongKSService = {
     const ngay = query.ngay || formatDateOnly(bayGio);
     const boLoc = { ...query, ngay };
 
-    const [khungGioRows, phongList, tongQuan, total, canhBao] = await Promise.all([
+    const [khungGioRows, nhomLoc, tongQuan, canhBao] = await Promise.all([
       TonPhongKSModel.getKhungGio(ksMa),
-      TonPhongKSModel.getPhongPage(ksMa, boLoc),
+      TonPhongKSModel.getNhomLoc(ksMa, boLoc),
       TonPhongKSModel.getTongQuan(ksMa, boLoc),
-      TonPhongKSModel.countPhong(ksMa, boLoc),
       TonPhongKSModel.getCanhBao(ksMa, ngay),
     ]);
+
+    // Phân trang theo **nhóm phòng** — `TON-29`: trang nhận các nhóm liên tiếp cho tới khi đủ
+    // `pageSize` dòng rồi lấy **trọn** nhóm, nên không bao giờ cắt mất dòng phòng vật lý.
+    const trangNhom = chiaTrangTheoNhom(nhomLoc, query.limit);
+    const cuaTrang = trangNhom[Math.max(1, query.page) - 1] || null;
+    const banList = cuaTrang
+      ? nhomLoc.slice(cuaTrang.batDau, cuaTrang.ketThuc).map((nhom) => nhom.ban_ma)
+      : [];
+
+    const phongList = await TonPhongKSModel.getPhongCuaNhom(ksMa, boLoc, banList);
+    const total = nhomLoc.reduce((tong, nhom) => tong + Number(nhom.so_phong), 0);
 
     const banMaList = [...new Set(phongList.map((phong) => phong.ban_ma))];
     const [ganRows, giaRows] = await Promise.all([
@@ -128,6 +143,8 @@ const TonPhongKSService = {
         la_phong_con: phong.ban_ma !== phong.phong_ma,
         so_phong_vat_ly: phong.so_phong_vat_ly,
         da_duyet: phong.da_duyet !== false,
+        // `TON-29`: nhóm hiện đủ phòng, cờ cho biết phòng này có khớp bộ lọc hiện tại không.
+        khop_loc: phong.khop_loc !== false,
         o,
       };
     });
@@ -145,6 +162,10 @@ const TonPhongKSService = {
       items,
       meta: {
         ...buildMeta(query, total),
+        // `totalPages` theo **nhóm** (số trang thật), không suy từ `total / pageSize`;
+        // `so_nhom` để footer ghi “28 phòng · 3 nhóm” (`TON-29`).
+        totalPages: trangNhom.length,
+        so_nhom: nhomLoc.length,
         ngay,
         gio_server: bayGio.toISOString(),
         khung_gio: khungGioRows.map(moTaKhungGio),
@@ -172,6 +193,13 @@ const TonPhongKSService = {
       TonPhongKSModel.getDonCuaO(query.phong_ma, query.kg_ma, query.ngay),
     ]);
 
+    // Khách lưu trú **thực tế của đúng suất** (`checkin_khach`) — `TON-28`.
+    // Chỉ đọc khi ô có đơn; panel hiện đủ 7 trường khai báo lúc check-in (`CI-21`).
+    const khachRows =
+      don?.hdks_ma && don?.pdd_donvi
+        ? await TonPhongKSModel.getKhachCuaSuat(don.hdks_ma, don.pdd_donvi)
+        : [];
+
     const tranRow = giaRows.find((row) => row.kg_ma === kg.kg_ma);
     const tran = tranRow ? Number(tranRow.tran) : null;
 
@@ -184,6 +212,11 @@ const TonPhongKSService = {
           bayGio
         )
       : null;
+
+    // Cửa sổ nhận phòng của **cả suất** (min giờ vào → max giờ trả, kể cả khung qua đêm) —
+    // `CI-30`. Panel dùng `nhan_duoc`/`ly_do_khoa` để khoá nút và nêu lý do.
+    const cuaSo = trangThaiCuaSo(don?.nhan_tu, don?.nhan_den, bayGio);
+    const trongCuaSo = cuaSo.trang_thai === TRANG_THAI_CUA_SO.TRONG;
 
     return {
       phong: {
@@ -210,6 +243,11 @@ const TonPhongKSService = {
       nhan_trang_thai: nhanTrangThai,
       tre_phut:
         nhanTrangThai === TRANG_THAI_NHAN.QUA_GIO ? phutQuaGio(don?.bat_dau, bayGio) : 0,
+      // Cửa sổ nhận phòng của suất (CI-30): mốc sớm nhất / muộn nhất + có nhận được không.
+      nhan_tu: don?.nhan_tu ?? null,
+      nhan_den: don?.nhan_den ?? null,
+      nhan_duoc: don ? trongCuaSo : null,
+      ly_do_khoa: don && !trongCuaSo ? cuaSo.trang_thai : null,
       don: don
         ? {
             hdks_ma: don.hdks_ma,
@@ -231,6 +269,9 @@ const TonPhongKSService = {
                   // để trống (CI-25) nên `da_khai_khach = false`.
                   khach_dai_dien: don.khach_dai_dien ?? null,
                   da_khai_khach: Number(don.so_khach_khai) > 0,
+                  // Danh sách khách đã khai của **đúng suất** (`TON-28`): đủ 7 trường
+                  // như lúc check-in, sắp theo `ckk_stt` (khách #1 là người đại diện).
+                  khach: khachRows.map(toKhachItem),
                 }
               : null,
             checkout: don.cko_luc

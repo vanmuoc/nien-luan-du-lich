@@ -130,7 +130,8 @@ const ChiTietDon = ({
   const cotDichVu = [
     { key: 'ngay', nhan: 'Ngày' },
     { key: 'ten', nhan: 'Dịch vụ' },
-    { key: 'soLuong', nhan: 'SL', so: true },
+    { key: 'soLuong', nhan: 'Lượt', so: true },
+    { key: 'daDung', nhan: 'Đã dùng', so: true },
     { key: 'dongia', nhan: 'Đơn giá', so: true },
     ...(hienPhong ? [{ key: 'giathue', nhan: 'KS nhận', so: true, an: true }] : []),
     { key: 'thanhTien', nhan: 'Thành tiền', so: true },
@@ -140,7 +141,9 @@ const ChiTietDon = ({
     key: `${row.dvks_ma}-${row.ngay}-${index}`,
     ngay: formatNgay(row.ngay),
     ten: row.dvks_ten || row.dvks_ma,
-    soLuong: row.so_luong,
+    soLuong: row.so_luot ?? row.so_luong,
+    // Chỉ hiện **số lượt** đã dùng, không lộ ghi chú/khách sạn ghi nhận (DVCI-10).
+    daDung: `${Number(row.da_dung ?? 0)}/${Number(row.so_luot ?? row.so_luong ?? 0)}`,
     dongia: formatTien(row.dongia),
     giathue: formatTien(row.giathue),
     thanhTien: formatTien(row.thanh_tien),

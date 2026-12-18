@@ -9,6 +9,7 @@ import CheDoDanhSach from '../../components/hotel/tracuuphong/CheDoDanhSach';
 import HopThoaiCheckin from '../../components/letan/HopThoaiCheckin';
 import HopThoaiTraPhong from '../../components/letan/HopThoaiTraPhong';
 import HopThoaiKhachSuat from '../../components/letan/HopThoaiKhachSuat';
+import KhuDichVu from '../../components/letan/KhuDichVu';
 import { useToast } from '../../components/hotel/phong/phongShared';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { useTonDichVuTraCuu } from '../../hooks/useTonDichVuTraCuu';
@@ -25,6 +26,7 @@ import {
   khachGuiLen,
   khoaSuat,
   loiDinhDangKhach,
+  lyDoKhoaNhan,
   moTaCanhBaoLuot,
   moTaLoiCheckin,
   soKhachToiDaSuat,
@@ -44,7 +46,10 @@ const LOP_CHE_DO =
  *   nút Nhận/Trả/Huỷ nhận/Huỷ trả.
  * - **Danh sách suất**: bảng lễ tân (thẻ tổng quan, bộ lọc, tick nhiều suất) đặt ngay
  *   trong trang; hộp thoại nhận/trả dùng đúng `GET /api/le-tan`.
- * - Hai chế độ có **bộ lọc + khoá phân trang URL riêng** (lưới: `page`; danh sách:
+ * - **Nhận dịch vụ**: nhúng nguyên tab dịch vụ của lễ tân (`KhuDichVu` —
+ *   UC-KS-CHECKINDV-01) để lễ tân vừa tra cứu phòng vừa nhận/huỷ lượt dịch vụ mà không
+ *   phải chuyển sang `/hotel/le-tan`.
+ * - Ba chế độ có **bộ lọc + khoá phân trang URL riêng** (lưới: `page`; danh sách:
  *   `s_page`), ngày dùng chung `ngay`; trang lễ tân `/hotel/le-tan` vẫn chạy song song.
  * - Mọi thao tác ghi đi qua service hiện có; sau khi xong tăng `lanCapNhat` để cả hai
  *   chế độ và bảng dịch vụ cùng nạp lại.
@@ -55,7 +60,8 @@ const TraCuuPhong = () => {
   const [toast, showToast] = useToast();
 
   const ngay = searchParams.get('ngay') || ngayIso();
-  const xem = searchParams.get('xem') === 'danh-sach' ? 'danh-sach' : 'luoi';
+  const xemRaw = searchParams.get('xem');
+  const xem = xemRaw === 'danh-sach' || xemRaw === 'dich-vu' ? xemRaw : 'luoi';
 
   const [lanCapNhat, setLanCapNhat] = useState(0);
   const capNhatSauThaoTac = useCallback(() => setLanCapNhat((value) => value + 1), []);
@@ -69,8 +75,8 @@ const TraCuuPhong = () => {
       setSearchParams(
         (prev) => {
           const params = new URLSearchParams(prev);
-          if (next === 'danh-sach') params.set('xem', 'danh-sach');
-          else params.delete('xem');
+          if (next === 'luoi') params.delete('xem');
+          else params.set('xem', next);
           return params;
         },
         { replace: true }
@@ -160,10 +166,15 @@ const TraCuuPhong = () => {
 
   const moNhan = useCallback(
     (dsSuat) => {
+      const biKhoa = dsSuat.filter((suat) => !coTheNhan(suat));
       const ds = dsSuat.filter(coTheNhan);
+      const lyDo = biKhoa.map(lyDoKhoaNhan).find(Boolean);
       if (!ds.length) {
-        showToast('Suất này không còn ở trạng thái chờ nhận', 'error');
+        showToast(lyDo || 'Suất này không còn ở trạng thái chờ nhận', 'error');
         return;
+      }
+      if (biKhoa.length) {
+        showToast(`${lyDo || 'Có suất chưa tới cửa sổ nhận phòng'} · bỏ ${biKhoa.length} suất`, 'error');
       }
 
       setHopThoaiSuat(ds);
@@ -236,6 +247,24 @@ const TraCuuPhong = () => {
   /** Mỗi đơn một `POST` nhận phòng — đơn nào lỗi thì báo riêng (`CI-11`). */
   const guiNhanPhong = useCallback(async () => {
     if (dangGui || !hopThoai || !nhomHopThoai.length) return;
+
+    // Chặn lại ở FE trước khi gửi: suất có thể đã ra khỏi cửa sổ nhận phòng trong lúc hộp
+    // thoại đang mở (auto làm mới 20 giây ở trang) — BE vẫn là nơi chặn cuối (`CI-30`).
+    const ngoaiCuaSo = [];
+    for (const don of nhomHopThoai) {
+      for (const item of don.suats) {
+        if (!coTheNhan(item)) {
+          ngoaiCuaSo.push(
+            `Suất ${item.don_vi}: ${lyDoKhoaNhan(item) || 'không nhận phòng được lúc này'}`
+          );
+        }
+      }
+    }
+    if (ngoaiCuaSo.length) {
+      setLoiHopThoai(ngoaiCuaSo.join(' · '));
+      showToast(ngoaiCuaSo[0], 'error');
+      return;
+    }
 
     const thieu = [];
     for (const don of nhomHopThoai) {
@@ -451,8 +480,10 @@ const TraCuuPhong = () => {
     [timSuatCuaO, moTra]
   );
 
+  // ≥2560px (4xl) dùng master–detail: bỏ `overflow-y-auto` để `sticky` của panel chi tiết ô
+  // bám theo trang cuộn thật (khung này không tự cuộn vì cao theo nội dung) — `FE-RSP-02`.
   return (
-    <div className="flex h-full flex-col gap-4 overflow-y-auto bg-background p-4 sm:p-6">
+    <div className="flex h-full flex-col gap-4 overflow-y-auto bg-background p-4 sm:p-6 4xl:overflow-y-visible">
       {/* ===== Đầu trang ===== */}
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="min-w-0">
@@ -460,7 +491,9 @@ const TraCuuPhong = () => {
             Tra cứu phòng trống
           </h1>
           <p className="mt-1 text-body-sm text-on-surface-variant">
-            Xem lưới phòng vật lý hoặc danh sách suất của ngày; nhận/trả phòng ngay tại chỗ.
+            {xem === 'dich-vu'
+              ? 'Dịch vụ khách đã mua theo ngày, số lượt đã dùng và lượt còn lại; nhận/huỷ lượt ngay tại chỗ.'
+              : 'Xem lưới phòng vật lý hoặc danh sách suất của ngày; nhận/trả phòng ngay tại chỗ.'}{' '}
             Tự cập nhật mỗi {CHU_KY_LAM_MOI_GIAY} giây khi tab đang mở.
           </p>
         </div>
@@ -495,69 +528,89 @@ const TraCuuPhong = () => {
             >
               Danh sách suất
             </button>
+            <button
+              type="button"
+              onClick={() => doiCheDo('dich-vu')}
+              aria-pressed={xem === 'dich-vu'}
+              className={`${LOP_CHE_DO} ${
+                xem === 'dich-vu'
+                  ? 'bg-primary text-on-primary'
+                  : 'text-on-surface hover:bg-surface-container-low'
+              }`}
+            >
+              Nhận dịch vụ
+            </button>
           </div>
 
-          <button
-            type="button"
-            onClick={capNhatNgay}
-            className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-primary-container px-4 text-label-md font-semibold text-on-primary hover:bg-primary"
-          >
-            <span className="material-symbols-outlined text-[20px]">refresh</span>
-            Cập nhật ngay
-          </button>
+          {xem !== 'dich-vu' && (
+            <button
+              type="button"
+              onClick={capNhatNgay}
+              className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-primary-container px-4 text-label-md font-semibold text-on-primary hover:bg-primary"
+            >
+              <span className="material-symbols-outlined text-[20px]">refresh</span>
+              Cập nhật ngay
+            </button>
+          )}
         </div>
       </div>
 
-      <DaiNgay
-        ngay={ngay}
-        onChange={(giaTri) =>
-          setSearchParams(
-            (prev) => {
-              const params = new URLSearchParams(prev);
-              if (giaTri === ngayIso()) params.delete('ngay');
-              else params.set('ngay', giaTri);
-              // Đổi ngày ⇒ cả hai chế độ về trang 1 (FE-PAG-05).
-              params.set('page', '1');
-              params.set('s_page', '1');
-              return params;
-            },
-            { replace: true }
-          )
-        }
-      />
-
-      {xem === 'luoi' ? (
-        <CheDoLuoi
-          ngay={ngay}
-          xuLy={xuLy}
-          dangTaiSuat={dangTaiSuat}
-          onNhanO={nhanTuO}
-          onTraO={traTuO}
-          onHuyNhanO={huyNhanPhong}
-          onHuyTraO={huyTraPhong}
-          refreshToken={lanCapNhat}
-        />
+      {xem === 'dich-vu' ? (
+        <KhuDichVu />
       ) : (
-        <CheDoDanhSach
-          ngay={ngay}
-          xuLy={xuLy}
-          xuLyKhoa={xuLyKhoa}
-          refreshToken={lanCapNhat}
-          onNhan={moNhan}
-          onTra={moTra}
-          onHuyNhan={huyNhanPhong}
-          onHuyTra={huyTraPhong}
-          onXemKhach={xemKhach.mo}
-        />
-      )}
+        <>
+          <DaiNgay
+            ngay={ngay}
+            onChange={(giaTri) =>
+              setSearchParams(
+                (prev) => {
+                  const params = new URLSearchParams(prev);
+                  if (giaTri === ngayIso()) params.delete('ngay');
+                  else params.set('ngay', giaTri);
+                  // Đổi ngày ⇒ cả hai chế độ về trang 1 (FE-PAG-05).
+                  params.set('page', '1');
+                  params.set('s_page', '1');
+                  return params;
+                },
+                { replace: true }
+              )
+            }
+          />
 
-      <BangDichVuTheoNgay
-        items={dichVu.items}
-        meta={dichVu.meta}
-        loading={dichVu.loading}
-        error={dichVu.error}
-        onThuLai={dichVu.refresh}
-      />
+          {xem === 'luoi' ? (
+            <CheDoLuoi
+              ngay={ngay}
+              xuLy={xuLy}
+              dangTaiSuat={dangTaiSuat}
+              onNhanO={nhanTuO}
+              onTraO={traTuO}
+              onHuyNhanO={huyNhanPhong}
+              onHuyTraO={huyTraPhong}
+              refreshToken={lanCapNhat}
+            />
+          ) : (
+            <CheDoDanhSach
+              ngay={ngay}
+              xuLy={xuLy}
+              xuLyKhoa={xuLyKhoa}
+              refreshToken={lanCapNhat}
+              onNhan={moNhan}
+              onTra={moTra}
+              onHuyNhan={huyNhanPhong}
+              onHuyTra={huyTraPhong}
+              onXemKhach={xemKhach.mo}
+            />
+          )}
+
+          <BangDichVuTheoNgay
+            items={dichVu.items}
+            meta={dichVu.meta}
+            loading={dichVu.loading}
+            error={dichVu.error}
+            onThuLai={dichVu.refresh}
+          />
+        </>
+      )}
 
       <HopThoaiCheckin
         isOpen={hopThoai}

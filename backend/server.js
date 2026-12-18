@@ -37,6 +37,7 @@ const thongBaoAdminRoutes = require('./src/routes/san/thongBaoAdminRoutes');
 const kienNghiAdminRoutes = require('./src/routes/san/kienNghiAdminRoutes');
 const phiSanThuRoutes = require('./src/routes/san/phiSanThuRoutes');
 const taiKhoanNhanTienSanRoutes = require('./src/routes/san/taiKhoanNhanTienSanRoutes');
+const thongKeSanRoutes = require('./src/routes/san/thongKeSanRoutes');
 
 // ===== NHÓM KHÁCH SẠN (actor: hotel) =====
 const khuRoutes = require('./src/routes/khachsan/khuRoutes');
@@ -118,6 +119,7 @@ app.use('/api/thong-bao-admin', thongBaoAdminRoutes);
 app.use('/api/kien-nghi-admin', kienNghiAdminRoutes);
 app.use('/api/phi-san', phiSanThuRoutes);
 app.use('/api/tai-khoan-nhan-tien-san', taiKhoanNhanTienSanRoutes);
+app.use('/api/thong-ke-san', thongKeSanRoutes);
 
 // ===== ROUTES: KHÁCH SẠN =====
 app.use('/api/khu', khuRoutes);

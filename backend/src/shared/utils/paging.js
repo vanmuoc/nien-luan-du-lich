@@ -37,4 +37,40 @@ function buildMeta(paging, total) {
   };
 }
 
-module.exports = { parsePaging, buildMeta, DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE };
+/**
+ * Chia danh sách **nhóm phòng** thành trang sao cho **không cắt nhóm** (`TON-29`).
+ *
+ * Mỗi trang nhận các nhóm liên tiếp cho tới khi đủ `kichThuoc` dòng; nhóm lớn hơn
+ * `kichThuoc` vẫn nằm trọn một trang nên số dòng của trang có thể vượt ngân sách vài dòng
+ * (ví dụ nhóm 21 phòng với `pageSize` 20 ⇒ trang đó 21 dòng).
+ *
+ * @param {{so_phong:number}[]} dsNhom nhóm theo đúng thứ tự hiển thị
+ * @param {number} kichThuoc ngân sách dòng mỗi trang (`pageSize`)
+ * @returns {{batDau:number, ketThuc:number, soDong:number}[]} mốc cắt của từng trang
+ */
+function chiaTrangTheoNhom(dsNhom = [], kichThuoc = DEFAULT_PAGE_SIZE) {
+  const nganSach =
+    Number(kichThuoc) > 0 ? Math.floor(Number(kichThuoc)) : DEFAULT_PAGE_SIZE;
+  const trang = [];
+  let i = 0;
+
+  while (i < dsNhom.length) {
+    const batDau = i;
+    let soDong = 0;
+    do {
+      soDong += Math.max(0, Number(dsNhom[i].so_phong) || 0);
+      i += 1;
+    } while (i < dsNhom.length && soDong < nganSach);
+    trang.push({ batDau, ketThuc: i, soDong });
+  }
+
+  return trang;
+}
+
+module.exports = {
+  parsePaging,
+  buildMeta,
+  chiaTrangTheoNhom,
+  DEFAULT_PAGE_SIZE,
+  MAX_PAGE_SIZE,
+};

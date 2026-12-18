@@ -3,6 +3,9 @@ import { PAGE_SIZES } from "../../config/pagination";
 /**
  * Thanh phân trang dùng chung — FE-PAG-03/04/07.
  * Luôn hiển thị cả khi danh sách ngắn ("1–7 / 7"), chỉ ẩn nút không dùng được.
+ *
+ * `summary` thay cho cụm "1–20 / 24" khi trang **không đều số dòng** (phân trang theo nhóm,
+ * `TON-29`); `sizeLabel` đổi nhãn ô chọn số dòng (mặc định "Số dòng").
  */
 const Pagination = ({
   page = 1,
@@ -10,6 +13,8 @@ const Pagination = ({
   total = 0,
   totalPages = 0,
   totalLabel = "",
+  summary = "",
+  sizeLabel = "Số dòng",
   onPageChange,
   onPageSizeChange,
   disabled = false,
@@ -32,13 +37,17 @@ const Pagination = ({
         stacked ? "" : "sm:flex-row sm:items-center sm:justify-between"
       } ${className}`}
     >
-      <p className="whitespace-nowrap">
-        <span className="font-semibold text-on-surface">
-          {from}–{to}
-        </span>{" "}
-        / {total}
-        {totalLabel ? ` ${totalLabel}` : ""}
-      </p>
+      {summary ? (
+        <p className="whitespace-nowrap">{summary}</p>
+      ) : (
+        <p className="whitespace-nowrap">
+          <span className="font-semibold text-on-surface">
+            {from}–{to}
+          </span>{" "}
+          / {total}
+          {totalLabel ? ` ${totalLabel}` : ""}
+        </p>
+      )}
 
       <div
         className={
@@ -52,7 +61,7 @@ const Pagination = ({
             compact ? "col-span-3 flex items-center gap-2" : "flex items-center gap-2"
           }
         >
-          <span className={compact ? "sr-only" : undefined}>Số dòng</span>
+          <span className={compact ? "sr-only" : undefined}>{sizeLabel}</span>
           <select
             aria-label="Số dòng mỗi trang"
             className={`min-w-[4.5rem] rounded-lg border border-outline-variant bg-surface-container-lowest pl-2 pr-8 text-on-surface sm:h-9 ${

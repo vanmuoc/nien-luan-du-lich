@@ -7,6 +7,8 @@ import {
   GHI_CHU_TOI_DA,
   dsKhungGioSuat,
   khoaSuat,
+  lyDoKhoaNhan,
+  moTaCuaSoNhan,
   soKhachToiDaSuat,
 } from '../../utils/leTan';
 
@@ -65,6 +67,12 @@ const HopThoaiCheckin = ({
       ),
     0
   );
+  // Suất ngoài **cửa sổ nhận phòng** (BE đã suy ra bằng giờ server — `CI-30`): chặn xác nhận
+  // ngay trong hộp thoại, kèm lý do; server vẫn trả `409` nếu dữ liệu đã cũ.
+  const suatBiKhoa = nhom.flatMap((don) =>
+    don.suats.filter((suat) => suat.nhan_duoc === false)
+  );
+  const khoaNhan = suatBiKhoa.length > 0;
 
   return (
     <CenterModal isOpen={isOpen} onClose={onClose} ariaLabel="Nhận phòng" size="lg">
@@ -102,6 +110,23 @@ const HopThoaiCheckin = ({
             >
               {error}
             </p>
+          )}
+
+          {khoaNhan && (
+            <div
+              role="alert"
+              className="rounded-lg bg-error-container p-3 text-sm text-on-error-container"
+            >
+              <p className="font-semibold">Chưa nhận phòng được:</p>
+              <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                {suatBiKhoa.map((suat) => (
+                  <li key={khoaSuat(suat)}>
+                    Suất {suat.don_vi} · {suat.phong_so || suat.phong_ma || '—'}:{' '}
+                    {lyDoKhoaNhan(suat) || 'ngoài cửa sổ nhận phòng'}
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
 
           <p className="rounded-lg bg-secondary-fixed/40 px-3 py-2 text-xs text-on-secondary-fixed-variant">
@@ -171,6 +196,18 @@ const HopThoaiCheckin = ({
                             {khach.length} khách
                           </span>
                         </div>
+
+                        {moTaCuaSoNhan(suat) && (
+                          <p
+                            className={`text-xs ${
+                              suat.nhan_duoc === false
+                                ? 'font-semibold text-error'
+                                : 'text-on-surface-variant'
+                            }`}
+                          >
+                            Cửa sổ nhận phòng: {moTaCuaSoNhan(suat)}
+                          </p>
+                        )}
 
                         <div className="space-y-2">
                           {khach.map((nguoi, index) => (
@@ -265,11 +302,15 @@ const HopThoaiCheckin = ({
           </button>
           <button
             type="submit"
-            disabled={submitting || tongSuat === 0}
+            disabled={submitting || tongSuat === 0 || khoaNhan}
             className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-primary px-5 text-sm font-semibold text-on-primary transition hover:bg-primary-container disabled:opacity-60"
           >
             <span className="material-symbols-outlined text-[18px]">login</span>
-            {submitting ? 'Đang lưu…' : `Xác nhận nhận phòng (${tongSuat})`}
+            {submitting
+              ? 'Đang lưu…'
+              : khoaNhan
+                ? 'Chưa tới cửa sổ nhận phòng'
+                : `Xác nhận nhận phòng (${tongSuat})`}
           </button>
         </footer>
       </form>

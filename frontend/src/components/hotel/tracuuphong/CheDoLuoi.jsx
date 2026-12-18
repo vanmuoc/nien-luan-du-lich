@@ -478,6 +478,10 @@ const CheDoLuoi = ({
                 pageSize={luoi.pageSize}
                 total={luoi.total}
                 totalPages={luoi.totalPages}
+                // `TON-29`: trang cắt theo nhóm phòng nên số dòng không đều — ghi rõ
+                // số phòng của trang và số nhóm thay cho dải "a–b / c".
+                summary={`${luoi.soPhongTrang} phòng · ${luoi.soNhom} nhóm`}
+                sizeLabel="Số dòng tối thiểu"
                 onPageChange={luoi.setPage}
                 onPageSizeChange={luoi.setPageSize}
               />
@@ -525,9 +529,9 @@ const CheDoLuoi = ({
 
         <aside
           style={{ width: cotChiTiet.width }}
-          className="hidden 4xl:block 4xl:shrink-0"
+          className="sticky top-0 hidden max-h-[calc(100dvh-2rem)] 4xl:block 4xl:shrink-0"
         >
-          <div className="sticky top-0 overflow-hidden rounded-xl border border-outline-variant/60 bg-surface-container-lowest">
+          <div className="max-h-[calc(100dvh-2rem)] overflow-y-auto overflow-x-hidden rounded-xl border border-outline-variant/60 bg-surface-container-lowest">
             <div className="border-b border-outline-variant/60 px-4 py-3">
               <h2 className="text-label-md font-bold text-on-surface">Chi tiết ô phòng</h2>
             </div>

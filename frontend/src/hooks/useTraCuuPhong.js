@@ -23,6 +23,9 @@ function readPositive(value, fallback) {
  *
  * @param {object} filters `ngay`, `khu_ma`, `tang_stt`, `dmp_ma`, `q`,
  *   `chi_con_trong`, `chi_da_duyet`
+ *
+ * Từ `TON-29`, `page`/`pageSize` là **nhóm phòng**: server cắt trang theo nhóm nên một trang
+ * có thể nhiều hơn `pageSize` dòng; `meta.totalPages` do server tính theo nhóm.
  */
 export function useTraCuuPhong(filters = {}) {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -116,6 +119,14 @@ export function useTraCuuPhong(filters = {}) {
     [writeParams]
   );
 
+  // `TON-29`: số trang tính theo **nhóm phòng** nên có thể ít hơn trước; URL còn `page` cũ
+  // (bookmark, hoặc đổi dữ liệu làm mất nhóm) thì lùi về trang cuối thay vì hiện lưới rỗng.
+  useEffect(() => {
+    if (loading || !meta) return;
+    const tongSoTrang = Number(meta.totalPages) || 0;
+    if (tongSoTrang > 0 && page > tongSoTrang) setPage(tongSoTrang);
+  }, [loading, meta, page, setPage]);
+
   const tongQuan = meta?.tong_quan ?? null;
 
   return {
@@ -128,6 +139,10 @@ export function useTraCuuPhong(filters = {}) {
     page,
     pageSize,
     total: meta?.total ?? 0,
+    // `TON-29`: số nhóm **trên trang** (không phải tổng số nhóm) để footer ghi
+    // “21 phòng · 7 nhóm” đúng với những gì đang hiện.
+    soNhom: new Set(items.map((phong) => phong.phong_ban_ma)).size,
+    soPhongTrang: items.length,
     totalPages: meta?.totalPages ?? 0,
     loading,
     dangCapNhat,

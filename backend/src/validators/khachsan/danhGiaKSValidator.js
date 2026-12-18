@@ -163,12 +163,16 @@ function docBoLoc(query, errors, macDinhThang) {
 /**
  * Danh sách nhận xét của khách sạn: phân trang + bộ lọc. Không mặc định ngày
  * để trang `/hotel/danh-gia` hiện có không đổi hành vi.
+ *
+ * `hdksMa` (tuỳ chọn) lọc nhận xét của **một đơn** — trang chi tiết đơn khách sạn
+ * (UC-KS-DONHANG-01) dùng lại chính danh sách này thay vì thêm endpoint mới.
  */
 function validateDanhGiaKSQuery(query = {}) {
   const errors = [];
   const boLoc = docBoLoc(query, errors, false);
+  const hdksMa = docMa(query, 'hdksMa', errors);
   if (errors.length) fail(errors);
-  return { ...parsePaging(query), ...boLoc };
+  return { ...parsePaging(query), ...boLoc, hdksMa };
 }
 
 /**

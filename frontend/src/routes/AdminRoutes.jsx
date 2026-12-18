@@ -16,6 +16,10 @@ const PhiSanThu = lazy(() => import("../pages/admin/PhiSanThu"));
 const ChiTietPhieuThu = lazy(() => import("../pages/admin/ChiTietPhieuThu"));
 const TaiKhoanNhanTienSan = lazy(() => import("../pages/admin/TaiKhoanNhanTienSan"));
 
+// Thống kê doanh thu + đánh giá của sàn (UC-ADM-THONGKE-01): dùng lại UI khách sạn
+const ThongKeDoanhThuSan = lazy(() => import("../pages/admin/ThongKeDoanhThuSan"));
+const ThongKeDanhGiaSan = lazy(() => import("../pages/admin/ThongKeDanhGiaSan"));
+
 // Danh mục tra cứu: tách chunk riêng, chỉ tải khi mở (FE-LZY-01/08)
 const TinhXaCRUD = lazy(() => import("../pages/admin/TinhXaCRUD"));
 const TrangThaiDonCRUD = lazy(() => import("../pages/admin/TrangThaiDonCRUD"));
@@ -61,6 +65,10 @@ const AdminRoutes = () => {
         <Route path="loai-dv-ks" element={lazyPage(LoaiDichVuKSCRUD)} />
         <Route path="duyet-phong" element={lazyPage(DuyetPhongCRUD)} />
         <Route path="thong-tin-khach-san" element={lazyPage(AdminHotelManagement)} />
+
+        {/* Thống kê doanh thu + đánh giá theo khách sạn (UC-ADM-THONGKE-01) */}
+        <Route path="thong-ke-doanh-thu" element={lazyPage(ThongKeDoanhThuSan)} />
+        <Route path="thong-ke-danh-gia" element={lazyPage(ThongKeDanhGiaSan)} />
       </Route>
     </Route>
   );

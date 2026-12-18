@@ -7,24 +7,30 @@ const db = require('../../config/db');
  * `ks_ma` do service truyền từ token (`SEC-10`).
  *
  * Nguồn tiền là **dòng hóa đơn** (`chitiethd_phong`, `chitiethd_dvks`):
- *   - `cthd_*_giathue` = giá khách sạn nhận (`GIA-01`);
+ *   - `cthd_*_giathue` = giá khách sạn **thực nhận sau khi trả phí sàn** (`GIA-01`);
  *   - `cthd_*_dongia`  = giá khách trả (đã gồm phí sàn);
- *   - `hdks_phisan`    = tổng chênh lệch phí sàn của đơn.
+ *   - `hdks_phisan`    = tổng chênh lệch phí sàn của đơn (`dongia − giathue`).
  *
  * Mốc thời gian: ngày khách trả tiền `thanhtoan_hdks.tt_thoidiemtt`; đơn chưa
  * thanh toán lấy ngày lập hóa đơn `hoadonkhachsan.hdks_thoidiemlaphd` (`TK-02`).
  */
 
+/**
+ * Hai cách tính tiền của một dòng (`TK-03`). `giathue` **đã là** số khách sạn thực nhận
+ * sau khi trả phí sàn; trừ thêm `dongia − giathue` lần nữa là trừ hai lần (sai).
+ */
 const MONEY = {
   ks_nhan: '(d.giathue * d.soluong)',
   khach_tra: '(d.dongia * d.soluong)',
-  // Chốt 18/12/2026: khách sạn nhận trừ phần phí sàn (chênh lệch khách trả - nhận).
-  sau_phi: '((d.giathue - (d.dongia - d.giathue)) * d.soluong)',
 };
 
-/** Điều kiện trên bảng `hoadonkhachsan h` + `thanhtoan_hdks tt`. */
+/**
+ * Điều kiện trên bảng `hoadonkhachsan h` + `thanhtoan_hdks tt`.
+ * `$1` là mã khách sạn; `NULL` = gộp **toàn sàn** (chỉ route admin truyền `NULL`,
+ * route khách sạn luôn truyền mã từ token - `SEC-10`).
+ */
 function buildDonWhere({ trangThai, tuNgay, denNgay }) {
-  const conditions = ['h.ks_ma = $1'];
+  const conditions = ['($1::text IS NULL OR h.ks_ma = $1)'];
   const params = [];
 
   if (trangThai === 'da_tt') {
@@ -63,16 +69,21 @@ function buildCte(where) {
   return `
   WITH don AS (
     SELECT h.hdks_ma,
-           COALESCE(tt.tt_thoidiemtt, h.hdks_thoidiemlaphd) AS thoi_diem
+           COALESCE(tt.tt_thoidiemtt, h.hdks_thoidiemlaphd) AS thoi_diem,
+           h.ks_ma,
+           ks.ks_ten
       FROM hoadonkhachsan h
       LEFT JOIN thanhtoan_hdks tt
         ON tt.hdks_ma = h.hdks_ma
        AND tt.tt_trangthai = 'DA_THANH_TOAN'
+      LEFT JOIN khachsan ks ON ks.ks_ma = h.ks_ma
      WHERE ${where}
   ),
   dong_phong AS (
     SELECT d.hdks_ma,
            d.thoi_diem,
+           d.ks_ma,
+           d.ks_ten,
            'phong'::text AS loai_dong,
            r.phong_ma AS ma,
            COALESCE(NULLIF(p.phong_ten, ''), p.phong_so, r.phong_ma) AS ten,
@@ -98,6 +109,8 @@ function buildCte(where) {
   dong_dichvu AS (
     SELECT d.hdks_ma,
            d.thoi_diem,
+           d.ks_ma,
+           d.ks_ten,
            'dichvu'::text AS loai_dong,
            s.dvks_ma AS ma,
            v.dvks_ten AS ten,
@@ -135,11 +148,13 @@ function buildCte(where) {
   ),
   dong AS (
     SELECT loai_dong, hdks_ma, thoi_diem, ma, ten,
+           ks_ma, ks_ten,
            dmp_ma, dmp_ten, lp_ma, lp_ten, khu_ma, khu_ten,
            dmdvks_ma, dmdvks_ten, soluong, dongia, giathue
       FROM dong_phong
     UNION ALL
     SELECT loai_dong, hdks_ma, thoi_diem, ma, ten,
+           ks_ma, ks_ten,
            dmp_ma, dmp_ten, lp_ma, lp_ten, khu_ma, khu_ten,
            dmdvks_ma, dmdvks_ten, soluong, dongia, giathue
       FROM dong_dichvu
@@ -173,6 +188,16 @@ const KY = {
 };
 
 const NHOM = {
+  /**
+   * Mỗi khách sạn một dòng (`TK-15`). Chỉ màn quản trị sàn vẽ lựa chọn này; màn khách sạn
+   * nếu gọi cũng chỉ trả đúng một dòng của chính mình.
+   */
+  khach_san: {
+    ma: 'd.ks_ma',
+    ten: 'd.ks_ten',
+    from: 'FROM dong d',
+    nhom: 'd.ks_ma, d.ks_ten',
+  },
   khu: {
     ma: 'd.khu_ma',
     ten: 'd.khu_ten',
@@ -263,6 +288,7 @@ const ThongKeKSModel = {
       `${buildCte(where)}
        SELECT ${nhom.ma} AS ma,
               ${nhom.ten} AS ten,
+              MIN(d.ks_ten) AS ks_ten,
               ${metrics(query.cheDo)}
          ${nhom.from}
         GROUP BY ${nhom.nhom}
@@ -288,44 +314,51 @@ const ThongKeKSModel = {
   /**
    * Bộ lọc của trang thống kê nhận xét: khu, phòng, dịch vụ, danh mục dịch vụ.
    * Chỉ đọc, giới hạn số dòng để dropdown không phình (`FE-PAG-04`).
+   * `ksMa = NULL` ⇒ gộp toàn sàn: trả kèm `ks_ten` để service ghép nhãn có tên khách sạn.
    */
   getBoLocDanhGia: async (ksMa) => {
     const [khu, phong, dichVu, danhMuc] = await Promise.all([
       db.query(
-        `SELECT khu_ma AS ma, khu_ten AS ten
-           FROM khu
-          WHERE ks_ma = $1
-          ORDER BY khu_ten ASC
+        `SELECT k.khu_ma AS ma, k.khu_ten AS ten, ks.ks_ten
+           FROM khu k
+           JOIN khachsan ks ON ks.ks_ma = k.ks_ma
+          WHERE ($1::text IS NULL OR k.ks_ma = $1)
+          ORDER BY ks.ks_ten ASC, k.khu_ten ASC
           LIMIT 500`,
         [ksMa]
       ),
       db.query(
         `SELECT p.phong_ma AS ma,
                 COALESCE(NULLIF(p.phong_ten, ''), p.phong_so, p.phong_ma) AS ten,
-                COALESCE(tg.khu_ma, '') AS khu_ma
+                COALESCE(tg.khu_ma, '') AS khu_ma,
+                ks.ks_ten
            FROM phong p
            JOIN danhmucphong dmp ON dmp.dmp_ma = p.dmp_ma
+           JOIN khachsan ks ON ks.ks_ma = dmp.ks_ma
            LEFT JOIN tang tg ON tg.tang_stt = p.tang_stt
-          WHERE dmp.ks_ma = $1
-          ORDER BY ten ASC
+          WHERE ($1::text IS NULL OR dmp.ks_ma = $1)
+          ORDER BY ks.ks_ten ASC, ten ASC
           LIMIT 2000`,
         [ksMa]
       ),
       db.query(
         `SELECT v.dvks_ma AS ma, v.dvks_ten AS ten,
-                COALESCE(v.dmdvks_ma, '') AS dmdvks_ma
+                COALESCE(v.dmdvks_ma, '') AS dmdvks_ma,
+                ks.ks_ten
            FROM dichvuks v
            JOIN danhmucdichvuks dm ON dm.dmdvks_ma = v.dmdvks_ma
-          WHERE dm.ks_ma = $1
-          ORDER BY v.dvks_ten ASC
+           JOIN khachsan ks ON ks.ks_ma = dm.ks_ma
+          WHERE ($1::text IS NULL OR dm.ks_ma = $1)
+          ORDER BY ks.ks_ten ASC, v.dvks_ten ASC
           LIMIT 2000`,
         [ksMa]
       ),
       db.query(
-        `SELECT dmdvks_ma AS ma, dmdvks_ten AS ten
-           FROM danhmucdichvuks
-          WHERE ks_ma = $1
-          ORDER BY dmdvks_ten ASC
+        `SELECT dm.dmdvks_ma AS ma, dm.dmdvks_ten AS ten, ks.ks_ten
+           FROM danhmucdichvuks dm
+           JOIN khachsan ks ON ks.ks_ma = dm.ks_ma
+          WHERE ($1::text IS NULL OR dm.ks_ma = $1)
+          ORDER BY ks.ks_ten ASC, dm.dmdvks_ten ASC
           LIMIT 500`,
         [ksMa]
       ),
@@ -339,5 +372,9 @@ const ThongKeKSModel = {
     };
   },
 };
+
+/** Chỉ để test công thức + chiều phân tích (`thongKeKSModel.test.js`); nghiệp vụ dùng `moneyExpr`/`NHOM`. */
+ThongKeKSModel.MONEY = MONEY;
+ThongKeKSModel.NHOM = NHOM;
 
 module.exports = ThongKeKSModel;
