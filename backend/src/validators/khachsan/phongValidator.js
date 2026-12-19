@@ -243,11 +243,14 @@ function readDienTich(errors, raw) {
   return Math.round(value * 10) / 10;
 }
 
-/** Body thêm phòng (một phòng, dải phòng hoặc phòng đại diện + phòng con). */
+/**
+ * Body thêm phòng (một phòng hoặc phòng đại diện + phòng con).
+ * Chế độ `bulk` đã bỏ ngày 19/12/2026 (trùng mô hình Đại diện) ⇒ trả 422.
+ */
 function validateCreateBody(body = {}) {
   const errors = [];
   const mode = str(body.mode) || 'single';
-  if (!['single', 'bulk', 'representative'].includes(mode)) {
+  if (!['single', 'representative'].includes(mode)) {
     errors.push({ field: 'mode', message: 'Chế độ tạo phòng không hợp lệ' });
   }
 
@@ -261,9 +264,7 @@ function validateCreateBody(body = {}) {
   if (hauTo.length > 10) errors.push({ field: 'hau_to', message: 'Hậu tố tối đa 10 ký tự' });
 
   const phongTen = optionalStr(body.phong_ten);
-  if (mode !== 'bulk') {
-    checkRequiredText(errors, 'phong_ten', body.phong_ten, 50);
-  }
+  checkRequiredText(errors, 'phong_ten', body.phong_ten, 50);
   // Phòng đại diện không phải phòng vật lý ⇒ luôn không có số phòng (UC-KS-PHONG-03 §4).
   // Client cũ còn gửi `phong_so` thì bỏ qua, không báo lỗi để không phá hợp đồng cũ.
   const phongSo = mode === 'representative' ? null : readPhongSo(errors, body.phong_so);
@@ -288,8 +289,7 @@ function validateCreateBody(body = {}) {
   const rates = readRates(errors, body.rates, 'rates');
   const dots = readDots(errors, body.dots);
   const amenities = readAmenities(errors, body.amenities);
-  // Ảnh phòng áp dụng cho cả 3 chế độ: 1 phòng, Hàng loạt (mỗi phòng trong dải
-  // nhận cùng bộ ảnh) và Đại diện (chỉ phòng đại diện lưu ảnh).
+  // Ảnh phòng áp dụng cho cả 2 chế độ: 1 phòng và Đại diện (chỉ phòng đại diện lưu ảnh).
   const images = readRoomImages(errors, body.images);
 
   if (errors.length) fail(errors);

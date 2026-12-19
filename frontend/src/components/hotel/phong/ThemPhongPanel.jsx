@@ -34,7 +34,7 @@ const ThemPhongPanel = ({
   onModeChange,
   onQuantityChange,
 }) => {
-  const [mode, setMode] = useState("bulk");
+  const [mode, setMode] = useState("representative");
   const [formData, setFormData] = useState(EMPTY_FORM);
   const [options, setOptions] = useState({ dmp: [], lp: [], ndv: [] });
   const [error, setError] = useState("");
@@ -87,13 +87,10 @@ const ThemPhongPanel = ({
   const tu = Number(formData.tu_phong);
   const den = Number(formData.den_phong);
   const hasRange = formData.tu_phong !== "" && formData.den_phong !== "";
-  const invalidRange =
-    (mode === "bulk" || mode === "representative") && hasRange && den < tu;
+  const invalidRange = mode === "representative" && hasRange && den < tu;
 
   const soPhongSeTao =
-    (mode === "bulk" || mode === "representative") && hasRange && !invalidRange
-      ? den - tu + 1
-      : 0;
+    mode === "representative" && hasRange && !invalidRange ? den - tu + 1 : 0;
 
   // ✅ Hàm tạo tên hiển thị thử nghiệm
   const getDemoName = (index) => {
@@ -115,22 +112,8 @@ const ThemPhongPanel = ({
   useEffect(() => {
     if (!onPreview) return;
     if (mode === "single") onPreview(formData.phong_ten.trim());
-    else if (mode === "representative") {
-      onPreview(formData.phong_ten.trim() || "Đại diện mới");
-    } else if (hasRange && !invalidRange) {
-      // Preview dạng "AA2 - AA5" hoặc "Phòng 2 - Phòng 5"
-      onPreview(`${getDemoName(tu)} - ${getDemoName(den)}`);
-    } else {
-      onPreview("");
-    }
-  }, [
-    mode,
-    formData.phong_ten,
-    formData.tu_phong,
-    formData.den_phong,
-    formData.tien_to,
-    formData.hau_to,
-  ]);
+    else onPreview(formData.phong_ten.trim() || "Đại diện mới");
+  }, [mode, formData.phong_ten]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -140,7 +123,7 @@ const ThemPhongPanel = ({
       return setError("Vui lòng nhập tên phòng.");
     if (mode === "representative" && !formData.phong_ten.trim())
       return setError("Vui lòng nhập tên đại diện.");
-    if ((mode === "bulk" || mode === "representative") && !hasRange)
+    if (mode === "representative" && !hasRange)
       return setError("Vui lòng nhập khoảng số phòng.");
     if (invalidRange)
       return setError("Số phòng 'Đến' phải lớn hơn hoặc bằng 'Từ'.");
@@ -175,10 +158,9 @@ const ThemPhongPanel = ({
       )}
 
       <div className="space-y-4">
-        {/* 3 TABS */}
-        <div className="grid grid-cols-3 gap-1 rounded-full bg-slate-100 p-1">
+        {/* 2 TABS */}
+        <div className="grid grid-cols-2 gap-1 rounded-full bg-slate-100 p-1">
           {[
-            { key: "bulk", label: "Hàng loạt", icon: "stacks" },
             { key: "single", label: "1 phòng", icon: "bed" },
             { key: "representative", label: "Đại diện", icon: "domain" },
           ].map((m) => (
@@ -226,22 +208,20 @@ const ThemPhongPanel = ({
           </div>
         ) : (
           <div className="space-y-3">
-            {mode === "representative" && (
-              <div>
-                <label className={labelCls}>Tên phòng đại diện *</label>
-                <input
-                  type="text"
-                  placeholder="VD: Standard"
-                  value={formData.phong_ten}
-                  onChange={set("phong_ten")}
-                  className={blueInputCls}
-                />
-                <p className="mt-1 text-[11px] text-slate-500">
-                  Phòng đại diện là phòng bán (loại phòng), không có số phòng
-                  vật lý. Số phòng bên dưới là của các phòng con.
-                </p>
-              </div>
-            )}
+            <div>
+              <label className={labelCls}>Tên phòng đại diện *</label>
+              <input
+                type="text"
+                placeholder="VD: Standard"
+                value={formData.phong_ten}
+                onChange={set("phong_ten")}
+                className={blueInputCls}
+              />
+              <p className="mt-1 text-[11px] text-slate-500">
+                Phòng đại diện là phòng bán (loại phòng), không có số phòng vật
+                lý. Số phòng bên dưới là của các phòng con.
+              </p>
+            </div>
 
             {/* ✅ THÊM Ô TIỀN TỐ / HẬU TỐ */}
             <div className="grid grid-cols-2 gap-3">
@@ -292,9 +272,7 @@ const ThemPhongPanel = ({
                   info
                 </span>
                 <span>
-                  {mode === "representative"
-                    ? `Sẽ tạo 1 phòng Đại diện và ${soPhongSeTao} phòng Vật lý (${getDemoName(tu)} -> ${getDemoName(den)})`
-                    : `Sẽ tạo ${soPhongSeTao} phòng, từ ${getDemoName(tu)} đến ${getDemoName(den)}`}
+                  {`Sẽ tạo 1 phòng Đại diện và ${soPhongSeTao} phòng Vật lý (${getDemoName(tu)} -> ${getDemoName(den)})`}
                 </span>
               </p>
             )}
@@ -389,11 +367,9 @@ const ThemPhongPanel = ({
         >
           {loading
             ? "Đang lưu..."
-            : mode === "bulk"
-              ? "Tạo các phòng"
-              : mode === "representative"
-                ? "Tạo phòng & Đại diện"
-                : "Thêm phòng"}
+            : mode === "representative"
+              ? "Tạo phòng & Đại diện"
+              : "Thêm phòng"}
         </button>
         {onCancel && (
           <button type="button" onClick={onCancel} className={ghostBtnCls}>

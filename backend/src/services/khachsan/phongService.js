@@ -76,15 +76,6 @@ function buildRoomPlans(payload) {
     return [{ ten: phongTen, so: phongSo || phongTen, isDaiDien: false, nhomPhongMa: null }];
   }
 
-  if (mode === 'bulk') {
-    const plans = [];
-    for (let index = tuPhong; index <= denPhong; index += 1) {
-      const ten = formatRoomName(index, tienTo, hauTo);
-      plans.push({ ten, so: ten, isDaiDien: false, nhomPhongMa: null });
-    }
-    return plans;
-  }
-
   // representative: 1 phòng đại diện + các phòng con cùng nhóm.
   // Đại diện là phòng bán, không phải phòng vật lý ⇒ `phong_so` luôn NULL.
   const nhomPhongMa = `GRP${Date.now()}`;
@@ -221,7 +212,7 @@ const PhongService = {
   },
 
   /**
-   * Tạo phòng theo 3 chế độ: một phòng, dải phòng hoặc phòng đại diện + phòng con.
+   * Tạo phòng theo 2 chế độ: một phòng hoặc phòng đại diện + phòng con.
    * Kèm bảng giá, đợt giá và tiện nghi ban đầu nếu client gửi.
    */
   create: async (ksMa, payload) => {
@@ -318,8 +309,8 @@ const PhongService = {
           }
         }
 
-        // Ảnh phòng độc lập: phòng đại diện (hoặc phòng độc lập, gồm mọi phòng
-        // của chế độ Hàng loạt) đều lưu bản ghi; phòng vật lý đọc ké.
+        // Ảnh phòng độc lập: phòng đại diện (hoặc phòng độc lập) đều lưu
+        // bản ghi; phòng vật lý đọc ké.
         if (plan.isDaiDien || !plan.nhomPhongMa) {
           const images = payload.images || [];
           const requestedMain = images.findIndex((image) => image.anhchinh === true);

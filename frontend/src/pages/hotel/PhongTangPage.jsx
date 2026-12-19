@@ -59,7 +59,7 @@ const PhongTangPage = () => {
   const [draftDots, setDraftDots] = useState([]);
   const [draftAmenities, setDraftAmenities] = useState([]);
   const [draftImages, setDraftImages] = useState([]);
-  const [creationMode, setCreationMode] = useState("bulk");
+  const [creationMode, setCreationMode] = useState("representative");
   const [draftQuantity, setDraftQuantity] = useState(1);
 
   const [search, setSearch] = useState("");
@@ -596,11 +596,6 @@ const PhongTangPage = () => {
                   phong={isCreating ? null : selectedPhong}
                   isCreating={isCreating}
                   isReadOnly={!!parentRoom}
-                  shareNote={
-                    isCreating && creationMode === "bulk"
-                      ? `Chế độ Hàng loạt: bộ ảnh này áp dụng cho cả ${draftQuantity} phòng trong dải.`
-                      : ""
-                  }
                   data={isCreating ? [] : hinhAnh.data}
                   loading={isCreating ? false : hinhAnh.loading}
                   error={isCreating ? "" : hinhAnh.error}
@@ -615,11 +610,6 @@ const PhongTangPage = () => {
                   phong={isCreating ? { phong_ten: "Phòng mới" } : selectedPhong}
                   isCreating={isCreating}
                   isReadOnly={!!parentRoom}
-                  shareNote={
-                    isCreating && creationMode === "bulk"
-                      ? `Chế độ Hàng loạt: bộ tiện nghi này áp dụng cho cả ${draftQuantity} phòng trong dải.`
-                      : ""
-                  }
                   data={currentTnData}
                   loading={isCreating ? false : tn.loading}
                   reload={isCreating ? () => {} : tn.reload}

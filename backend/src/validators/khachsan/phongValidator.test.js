@@ -84,24 +84,22 @@ test('phong: thống kê dùng lại validateListQuery, bắt buộc tangStt', (
   );
 });
 
-test('phong: tạo hàng loạt trim tiền tố, không bắt buộc tên phòng', () => {
-  const result = validateCreateBody({
-    mode: 'bulk',
-    tang_stt: 'TANG000002',
-    ndv_ma: 'NDV_4043',
-    tien_to: '  Deluxe  ',
-    tu_phong: '1',
-    den_phong: '4',
-    phong_succhua: '2',
-  });
-  assert.equal(result.mode, 'bulk');
-  assert.equal(result.tien_to, 'Deluxe');
-  assert.equal(result.tu_phong, 1);
-  assert.equal(result.den_phong, 4);
-  assert.equal(result.phong_ten, null);
-  assert.deepEqual(result.rates, []);
-  assert.deepEqual(result.dots, []);
-  assert.deepEqual(result.amenities, []);
+test('phong: chế độ tạo hàng loạt đã bỏ ⇒ 422', () => {
+  assert.throws(
+    () =>
+      validateCreateBody({
+        mode: 'bulk',
+        tang_stt: 'TANG000002',
+        ndv_ma: 'NDV_4043',
+        phong_ten: 'Deluxe1',
+        tien_to: '  Deluxe  ',
+        tu_phong: '1',
+        den_phong: '4',
+        phong_succhua: '2',
+      }),
+    (error) =>
+      error.status === 422 && error.errors.some((item) => item.field === 'mode')
+  );
 });
 
 test('phong: tạo 1 phòng trim tên và nhận tiện nghi kèm ảnh', () => {
@@ -221,13 +219,29 @@ test('phong: đại diện gửi số phòng ⇒ bỏ qua, luôn null', () => {
 
 test('phong: dải phòng sai hoặc quá 200 ⇒ 422', () => {
   assert.throws(
-    () => validateCreateBody({ mode: 'bulk', tang_stt: 'T1', ndv_ma: 'NDV_1', tu_phong: 5, den_phong: 4 }),
+    () =>
+      validateCreateBody({
+        mode: 'representative',
+        tang_stt: 'T1',
+        ndv_ma: 'NDV_1',
+        phong_ten: 'Family 1',
+        tu_phong: 5,
+        den_phong: 4,
+      }),
     (error) =>
       error.status === 422 && error.errors.some((item) => item.field === 'tu_phong')
   );
 
   assert.throws(
-    () => validateCreateBody({ mode: 'bulk', tang_stt: 'T1', ndv_ma: 'NDV_1', tu_phong: 1, den_phong: 201 }),
+    () =>
+      validateCreateBody({
+        mode: 'representative',
+        tang_stt: 'T1',
+        ndv_ma: 'NDV_1',
+        phong_ten: 'Family 1',
+        tu_phong: 1,
+        den_phong: 201,
+      }),
     (error) =>
       error.status === 422 &&
       error.errors.some(
@@ -240,9 +254,10 @@ test('phong: tiền tố/hậu tố quá 10 ký tự ⇒ 422', () => {
   assert.throws(
     () =>
       validateCreateBody({
-        mode: 'bulk',
+        mode: 'representative',
         tang_stt: 'T1',
         ndv_ma: 'NDV_1',
+        phong_ten: 'Family 1',
         tu_phong: 1,
         den_phong: 2,
         tien_to: 'a'.repeat(11),
@@ -303,11 +318,12 @@ test('phong: ảnh phòng sai đường dẫn, quá 20 ảnh ⇒ 422', () => {
   );
 });
 
-test('phong: tạo hàng loạt nhận ảnh phòng cho mọi phòng trong dải', () => {
+test('phong: tạo đại diện nhận ảnh phòng cho cả nhóm', () => {
   const result = validateCreateBody({
-    mode: 'bulk',
+    mode: 'representative',
     tang_stt: 'T1',
     ndv_ma: 'NDV_1',
+    phong_ten: 'Family 1',
     tu_phong: 1,
     den_phong: 2,
     images: [

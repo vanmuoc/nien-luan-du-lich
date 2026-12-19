@@ -200,7 +200,7 @@ chưa có dòng giá nào.
 6. Đổi trang/phân trang: giữ phòng đang xem, ghim dòng nếu phòng không thuộc trang mới (`FE-PAG-05/10`).
 7. Kéo vách ngăn hoặc dùng phím ←/→, Home/End để đổi độ rộng cột trái; double-click trả về 280px; giá trị lưu `localStorage`.
 8. `< 1024px`: thanh sticky hiện tên phòng + trạng thái + nút **Đổi phòng (n)** mở drawer chứa đúng bộ tìm kiếm/danh sách/phân trang/Thêm phòng; Esc hoặc bấm nền để đóng.
-9. Bấm **Thêm phòng**: `?phong=new`, dashboard hiện form thêm ở cột phải (3 chế độ **Hàng loạt / 1 phòng / Đại diện**, hợp đồng tại `UC-KS-PHONG-03`), cột trái giữ nguyên danh sách; lưu xong chọn phòng vừa tạo và tải lại danh sách + số đếm.
+9. Bấm **Thêm phòng**: `?phong=new`, dashboard hiện form thêm ở cột phải (2 chế độ **1 phòng / Đại diện**, hợp đồng tại `UC-KS-PHONG-03`), cột trái giữ nguyên danh sách; lưu xong chọn phòng vừa tạo và tải lại danh sách + số đếm.
 10. Sửa/gửi duyệt/xoá phòng: gọi API hiện có, sau đó tải lại phòng đang xem + danh sách + số đếm; xoá phòng cuối của trang cuối thì lùi 1 trang.
 11. Panel thông tin hiện **checklist 6 mục hồ sơ** (danh mục phòng, ngành dịch vụ, loại phòng, tiện nghi, hình ảnh, bảng giá) cập nhật ngay khi thêm ảnh phòng/tiện nghi/giá; nút **Gửi duyệt** chỉ bấm được khi đủ 6 mục, dưới nút ghi rõ các mục còn thiếu.
 12. Khối **Thư viện ảnh phòng** nằm phía trên mục Tiện nghi: thêm/sửa mô tả/xoá/đổi thứ tự/đặt ảnh chính (hợp đồng tại `UC-KS-PHONG-04`); gallery đầu trang gộp ảnh phòng + ảnh tiện nghi và khử trùng URL.
@@ -257,7 +257,7 @@ chưa có dòng giá nào.
 | FE Component | `frontend/src/components/hotel/phong/PhongChonDanhSach.jsx` (mới), `PhongChonDrawer.jsx` (mới), `PhongHinhAnhSection.jsx` (mới — thư viện ảnh phòng), `PhongThongTinPanel.jsx` (checklist 6 mục + khoá nút Gửi duyệt), `frontend/src/components/common/Pagination.jsx` (thêm prop `stacked`), `frontend/src/utils/giaHieuLuc.js` (luật "giá mặc định hiệu lực hôm nay" dùng chung cho checklist + bộ đếm khung giờ) |
 | FE Page | `frontend/src/pages/hotel/PhongTangPage.jsx` |
 | Bảng giá mặc định | `backend/src/shared/utils/giaMacDinh.js` (`findCoverNext` — dòng phủ + dòng hẹn, `planMacDinhSave` — insert/insert_before/overwrite/replace/conflict, `applyMacDinhSave` — ghi theo model, có test), `backend/src/services/khachsan/giaPhongService.js` (`getCauHinhGia` gộp dòng đang mở + dòng đang hiệu lực, `saveGiaMacDinh`), `backend/src/models/khachsan/giaPhongModel.js` (`listMacDinhTuNgay`, `updateMacDinhTaiNgay`, `closeMacDinhTruocNgay`, `insertMacDinh`), `frontend/src/components/hotel/phong/PhongBangGiaSection.jsx`, `frontend/src/hooks/usePhongGia.js`, `frontend/src/utils/giaHieuLuc.js` (`giaMacDinhTaiNgay`, `giaMacDinhHenSauNgay`), `frontend/src/services/khachsan/giaPhongService.js` |
-| Tạo phòng (3 chế độ) | `frontend/src/components/hotel/phong/ThemPhongPanel.jsx`, `PhongTienNghiSection.jsx`, `TienNghiPickerModal.jsx` (hộp thoại chọn nhiều tiện nghi dùng chung), `frontend/src/services/khachsan/phongService.js` (`create`, `uploadImage`) — hợp đồng tại `UC-KS-PHONG-03` |
+| Tạo phòng (2 chế độ) | `frontend/src/components/hotel/phong/ThemPhongPanel.jsx`, `PhongTienNghiSection.jsx`, `TienNghiPickerModal.jsx` (hộp thoại chọn nhiều tiện nghi dùng chung), `frontend/src/services/khachsan/phongService.js` (`create`, `uploadImage`) — hợp đồng tại `UC-KS-PHONG-03` |
 | FE Route | `frontend/src/routes/HotelRoutes.jsx` (`khu-tang/tang/:tangStt`, đã lazy + Suspense) |
 
 ## §10. Tiêu chí nghiệm thu

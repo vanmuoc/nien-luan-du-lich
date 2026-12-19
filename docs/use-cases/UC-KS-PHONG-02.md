@@ -339,7 +339,7 @@ Khi `gomNhom=true`, `meta.total` là **số mục** (nhóm/phòng độc lập),
 ## §12. Câu hỏi mở
 
 - Không còn câu hỏi chặn. Đã chốt 13/12/2026: dùng sidebar Khu → Tầng (không accordion toàn bộ khu); vẫn hiện phòng vật lý với ổ khóa; tự chọn khu/tầng đầu tiên; số đếm là toàn bộ phòng của khu/tầng.
-- Đã chốt 13/12/2026: seed Vinpearl đổi thành **6 hạng tạo hàng loạt (phòng độc lập) + 1 hạng nhóm demo** (1 đại diện + tối đa 3 phòng con cùng tầng); nhóm không có đại diện được coi là phòng độc lập; đại diện ngoài trang được ghim thẻ kèm tầng (thay bằng phân trang theo mục ngày 17/12/2026).
+- Đã chốt 13/12/2026: seed Vinpearl đổi thành **6 hạng phòng độc lập (seed) + 1 hạng nhóm demo** (1 đại diện + tối đa 3 phòng con cùng tầng); nhóm không có đại diện được coi là phòng độc lập; đại diện ngoài trang được ghim thẻ kèm tầng (thay bằng phân trang theo mục ngày 17/12/2026).
 - Đã chốt 17/12/2026: phân trang theo **mục** (nhóm/phòng độc lập) thay vì theo dòng; `meta.total` là số mục; bộ lọc chỉ chọn mục xuất hiện, không cắt phòng trong mục; bỏ cơ chế ghim thẻ đại diện. Lý do: cùng một đại diện ở tầng A02 hiện hai kiểu (có/không nhãn "Đại diện ở Tầng A02") và thẻ ghim thiếu diện tích/hạng phòng.
 - Cần chốt sau (không chặn): có thêm ảnh thumbnail phòng trong thẻ không (tăng payload); có lưu khu/tầng đang chọn vào URL để chia sẻ link không.
 - Đã chốt 14/12/2026: nhãn `x/N phòng` là nút mở popup chi tiết (không phải icon riêng/khối luôn hiện); chi tiết chia **Đã có + Chưa có** chỉ kèm tên phòng; `summary` trả kèm danh sách phòng thay vì gọi thêm request; banner có chip tên phòng tương tác (mở tiện nghi còn thiếu); card `0/N` ghi **Chưa phòng nào có** và vẫn bấm được.

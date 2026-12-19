@@ -58,11 +58,7 @@ const PhongController = {
   create: async (req, res, next) => {
     try {
       const data = await PhongService.create(getHotelId(req), req.body);
-      const message =
-        req.body.mode === 'bulk'
-          ? `Đã thêm ${data.length} phòng thành công`
-          : 'Thêm phòng thành công';
-      return created(res, data, message);
+      return created(res, data, 'Thêm phòng thành công');
     } catch (error) {
       return next(error);
     }
