@@ -56,6 +56,7 @@ Mỗi UC có đủ 13 mục §0–§12, theo `_TEMPLATE.md`. Mục không áp d�
 |---|---|---|---|---|
 | `UC-ADM-DUYETPHONG-01` | Lọc danh sách duyệt phòng theo tỉnh → xã → khách sạn | `GET /api/duyet-phong` | `/admin/duyet-phong` | `implemented` |
 | `UC-ADM-KHACHSAN-01` | Lọc danh sách khách sạn theo tỉnh → xã | `GET /api/khachsan/all`, `GET /api/khachsan/lookup` | `/admin/thong-tin-khach-san` | `implemented` |
+| `UC-ADM-KHACHSAN-02` | Lọc danh sách phòng trong hồ sơ khách sạn: trạng thái duyệt, trạng thái hoạt động theo ngày, danh mục phòng, loại phòng sàn, mức đại diện | `GET /api/phong/by-khachsan/:ksMa`, `GET /api/phong/by-khachsan/:ksMa/bo-loc` | `/admin/thong-tin-khach-san` (drawer chi tiết → tab **Danh sách Phòng**) | `implemented` |
 | `UC-ADM-TIENNGHI-01` | Lọc danh mục tiện nghi theo tỉnh → xã → khách sạn | `GET /api/tien-nghi` | `/admin/tien-nghi` | `implemented` |
 | `UC-ADM-LOAIPHONG-01` | Lọc danh mục loại phòng theo tỉnh → xã → khách sạn | `GET /api/loai-phong` | `/admin/loai-phong` | `implemented` |
 | `UC-ADM-THONGBAO-01` | Gửi thông báo cho nhiều khách sạn, nhiều ảnh + nhiều tệp | `GET/POST /api/thong-bao-admin`, `GET/DELETE /api/thong-bao-admin/:id` | `/admin/thong-bao` | `implemented` |

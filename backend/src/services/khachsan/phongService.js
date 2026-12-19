@@ -162,6 +162,16 @@ const PhongService = {
     return { items, meta: buildMeta(query, total) };
   },
 
+  /**
+   * Số liệu cho thanh lọc phòng của một khách sạn (UC-ADM-KHACHSAN-02).
+   * `ngay` bỏ trống ⇒ hôm nay; trả lại ngày đã dùng để FE hiển thị.
+   */
+  getBoLoc: async (ksMa, query = {}) => {
+    const ngay = formatDateOnly(query.ngay || new Date());
+    const boLoc = await PhongModel.getBoLoc(ksMa, ngay);
+    return { ...boLoc, ngay };
+  },
+
   /** Ba badge dashboard: tổng / chờ duyệt / đã duyệt của cả tầng (gồm phòng vật lý). */
   getStats: async (ksMa, tangStt) => {
     const tang = await PhongModel.findOwnedTang(tangStt, ksMa);

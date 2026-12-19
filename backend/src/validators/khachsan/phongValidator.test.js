@@ -3,6 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
   validatePageQuery,
+  validateBoLocQuery,
   validateListQuery,
   validateCreateBody,
   validateUpdateBody,
@@ -20,6 +21,11 @@ test('phong: query mặc định trang 1 / 20 dòng, chiChon = false', () => {
     khuMa: null,
     tangStt: null,
     dmpMa: null,
+    lpMa: null,
+    ttdpMa: null,
+    ttpMa: null,
+    ttpNgay: null,
+    daiDien: null,
     chiChon: false,
     gomNhom: false,
   });
@@ -410,4 +416,49 @@ test('phong: bỏ trống diện tích ⇒ null, ngoài 1..9999.9 ⇒ 422', () =
         error.errors.some((item) => item.field === 'phong_dientich')
     );
   }
+});
+
+test('phong: bộ lọc danh mục, loại phòng, trạng thái và đại diện', () => {
+  const result = validatePageQuery({
+    dmpMa: ' DMP01 ',
+    lpMa: 'STU',
+    ttdpMa: 'TTDP03',
+    ttpMa: 'TTP01',
+    ttpNgay: '2026-12-19',
+    daiDien: 'true',
+  });
+  assert.equal(result.dmpMa, 'DMP01');
+  assert.equal(result.lpMa, 'STU');
+  assert.equal(result.ttdpMa, 'TTDP03');
+  assert.equal(result.ttpMa, 'TTP01');
+  assert.equal(result.ttpNgay, '2026-12-19');
+  assert.equal(result.daiDien, 'true');
+});
+
+test('phong: daiDien chỉ nhận true / false', () => {
+  assert.equal(validatePageQuery({ daiDien: 'false' }).daiDien, 'false');
+  assert.equal(validatePageQuery({ daiDien: '' }).daiDien, null);
+  assert.throws(
+    () => validatePageQuery({ daiDien: 'yes' }),
+    (error) =>
+      error.status === 422 && error.errors.some((item) => item.field === 'daiDien')
+  );
+});
+
+test('phong: ngày trạng thái hoạt động sai định dạng ⇒ 422', () => {
+  assert.throws(
+    () => validatePageQuery({ ttpNgay: '19-12-2026' }),
+    (error) =>
+      error.status === 422 && error.errors.some((item) => item.field === 'ttpNgay')
+  );
+});
+
+test('phong: query bộ lọc mặc định ngày null, nhận ngày hợp lệ', () => {
+  assert.deepEqual(validateBoLocQuery({}), { ngay: null });
+  assert.deepEqual(validateBoLocQuery({ ngay: '2026-12-19' }), { ngay: '2026-12-19' });
+  assert.throws(
+    () => validateBoLocQuery({ ngay: 'abc' }),
+    (error) =>
+      error.status === 422 && error.errors.some((item) => item.field === 'ngay')
+  );
 });

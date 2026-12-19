@@ -25,7 +25,7 @@ const ADMIN_MENU = [
       },
       // { title: "Ngân hàng hỗ trợ", path: "/admin/ngan-hang" },
       // { title: "Thông tin địa lý", path: "/admin/quan-ly-thong-tin-dia-ly" },
-      { title: "Quản lý mã giảm giá", path: "/admin/ma-giam-gia-san" },
+      //{ title: "Quản lý mã giảm giá", path: "/admin/ma-giam-gia-san" },
     ],
   },
   {

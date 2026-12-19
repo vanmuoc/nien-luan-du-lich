@@ -39,4 +39,9 @@ export const phongService = {
     axiosClient.post('/phong/bulk-tien-nghi', formData).then(unwrap),
   getByKhachSan: (ksMa, params) =>
     axiosClient.get(`/phong/by-khachsan/${ksMa}`, { params }).then(unwrapPage),
+  /** Số liệu thanh lọc phòng của một khách sạn (UC-ADM-KHACHSAN-02). */
+  getBoLoc: (ksMa, ngay) =>
+    axiosClient
+      .get(`/phong/by-khachsan/${ksMa}/bo-loc`, { params: ngay ? { ngay } : {} })
+      .then(unwrap),
 };

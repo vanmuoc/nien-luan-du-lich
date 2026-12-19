@@ -65,6 +65,16 @@ function validatePageQuery(query = {}) {
   const khuMa = readCode(errors, 'khuMa', query.khuMa, 'mã khu');
   const tangStt = readCode(errors, 'tangStt', query.tangStt, 'mã tầng');
   const dmpMa = readCode(errors, 'dmpMa', query.dmpMa, 'mã danh mục phòng');
+  const lpMa = readCode(errors, 'lpMa', query.lpMa, 'mã loại phòng');
+  const ttdpMa = readCode(errors, 'ttdpMa', query.ttdpMa, 'mã trạng thái duyệt');
+  const ttpMa = readCode(errors, 'ttpMa', query.ttpMa, 'mã trạng thái phòng');
+  const ttpNgay = readDate(errors, 'ttpNgay', query.ttpNgay) || null;
+
+  // `daiDien`: rỗng = tất cả, `true` = chỉ phòng đại diện, `false` = chỉ phòng vật lý.
+  const daiDien = str(query.daiDien);
+  if (daiDien && !['true', 'false'].includes(daiDien)) {
+    errors.push({ field: 'daiDien', message: 'Chỉ nhận true hoặc false' });
+  }
   if (errors.length) fail(errors);
 
   // `chiChon=true`: chỉ phòng đại diện hoặc phòng độc lập (cột chọn phòng).
@@ -81,9 +91,25 @@ function validatePageQuery(query = {}) {
     khuMa,
     tangStt,
     dmpMa,
+    lpMa,
+    ttdpMa,
+    ttpMa,
+    ttpNgay,
+    daiDien: daiDien || null,
     chiChon,
     gomNhom,
   };
+}
+
+/**
+ * Query bộ lọc phòng của một khách sạn (`GET /phong/by-khachsan/:ksMa/bo-loc`).
+ * `ngay` bỏ trống ⇒ service lấy hôm nay cho trạng thái hoạt động.
+ */
+function validateBoLocQuery(query = {}) {
+  const errors = [];
+  const ngay = readDate(errors, 'ngay', query.ngay) || null;
+  if (errors.length) fail(errors);
+  return { ngay };
 }
 
 /**
@@ -424,6 +450,7 @@ module.exports = {
   validateKsMaParam,
   validateListQuery,
   validatePageQuery,
+  validateBoLocQuery,
   validateCreateBody,
   validateUpdateBody,
   validateSubmitBody,

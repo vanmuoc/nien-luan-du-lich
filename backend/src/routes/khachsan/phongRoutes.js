@@ -9,6 +9,7 @@ const {
   validateKsMaParam,
   validateListQuery,
   validatePageQuery,
+  validateBoLocQuery,
   validateCreateBody,
   validateUpdateBody,
   validateSubmitBody,
@@ -39,6 +40,14 @@ router.post(
 );
 router.post('/upload-image', ...hotelOnly, uploadImage, Controller.uploadImage);
 router.get('/page', ...hotelOnly, validateQuery(validatePageQuery), Controller.getPage);
+router.get(
+  '/by-khachsan/:ksMa/bo-loc',
+  verifyToken,
+  requireRole('admin', 'hotel'),
+  validateParam('ksMa', validateKsMaParam),
+  validateQuery(validateBoLocQuery),
+  Controller.getBoLoc
+);
 router.get(
   '/by-khachsan/:ksMa',
   verifyToken,

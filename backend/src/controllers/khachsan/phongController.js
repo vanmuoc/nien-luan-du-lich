@@ -178,6 +178,16 @@ const PhongController = {
       return next(error);
     }
   },
+
+  /** Số liệu bộ lọc phòng của một khách sạn (UC-ADM-KHACHSAN-02). */
+  getBoLoc: async (req, res, next) => {
+    try {
+      const ksMa = req.auth?.role === 'admin' ? req.params.ksMa : getHotelId(req);
+      return ok(res, await PhongService.getBoLoc(ksMa, req.validatedQuery));
+    } catch (error) {
+      return next(error);
+    }
+  },
 };
 
 module.exports = PhongController;
