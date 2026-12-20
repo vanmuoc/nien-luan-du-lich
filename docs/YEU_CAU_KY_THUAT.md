@@ -1300,7 +1300,7 @@ tiết: `docs/use-cases/UC-KS-CHECKINDV-01.md`. Hằng số:
 | DVCI-09 | Huỷ **một lượt** đã nhận nhầm: `DELETE /api/dat-phong-ks/:hdksMa/dich-vu/checkin/:dvksMa/:ngay/:donVi`, chỉ khi `cdv_ngay` = **hôm nay** (giờ server) và đơn còn hiệu lực (`DVCI-03`) — **không** phụ thuộc khung giờ phục vụ để còn sửa được sau giờ đóng cửa. Lượt/dòng không tồn tại ⇒ `404`; khác ngày ⇒ `409`. |
 | DVCI-10 | **Phạm vi hiển thị**: màn lễ tân thấy `so_luot`, `da_dung`, `con_lai`, trạng thái, danh sách lượt (`don_vi`, `luc`, `ghi_chu`) của đơn mình; chi tiết đơn màn khách sạn thêm cột **Đã dùng** (`da_dung/so_luot`) và `con_lai`. Màn **khách** chỉ thấy `đã dùng / tổng` của dòng dịch vụ (`GET /api/auth/customer/orders/:hdksMa`), **không** thấy `cdv_ghi_chu`, `cdv_ks_ma`, giờ nhận từng lượt hay trạng thái nội bộ. Danh sách phân trang **phía server** (mặc định 20, tối đa 100) và chỉ trong cửa sổ ngày **hôm qua .. hôm nay + 30**. |
 
-### 7.20. Thống kê doanh thu & nhận xét của khách sạn — `TK-01..TK-14`
+### 7.20. Thống kê doanh thu & nhận xét của khách sạn — `TK-01..TK-16`
 
 Chốt 18/12/2026. Chỉ actor `khachsan`; hợp đồng chi tiết ở
 `docs/use-cases/UC-KS-THONGKE-01.md` (doanh thu) và `UC-KS-THONGKE-02.md` (nhận xét).
@@ -1318,10 +1318,11 @@ Chốt 18/12/2026. Chỉ actor `khachsan`; hợp đồng chi tiết ở
 | TK-09 | Nhận xét thống kê gồm **4 loại độc lập**: phòng, dịch vụ, vệ sinh, phục vụ. Vệ sinh/phục vụ là cấp khách sạn, **không** gắn khu/phòng/dịch vụ: khi lọc `khuMa`/`phongMa` hai loại này bị ẩn; bỏ lọc (“Toàn khách sạn”) thì hiện lại. Nhóm `khu` chỉ tính nhận xét phòng/dịch vụ. |
 | TK-10 | Trang thống kê **chỉ đọc**: không có endpoint phản hồi/xoá trong trang thống kê. Phản hồi nhận xét vẫn ở `/hotel/danh-gia` (`UC-KS-DANHGIA-02`). |
 | TK-11 | Hai trang thống kê dùng route `React.lazy` + `Suspense` + skeleton giữ chỗ; có đủ trạng thái loading / rỗng / lỗi (kèm nút thử lại); mọi bảng cuộn trong khung `overflow-x-auto`, cột đầu dính; dùng `min-h-dvh` và co giãn 320–3440px (`FE-RSP-01..18`, `FE-LZY-01..08`). |
-| TK-12 | **Không** thêm thư viện biểu đồ. Số liệu trình bày dạng bảng số; đơn vị đồng, định dạng `vi-VN`. |
+| TK-12 | **Không** thêm thư viện biểu đồ. Số liệu trình bày dạng bảng số và thanh/vạch **CSS thuần** (tỷ lệ phản hồi, điểm 5 vạch); đơn vị đồng, định dạng `vi-VN`. Màu theo ngưỡng điểm (≥4 / ≥3 / <3) luôn **kèm số**, không truyền đạt chỉ bằng màu. |
 | TK-13 | Ngày trên URL/response dùng `YYYY-MM-DD`; không dùng `toISOString()` để cắt ngày (lệch múi giờ). Tổng hợp theo kỳ bằng `to_char` trong SQL. |
 | TK-14 | Bộ lọc phải khớp giữa thẻ tổng quan và hai bảng bên dưới (cùng tham số); dropdown khu/phòng/dịch vụ lấy từ `GET /api/thong-ke-ks/loc-danh-gia`, giới hạn số dòng và lọc phòng/dịch vụ theo khu/danh mục đã chọn. |
 | TK-15 | Chiều phân tích `nhom=khach_san` (18/12/2026): gom theo `hoadonkhachsan.ks_ma`, nhãn lấy `khachsan.ks_ten`; **không** lọc loại dòng nên mỗi khách sạn một dòng gồm cả phòng + dịch vụ. Chỉ màn sàn vẽ lựa chọn “Khách sạn”; màn khách sạn không vẽ nhưng API vẫn nhận và trả đúng **một** dòng của chính khách sạn. Khi gộp toàn sàn, nhãn **không** ghép lặp tên khách sạn (khác các nhóm khu/phòng/dịch vụ). |
+| TK-16 | **Bộ lọc trang thống kê nhận xét nằm trên URL** (`tuNgay`, `denNgay`, `loai`, `sao`, `tt`, `khuMa`, `phongMa`, `dvksMa`, `dmdvksMa`, `nhomTg`, `nhomPt`; trang sàn thêm `ksMa`) và **áp dụng ngay** khi bấm chip/đổi ô — **không** còn nút “Áp dụng”. Đổi lọc xoá `tPage`/`gPage` (về trang 1); F5, back/forward và chia sẻ liên kết giữ đúng bộ lọc; giá trị mặc định không ghi lên URL. Chip **đếm** lấy từ `tong_quan` cùng bộ lọc (không thêm request); không có số đếm cho “số sao”. Bảng đổi thành **thẻ dọc dưới 640px** (không cuộn ngang), từ 640px là bảng và chỉ hiện cột cốt lõi, từ 1024px đủ cột. Bấm kỳ/nhóm mở `/hotel/danh-gia` **đã lọc sẵn** (trang sàn không có màn danh sách nhận xét nên không gắn liên kết). Trang nhận xét đọc đúng các tham số đó, hiện chip “Đang lọc theo” + “Xoá bộ lọc”. |
 
 ### 7.21. Giữ chỗ 2 phút, không có đơn khi chưa trả tiền & sổ lần thanh toán — `TT-01..TT-14`
 

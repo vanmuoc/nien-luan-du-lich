@@ -8,7 +8,7 @@
 | Actor | `admin` |
 | API | `GET /api/thong-ke-san/khach-san`, `GET /api/thong-ke-san/loc-danh-gia`, `GET /api/thong-ke-san/doanh-thu/tong-quan`, `GET /api/thong-ke-san/doanh-thu/theo-thoi-gian`, `GET /api/thong-ke-san/doanh-thu/theo-nhom`, `GET /api/thong-ke-san/danh-gia/tong-quan`, `GET /api/thong-ke-san/danh-gia/theo-thoi-gian`, `GET /api/thong-ke-san/danh-gia/theo-nhom` |
 | Màn hình | `/admin/thong-ke-doanh-thu`, `/admin/thong-ke-danh-gia` |
-| Quy tắc liên quan | `TK-01..TK-15` (§7.20), `GIA-01..GIA-05`, `BE-AUTH-10`, `SEC-10`, `BE-MD-01`, `BE-MD-02`, `BE-SV-01`, `PERF-07`, `FE-PAG-01..14`, `FE-RSP-01..18`, `FE-LZY-01..08`, `E2E-01..07`, `DB-RO-01..07` |
+| Quy tắc liên quan | `TK-01..TK-16` (§7.20), `GIA-01..GIA-05`, `BE-AUTH-10`, `SEC-10`, `BE-MD-01`, `BE-MD-02`, `BE-SV-01`, `PERF-07`, `FE-PAG-01..14`, `FE-RSP-01..18`, `FE-LZY-01..08`, `E2E-01..07`, `DB-RO-01..07` |
 | Trạng thái | `implemented` |
 
 ## 1. Mục tiêu
@@ -55,6 +55,10 @@ Giữ nguyên hợp đồng của `UC-KS-THONGKE-02` §4: `tuNgay`, `denNgay`, `
 `dvksMa`, `dmdvksMa`, `loai`, `sao`, `trangThai`, `nhom`, `page`, `pageSize`; `/loc-danh-gia`
 chỉ nhận `ksMa`.
 
+Trang `/admin/thong-ke-danh-gia` dùng **chung** page với khách sạn nên cũng giữ bộ lọc trên
+URL (`TK-16`), thêm `ksMa` (`/admin/thong-ke-danh-gia?ksMa=KS00000002&tuNgay=…&nhomTg=…`) và
+áp dụng ngay khi đổi, không có nút “Áp dụng”.
+
 ## 5. Dữ liệu ra
 
 `GET /api/thong-ke-san/khach-san`
@@ -78,9 +82,10 @@ bị hiểu là một.
 4. Model dựng SQL một lần: điều kiện `($1::text IS NULL OR h.ks_ma = $1)` cho phép cả hai phạm
    vi; route của khách sạn vẫn truyền mã lấy từ token nên không đổi hành vi.
 5. FE: trang admin gọi `useKhachSanLoc` lấy danh sách khách sạn, render lại đúng page của
-   khách sạn ở chế độ `laSan` + `ChonKhachSan`; chọn khách sạn rồi bấm **Áp dụng**.
+   khách sạn ở chế độ `laSan` + `ChonKhachSan`; chọn khách sạn là tải lại ngay (giá trị `ksMa`
+   ghi lên URL, không cần bấm “Áp dụng”).
 6. Đổi khách sạn ở trang nhận xét thì xoá `khuMa`/`phongMa`/`dvksMa`/`dmdvksMa` (thuộc khách
-   sạn cũ) và về trang 1.
+   sạn cũ) và về trang 1; vì bộ lọc nằm trên URL (`TK-16`) nên F5/back giữ đúng phạm vi đang xem.
 
 ## 7. Luồng thay thế
 
@@ -139,7 +144,8 @@ bị hiểu là một.
 - [ ] `ksMa=KS_KHONG_CO` → `404`; `ksMa='KS 01'` → `422`.
 - [ ] Token khách sạn gọi `/api/thong-ke-san/*` → `403`; token sàn gọi `/api/thong-ke-ks/*` → `403`.
 - [ ] Trang nhận xét: gộp toàn sàn thấy nhận xét của cả hai khách sạn; nhãn nhóm có tiền tố tên khách sạn.
-- [ ] Đổi khách sạn xoá bộ lọc khu/phòng/dịch vụ và đưa về trang 1.
+- [ ] Đổi khách sạn xoá bộ lọc khu/phòng/dịch vụ và đưa về trang 1; `ksMa` + bộ lọc nằm trên URL, F5/back giữ nguyên (`TK-16`).
+- [ ] Trang sàn không gắn liên kết từ ô kỳ/nhóm (không có màn danh sách nhận xét cho sàn).
 - [ ] Hai trang có đủ loading/rỗng/lỗi; route lazy; không cuộn ngang ở 320px (bảng cuộn trong khung).
 
 ## 11. Ghi chú & giả định
@@ -147,7 +153,9 @@ bị hiểu là một.
 - **Không nhân bản nghiệp vụ**: sàn dùng lại service/model của khách sạn, chỉ mở `ksMa` thành
   tham số nullable; route khách sạn giữ nguyên `ks_ma` lấy từ token (`SEC-10`).
 - **Sàn chỉ đọc**: không có màn phản hồi nhận xét cho sàn, nên trang nhận xét của sàn không
-  hiện link “Phản hồi nhận xét”. Muốn sàn trả lời thay khách sạn phải mở UC riêng.
+  hiện link “Phản hồi nhận xét”. Muốn sàn trả lời thay khách sạn phải mở UC riêng. Vì cũng
+  không có màn danh sách nhận xét của sàn, ô kỳ/nhóm trên trang thống kê sàn **không** là liên
+  kết (khác trang khách sạn - `TK-16`).
 - **Gộp toàn sàn**: mã khu/phòng/dịch vụ là duy nhất toàn hệ thống nên gộp theo mã an toàn;
   chỉ **tên** mới trùng giữa các khách sạn nên ghép tên khách sạn vào nhãn.
 - Dropdown khách sạn dùng `LIMIT` cứng 500 và tải một lần khi mở trang (`PERF-07`, `FE-PAG-04`).

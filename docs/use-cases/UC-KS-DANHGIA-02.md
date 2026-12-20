@@ -8,7 +8,7 @@
 | Actor | `khachsan` |
 | API | `GET /api/danh-gia-ks`, `GET /api/danh-gia-ks/tong-quan`, `PUT /api/danh-gia-ks/:loai/:hdksMa/:maDoiTuong/phan-hoi`, `PUT /api/danh-gia-ks/tieu-chi/:hdksMa/:loai/phan-hoi` |
 | Màn hình | `/hotel/danh-gia` |
-| Quy tắc liên quan | `DG-01..DG-18`, `BE-AUTH-10`, `SEC-10`, `FE-PAG-01..14`, `FE-RSP-01..18`, `E2E-01..07` |
+| Quy tắc liên quan | `DG-01..DG-18`, `TK-16` (§7.20), `BE-AUTH-10`, `SEC-10`, `FE-PAG-01..14`, `FE-RSP-01..18`, `E2E-01..07` |
 | Trạng thái | `draft` (phần 2 tiêu chí + ảnh chờ migration `028`) |
 
 ## §1. Mục tiêu
@@ -38,7 +38,16 @@ Khách sạn đọc được mọi nhận xét khách để lại cho **phòng**
 | `loai` | chuỗi | Không | `phong` / `dichvu` / `vesinh` / `phucvu` / `all` (mặc định) |
 | `sao` | số | Không | `1..5` hoặc `all` |
 | `chua_phan_hoi` | chuỗi | Không | `1`/`true` ⇒ chỉ nhận xét chưa phản hồi |
+| `trang_thai_phan_hoi` | chuỗi | Không | `chua` / `da` / `tat_ca`/`all`; alias `trangThai`. Mới thắng `chua_phan_hoi` khi có |
+| `tuNgay`, `denNgay` | `YYYY-MM-DD` | Không | Khoảng ngày nhận xét; rỗng = không lọc |
+| `khuMa`, `phongMa`, `dvksMa`, `dmdvksMa` | chuỗi | Không | Mã khu/phòng/dịch vụ/danh mục `^[A-Za-z0-9_]{1,20}$` |
 | `hdksMa` | chuỗi | Không | mã đơn `^[A-Za-z0-9_]{1,20}$` — chỉ nhận xét **của một đơn**; dùng cho khối nhận xét ở trang chi tiết đơn (`UC-KS-DONHANG-01`). Bỏ trống = toàn khách sạn |
+
+**Bộ lọc trên URL trang** (`TK-16`): `/hotel/danh-gia?tuNgay=&denNgay=&loai=&sao=&tt=&khuMa=&phongMa=&dvksMa=&dmdvksMa=`
+(`tt` = `tat_ca|chua|da`). Trang đọc các tham số này để dựng bộ lọc và gọi API; mọi thay đổi
+ghi lại lên URL (`replace`), xoá `page` để về trang 1. Nhờ vậy liên kết từ trang thống kê
+(`UC-KS-THONGKE-02` §6 bước 7) mở đúng danh sách, và F5/chia sẻ giữ nguyên bộ lọc. Có bộ lọc
+nào (ngoài mặc định) thì hiện dải chip “Đang lọc theo” + nút “Xoá bộ lọc”.
 
 `hdksMa` chỉ **thu hẹp** danh sách: `ks_ma` vẫn lấy từ token (`SEC-10`) nên đơn của khách sạn
 khác trả danh sách rỗng, không lộ dữ liệu. Trang `/hotel/danh-gia` không truyền tham số này nên
@@ -110,7 +119,7 @@ Mục tiêu chí (`loai = "vesinh"`/`"phucvu"`) có cùng cấu trúc, `ma_doi_t
 
 1. Khách sạn mở `/hotel/danh-gia`.
 2. FE gọi song song `GET /api/danh-gia-ks/tong-quan` và `GET /api/danh-gia-ks` (phân trang, mặc định lọc tất cả).
-3. Khách sạn đổi bộ lọc loại (Tất cả / Phòng / Dịch vụ / Vệ sinh / Phục vụ), số sao, chưa phản hồi ⇒ về trang 1, danh sách tải lại từ server.
+3. Khách sạn đổi bộ lọc loại (Tất cả / Phòng / Dịch vụ / Vệ sinh / Phục vụ), số sao, chưa phản hồi ⇒ ghi lên URL, về trang 1, danh sách tải lại từ server. Mở bằng liên kết từ trang thống kê (`TK-16`) thì bộ lọc ngày/khu/phòng/dịch vụ/danh mục có sẵn; bấm × trên chip hoặc “Xoá bộ lọc” để bỏ.
 4. Bấm **Phản hồi** trên một nhận xét chưa có phản hồi, nhập nội dung, bấm **Gửi phản hồi** (ảnh của khách hiện thumbnail, bấm xem lớn).
 5. BE xác định nhận xét thuộc khách sạn → kiểm `phanhoi IS NULL` → `UPDATE` nội dung + `now()` → trả dòng mới.
 6. FE đóng ô nhập, hiện phản hồi kèm giờ, tải lại danh sách + thẻ tổng quan.
@@ -165,6 +174,8 @@ Mục tiêu chí (`loai = "vesinh"`/`"phucvu"`) có cùng cấu trúc, `ma_doi_t
 - [ ] Given phản hồi thành công, Then `phan_hoi_thoidiem` có giờ; phản hồi lần hai ⇒ 409.
 - [ ] Given phản hồi cũ trước migration, Then `phan_hoi_thoidiem = null`, UI không hiện giờ.
 - [ ] Given `chua_phan_hoi=1`, Then chỉ trả nhận xét `phanhoi IS NULL`.
+- [ ] Given mở `/hotel/danh-gia?tuNgay=…&denNgay=…&loai=phong&khuMa=…`, Then danh sách lọc đúng, có chip “Đang lọc theo”, bỏ chip thì tải lại và về trang 1.
+- [ ] Given F5 hoặc back sau khi đổi bộ lọc, Then bộ lọc và trang giữ nguyên (URL là nguồn sự thật).
 - [ ] Given 320 / 768 / 1024 / 1920 / 2560px, Then 4 thẻ tổng quan + danh sách không tràn ngang; bảng lọc co giãn.
 - [ ] `npm test` (backend) và `npm run build` (frontend) qua.
 

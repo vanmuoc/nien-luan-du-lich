@@ -8,7 +8,7 @@
 | Actor | `khachsan` |
 | API | `GET /api/danh-gia-ks`, `GET /api/danh-gia-ks/tong-quan`, `GET /api/danh-gia-ks/theo-thoi-gian`, `GET /api/danh-gia-ks/theo-nhom`, `GET /api/thong-ke-ks/loc-danh-gia` |
 | Màn hình | `/hotel/thong-ke-danh-gia` (xem), `/hotel/danh-gia` (phản hồi) |
-| Quy tắc liên quan | `TK-06..TK-14` (§7.20), `DG-01..DG-18`, `BE-AUTH-10`, `SEC-10`, `FE-PAG-01..14`, `FE-RSP-01..18`, `FE-LZY-01..08`, `E2E-01..07` |
+| Quy tắc liên quan | `TK-06..TK-16` (§7.20), `DG-01..DG-18`, `BE-AUTH-10`, `SEC-10`, `FE-PAG-01..14`, `FE-RSP-01..18`, `FE-LZY-01..08`, `E2E-01..07` |
 | Trạng thái | `implemented` |
 
 ## 1. Mục tiêu
@@ -44,6 +44,21 @@ trung bình và số lượng từng loại. Trang chỉ đọc — phản hồi
 | `phongMa` | chuỗi | Không | Mã phòng |
 | `dvksMa` | chuỗi | Không | Mã dịch vụ |
 | `dmdvksMa` | chuỗi | Không | Mã danh mục dịch vụ |
+
+Giao diện giữ bộ lọc **trên URL** trang (`TK-16`), không dùng state rời:
+
+```text
+/hotel/thong-ke-danh-gia?tuNgay=2026-12-01&denNgay=2026-12-20&loai=phong&sao=5
+&tt=chua&khuMa=KHU0000001&phongMa=P0000030&dvksMa=DVS0000002&dmdvksMa=DMDV000001
+&nhomTg=ngay&nhomPt=loai&tPage=1&gPage=1
+```
+
+- `tt` = `tat_ca` (mặc định) / `chua` / `da`; `nhomTg` = `ngay|thang|nam`;
+  `nhomPt` = `loai|sao|khu|phong|dichvu|danh_muc_dich_vu`; `tPage`/`gPage` do `usePagedList` quản lý.
+- Thiếu `tuNgay`/`denNgay` ⇒ màn hình dùng đầu tháng → hôm nay và **vẫn gửi** khoảng đó cho API
+  (vì `tong-quan` không mặc định ngày).
+- Bấm chip/đổi ô là **áp dụng ngay** (debounce 400ms cho 2 ô ngày); không còn nút “Áp dụng”.
+  Đổi bộ lọc xoá `tPage`/`gPage` ⇒ về trang 1 (`TK-08`). Giá trị mặc định **không** ghi lên URL.
 
 ### 4.2. Riêng từng endpoint
 
@@ -111,6 +126,10 @@ trung bình và số lượng từng loại. Trang chỉ đọc — phản hồi
 
 `GET /api/danh-gia-ks/theo-nhom` thay `ky/nhan/tu_thoi_diem/den_thoi_diem` bằng `ma/ten`.
 
+Mỗi dòng của hai bảng đều có **điểm riêng từng loại** (`diem_phong`, `diem_dichvu`,
+`diem_vesinh`, `diem_phucvu`), không chỉ số lượng. Màn hình dùng đúng dữ liệu này: ô mỗi loại
+hiện `n` + điểm nhỏ bên dưới, cột “Đã PH” có thanh tỷ lệ; không tính lại ở FE (`TK-14`).
+
 `GET /api/thong-ke-ks/loc-danh-gia`
 
 ```json
@@ -132,7 +151,14 @@ trung bình và số lượng từng loại. Trang chỉ đọc — phản hồi
 3. Model dựng UNION 4 loại nhận xét kèm `khu_ma`, `khu_ten`, `phong_ma`, `phong_ten`,
    `dvks_ma`, `dmdvks_ma`, `dmdvks_ten`.
 4. Lọc theo điều kiện; tính chỉ số (`COUNT`, `AVG`) trong cùng một truy vấn.
-5. Trả tổng quan / danh sách / theo kỳ / theo nhóm; FE hiển thị thẻ số + bảng phân trang.
+5. Trả tổng quan / danh sách / theo kỳ / theo nhóm; FE vẽ 4 thẻ lớn (tổng, điểm trung bình,
+   chưa phản hồi kèm nút “Trả lời”, đã phản hồi kèm tỷ lệ), dải “Điểm theo loại” 5 vạch và
+   2 bảng phân trang.
+6. FE đọc/ghi bộ lọc trên URL (`TK-16`): bấm chip Loại/Sao/Phản hồi/preset ngày, hoặc mở
+   “Bộ lọc nâng cao” chọn Khu/Phòng/Danh mục/Dịch vụ ⇒ gọi lại API ngay, về trang 1.
+7. Bấm một kỳ hoặc một nhóm mở `/hotel/danh-gia` với đúng khoảng ngày và bộ lọc của dòng đó
+   (`UC-KS-DANHGIA-02` §4) để đọc/trả lời từng nhận xét. Trang sàn không có màn danh sách
+   nhận xét nên ô kỳ/nhóm chỉ là chữ.
 
 ## 7. Luồng thay thế
 
@@ -163,10 +189,10 @@ trung bình và số lượng từng loại. Trang chỉ đọc — phản hồi
 | Service | `backend/src/services/khachsan/danhGiaKSService.js`, `backend/src/services/khachsan/thongKeKSService.js` |
 | Model | `backend/src/models/khachhang/danhGiaModel.js`, `backend/src/models/khachsan/thongKeKSModel.js` (`getBoLocDanhGia`) |
 | Validator | `backend/src/validators/khachsan/danhGiaKSValidator.js`, `backend/src/validators/khachsan/thongKeKSValidator.js` |
-| Helper | `backend/src/shared/utils/thongKe.js` |
+| Helper | `backend/src/shared/utils/thongKe.js`, `frontend/src/components/thongke/thongKeFormat.js` (ngày/preset/khoảng kỳ), `frontend/src/components/thongke/ThongKeUI.jsx` (`ChipLoc`, `TheDiem`, `ThanhTyLe`) |
 | Frontend service | `frontend/src/services/khachsan/danhGiaKSService.js`, `frontend/src/services/khachsan/thongKeKSService.js` |
 | Hook | `frontend/src/hooks/useThongKeDanhGia.js` |
-| Page | `frontend/src/pages/hotel/ThongKeDanhGia.jsx` |
+| Page | `frontend/src/pages/hotel/ThongKeDanhGia.jsx`, đích deep-link `frontend/src/pages/hotel/DanhGiaKhachSan.jsx` |
 | Component | `frontend/src/components/thongke/ThongKeUI.jsx` |
 | Route FE | `frontend/src/routes/HotelRoutes.jsx` (`thong-ke-danh-gia`) |
 | Menu | `frontend/src/pages/hotel/Dashboard.jsx` |
@@ -178,6 +204,10 @@ trung bình và số lượng từng loại. Trang chỉ đọc — phản hồi
 - [ ] Lọc `khuMa`/`phongMa` không trả vệ sinh/phục vụ; bỏ lọc thì trả lại.
 - [ ] `nhom=ngay|thang|nam` trả đúng kỳ, sắp xếp mới nhất trước, phân trang server.
 - [ ] `nhom=phong` hiện tên phòng, không phải tên danh mục phòng.
+- [ ] Mọi bộ lọc lên URL; F5/back/chia sẻ giữ đúng lọc và trang; đổi lọc về trang 1 (`TK-16`).
+- [ ] Chip Loại/Phản hồi có số đếm khớp `tong_quan` cùng bộ lọc; không có số đếm cho “số sao”.
+- [ ] Bảng < 640px là **thẻ dọc**, không cuộn ngang; 640–1023 chỉ cột cốt lõi; ≥1024 đủ cột.
+- [ ] Bấm kỳ/nhóm mở `/hotel/danh-gia` đã lọc sẵn; trang sàn không gắn liên kết.
 - [ ] Trang có đủ loading/rỗng/lỗi; route lazy; responsive 320–3440px.
 
 ## 11. Ghi chú & giả định

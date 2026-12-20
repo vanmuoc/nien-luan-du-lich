@@ -20,3 +20,49 @@ export const diem = (value, soLe = 2) =>
   value === null || value === undefined || Number.isNaN(Number(value))
     ? '—'
     : Number(value).toFixed(soLe);
+
+/** `Date` → `YYYY-MM-DD` theo giờ máy (không dùng `toISOString` - TK-13). */
+export const ngayISO = (date) => {
+  const thang = String(date.getMonth() + 1).padStart(2, '0');
+  const ngay = String(date.getDate()).padStart(2, '0');
+  return `${date.getFullYear()}-${thang}-${ngay}`;
+};
+
+/** Hôm nay dạng `YYYY-MM-DD`. */
+export const homNay = () => ngayISO(new Date());
+
+/** Ngày đầu tháng hiện tại dạng `YYYY-MM-DD`. */
+export const dauThang = () => {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
+};
+
+/** Lùi `soNgay` ngày so với hôm nay (dùng cho preset 7 ngày / mở rộng 90 ngày). */
+export const luiNgay = (soNgay) => {
+  const date = new Date();
+  date.setDate(date.getDate() - Number(soNgay || 0));
+  return ngayISO(date);
+};
+
+/** `2026-12-20` → `20/12/2026`; rỗng/sai dạng → chuỗi rỗng. */
+export const dinhDangNgay = (iso) => {
+  const text = String(iso || '');
+  if (text.length < 10) return '';
+  return `${text.slice(8, 10)}/${text.slice(5, 7)}/${text.slice(0, 4)}`;
+};
+
+/**
+ * Khoảng ngày của một kỳ thống kê để mở danh sách nhận xét chi tiết.
+ * `ky` do SQL trả: `YYYY-MM-DD` (ngày), `YYYY-MM` (tháng), `YYYY` (năm).
+ */
+export const khoangKy = (nhom, ky) => {
+  const text = String(ky || '');
+  if (!text) return { tuNgay: '', denNgay: '' };
+  if (nhom === 'nam') return { tuNgay: `${text}-01-01`, denNgay: `${text}-12-31` };
+  if (nhom === 'thang') {
+    const [nam, thang] = text.split('-').map(Number);
+    const cuoiThang = new Date(nam, thang, 0);
+    return { tuNgay: `${text}-01`, denNgay: ngayISO(cuoiThang) };
+  }
+  return { tuNgay: text, denNgay: text };
+};

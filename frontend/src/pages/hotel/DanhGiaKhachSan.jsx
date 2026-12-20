@@ -1,14 +1,17 @@
 // src/pages/hotel/DanhGiaKhachSan.jsx
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { danhGiaKSService } from '../../services/khachsan/danhGiaKSService';
 import { usePagedList } from '../../hooks/usePagedList';
 import { useTongQuanDanhGia } from '../../hooks/useTongQuanDanhGia';
+import { useBoLocDanhGia } from '../../hooks/useThongKeDanhGia';
 import Pagination from '../../components/common/Pagination';
 import ToastNotification from '../../components/common/Crud/ToastNotification';
 import SaoDanhGia from '../../components/danhgia/SaoDanhGia';
 import AnhDanhGia from '../../components/danhgia/AnhDanhGia';
 import { toApiError } from '../../config/http';
 import { formatThoiDiem } from '../../utils/donDatPhong';
+import { dinhDangNgay } from '../../components/thongke/thongKeFormat';
 
 const EMPTY_TOAST = { show: false, message: '', type: 'success' };
 
@@ -60,15 +63,42 @@ const diemHienThi = (value, soLe = 1) =>
  * Danh sách phân trang phía server (FE-PAG-01..07), lọc theo loại, số sao, chưa phản hồi.
  */
 const DanhGiaKhachSan = () => {
-  const [loai, setLoai] = useState('all');
-  const [sao, setSao] = useState('all');
-  const [chiChuaPhanHoi, setChiChuaPhanHoi] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
   const [toast, setToast] = useState(EMPTY_TOAST);
 
+  // Bộ lọc nằm trên URL: link từ trang thống kê mở đúng danh sách, F5/chia sẻ giữ nguyên
+  // (TK-16). Thiếu tham số = mặc định như trước đây.
+  const loc = useMemo(
+    () => ({
+      loai: searchParams.get('loai') || 'all',
+      sao: searchParams.get('sao') || 'all',
+      trangThai: searchParams.get('tt') || 'tat_ca',
+      tuNgay: searchParams.get('tuNgay') || '',
+      denNgay: searchParams.get('denNgay') || '',
+      khuMa: searchParams.get('khuMa') || '',
+      phongMa: searchParams.get('phongMa') || '',
+      dvksMa: searchParams.get('dvksMa') || '',
+      dmdvksMa: searchParams.get('dmdvksMa') || '',
+    }),
+    [searchParams]
+  );
+
   const tongQuan = useTongQuanDanhGia();
+  const boLocData = useBoLocDanhGia();
 
   const list = usePagedList(danhGiaKSService.getPage, {
-    params: { loai, sao, chua_phan_hoi: chiChuaPhanHoi ? '1' : 'all' },
+    params: {
+      loai: loc.loai,
+      sao: loc.sao,
+      trang_thai_phan_hoi: loc.trangThai,
+      chua_phan_hoi: loc.trangThai === 'chua' ? '1' : 'all',
+      tuNgay: loc.tuNgay,
+      denNgay: loc.denNgay,
+      khuMa: loc.khuMa,
+      phongMa: loc.phongMa,
+      dvksMa: loc.dvksMa,
+      dmdvksMa: loc.dmdvksMa,
+    },
   });
 
   const [dangTraLoi, setDangTraLoi] = useState('');
@@ -80,12 +110,76 @@ const DanhGiaKhachSan = () => {
     setTimeout(() => setToast(EMPTY_TOAST), 3000);
   };
 
+  /** Ghi bộ lọc lên URL và về trang 1 (FE-PAG-05, TK-16). */
   const doiLoc = (thayDoi) => {
-    if (thayDoi.loai !== undefined) setLoai(thayDoi.loai);
-    if (thayDoi.sao !== undefined) setSao(thayDoi.sao);
-    if (thayDoi.chiChuaPhanHoi !== undefined) setChiChuaPhanHoi(thayDoi.chiChuaPhanHoi);
-    if (list.page !== 1) list.setPage(1);
+    setSearchParams(
+      (prev) => {
+        const params = new URLSearchParams(prev);
+        Object.entries(thayDoi).forEach(([khoa, giaTri]) => {
+          const value = giaTri === null || giaTri === undefined ? '' : String(giaTri);
+          const macDinh = khoa === 'tt' ? 'tat_ca' : 'all';
+          if (!value || value === macDinh) params.delete(khoa);
+          else params.set(khoa, value);
+        });
+        params.delete('page');
+        return params;
+      },
+      { replace: true }
+    );
   };
+
+  const tenTheoMa = (danhSach, ma) => {
+    const item = (danhSach || []).find((dong) => dong.ma === ma);
+    return item ? item.ten : ma;
+  };
+
+  const tuyChon = boLocData.data || {};
+  const chips = [];
+  if (loc.tuNgay || loc.denNgay) {
+    chips.push({
+      khoa: 'ngay',
+      nhan: `Ngày ${loc.tuNgay ? dinhDangNgay(loc.tuNgay) : '…'} – ${
+        loc.denNgay ? dinhDangNgay(loc.denNgay) : '…'
+      }`,
+    });
+  }
+  if (loc.khuMa) {
+    chips.push({ khoa: 'khuMa', nhan: `Khu: ${tenTheoMa(tuyChon.khu, loc.khuMa)}` });
+  }
+  if (loc.phongMa) {
+    chips.push({ khoa: 'phongMa', nhan: `Phòng: ${tenTheoMa(tuyChon.phong, loc.phongMa)}` });
+  }
+  if (loc.dmdvksMa) {
+    chips.push({
+      khoa: 'dmdvksMa',
+      nhan: `Danh mục: ${tenTheoMa(tuyChon.danh_muc_dich_vu, loc.dmdvksMa)}`,
+    });
+  }
+  if (loc.dvksMa) {
+    chips.push({ khoa: 'dvksMa', nhan: `Dịch vụ: ${tenTheoMa(tuyChon.dich_vu, loc.dvksMa)}` });
+  }
+
+  const boChip = (khoa) => {
+    if (khoa === 'ngay') doiLoc({ tuNgay: '', denNgay: '' });
+    else if (khoa === 'khuMa') doiLoc({ khuMa: '', phongMa: '' });
+    else if (khoa === 'tt') doiLoc({ tt: 'tat_ca' });
+    else if (khoa === 'sao') doiLoc({ sao: 'all' });
+    else if (khoa === 'loai') doiLoc({ loai: 'all' });
+    else doiLoc({ [khoa]: '' });
+  };
+
+  const xoaHetLoc = () =>
+    doiLoc({
+      loai: 'all',
+      sao: 'all',
+      tt: 'tat_ca',
+      tuNgay: '',
+      denNgay: '',
+      khuMa: '',
+      phongMa: '',
+      dvksMa: '',
+      dmdvksMa: '',
+    });
 
   const khoaMuc = (item) => `${item.loai}:${item.hdks_ma}:${item.ma_doi_tuong}`;
 
@@ -185,7 +279,7 @@ const DanhGiaKhachSan = () => {
               type="button"
               onClick={() => doiLoc({ loai: filter.value })}
               className={`min-h-11 rounded-lg border px-3 text-sm font-semibold transition-colors sm:min-h-9 ${
-                loai === filter.value
+                loc.loai === filter.value
                   ? 'border-primary bg-primary text-on-primary'
                   : 'border-outline-variant bg-surface-container-lowest text-on-surface hover:bg-surface-container-low'
               }`}
@@ -198,7 +292,7 @@ const DanhGiaKhachSan = () => {
         <label className="flex min-w-0 flex-col gap-1">
           <span className="sr-only">Lọc theo số sao</span>
           <select
-            value={sao}
+            value={loc.sao}
             onChange={(event) => doiLoc({ sao: event.target.value })}
             className={`${O_LOC} min-w-[8rem]`}
           >
@@ -213,13 +307,44 @@ const DanhGiaKhachSan = () => {
         <label className="flex min-h-11 items-center gap-2 rounded-lg border border-outline-variant bg-surface-container-lowest px-3 text-sm text-on-surface">
           <input
             type="checkbox"
-            checked={chiChuaPhanHoi}
-            onChange={(event) => doiLoc({ chiChuaPhanHoi: event.target.checked })}
+            checked={loc.trangThai === 'chua'}
+            onChange={(event) => doiLoc({ tt: event.target.checked ? 'chua' : 'tat_ca' })}
             className="h-4 w-4 accent-primary"
           />
           Chỉ chưa phản hồi
         </label>
       </div>
+
+      {chips.length > 0 ? (
+        <div className="rounded-xl border border-primary/40 bg-primary-container/10 p-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-semibold uppercase tracking-wide text-primary">
+              Đang lọc theo
+            </span>
+            {chips.map((chip) => (
+              <button
+                key={chip.khoa}
+                type="button"
+                onClick={() => boChip(chip.khoa)}
+                title={`Bỏ lọc ${chip.nhan}`}
+                className="inline-flex min-h-11 min-w-0 items-center gap-1 rounded-full border border-outline-variant bg-surface-container-lowest px-3 text-sm font-semibold text-on-surface transition hover:bg-surface-container-low sm:min-h-9"
+              >
+                <span className="min-w-0 truncate">{chip.nhan}</span>
+                <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                  close
+                </span>
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={xoaHetLoc}
+              className="ml-auto min-h-11 rounded-lg px-3 text-sm font-semibold text-primary underline-offset-2 transition hover:underline sm:min-h-9"
+            >
+              Xoá bộ lọc
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-body-sm text-on-surface-variant">
