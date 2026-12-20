@@ -20,6 +20,8 @@ const {
 } = require('../../shared/constants/checkin');
 const {
   TTD_DA_HUY,
+  TTD_HOAN_THANH,
+  GHI_CHU_HE_THONG_TTD03,
   TT_DA_THANH_TOAN,
   TT_HOAN_TIEN,
 } = require('../../shared/constants/thanhToan');
@@ -29,7 +31,9 @@ const {
  *
  * - Danh sách suất **chỉ đọc**, phân trang phía server; trạng thái suy ra trong SQL (CI-06, CI-17).
  * - Nhận/trả phòng và sửa khách ghi trong **một transaction** (CI-11, CI-16, CI-24); không đụng
- *   `hoadonkhachsan`, `chitiettrangthai_hdks`, `phong_da_dat`, `phong_ton_ngay` (CI-07, CI-12, CI-20).
+ *   `hoadonkhachsan`, `phong_da_dat`, `phong_ton_ngay` (CI-07, CI-20).
+ * - **Ngoại lệ duy nhất** với `chitiettrangthai_hdks`: trả đủ mọi suất ⇒ ghi `TTD03 Hoàn
+ *   thành`; huỷ trả phòng ⇒ xoá mốc đó (`DH-03`, `DH-05`, sửa `CI-12`/`CI-17` ngày 20/12/2026).
  * - `ksMa` luôn lấy từ token (`getHotelId`), không nhận từ query/body (BE-AUTH-10).
  */
 
@@ -493,6 +497,20 @@ const CheckinKSService = {
         throw new AppError('CONFLICT', 409, 'Suất phòng vừa thay đổi, vui lòng tải lại');
       }
 
+      // Trả **đủ** mọi suất ⇒ đơn hoàn thành: ghi mốc `TTD03` trong **cùng** transaction
+      // (`DH-03`). Đơn quá ngày mà chưa trả suất nào do sweep `danhDauHoanThanhQuaNgay` lo
+      // (`DH-04`), nên ở đây chỉ xét nhánh "đã trả hết".
+      if (don.ttd_ma !== TTD_HOAN_THANH) {
+        const conLai = await CheckinKSModel.demSuatChuaTra(client, hdksMa);
+        if (conLai === 0) {
+          await CheckinKSModel.insertTrangThaiHeThong(client, {
+            hdksMa,
+            ttdMa: TTD_HOAN_THANH,
+            ghiChu: `${GHI_CHU_HE_THONG_TTD03} đã trả đủ các suất phòng`,
+          });
+        }
+      }
+
       await client.query('COMMIT');
 
       return {
@@ -538,6 +556,13 @@ const CheckinKSService = {
       }
 
       await CheckinKSModel.xoaCheckout(client, hdksMa, donVi, ksMa);
+
+      // Đơn rời khỏi "Hoàn thành" khi còn suất chưa trả (`DH-05`). Nếu đơn **đã qua ngày**
+      // thì lần quét kế tiếp sẽ ghi lại `TTD03` — đúng luật `DH-04` (quá ngày = hoàn thành).
+      if (don.ttd_ma === TTD_HOAN_THANH) {
+        await CheckinKSModel.xoaTrangThaiHeThong(client, hdksMa, TTD_HOAN_THANH);
+      }
+
       await client.query('COMMIT');
 
       return { hdks_ma: hdksMa, don_vi: donVi, da_xoa: true };

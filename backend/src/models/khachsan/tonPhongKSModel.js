@@ -1,8 +1,9 @@
 // src/models/khachsan/tonPhongKSModel.js
 const db = require('../../config/db');
 const { TEN_DOT_MAC_DINH } = require('../../shared/constants/giaPhong');
-const { TT_DA_THANH_TOAN } = require('../../shared/constants/traCuuPhong');
+const { TT_DA_THANH_TOAN, SO_NGAY_TRA_CUU } = require('../../shared/constants/traCuuPhong');
 const { TTDP_DA_DUYET } = require('../../shared/utils/phongCongKhai');
+const { dangVoHieu, tuVoHieu, voHieuCaPhong } = require('../../shared/utils/phongVohieu');
 const { likePattern } = require('../../shared/utils/search');
 
 /**
@@ -13,6 +14,12 @@ const { likePattern } = require('../../shared/utils/search');
  * `CTE_PHONG` dựng danh sách **phòng vật lý** của khách sạn kèm các cờ dùng cho bộ lọc và
  * thẻ tổng quan. Tất cả truy vấn danh sách/tổng quan/chi tiết dùng lại CTE này nên không
  * lệch điều kiện giữa ba chỗ (TON-15).
+ *
+ * Chốt 20/12/2026 (`VH-09..VH-11`): “vô hiệu” là trạng thái của **ô (phòng × khung giờ)**,
+ * nên `o_phong` dựng đúng một dòng cho mỗi cặp đó rồi `phong_loc` gom lại thành mảng khung
+ * giờ vô hiệu. `phong_loc.vo_hieu` vì thế mang nghĩa **cả phòng** (mọi khung giờ đều vô hiệu
+ * — `VH-10`), còn `so_phong_mo_ban` là **object `{kg_ma: số phòng mở bán}`** theo từng khung
+ * giờ, không còn một số vô hướng.
  *
  * Tham số cố định của CTE: `$1` = `ks_ma`, `$2` = ngày xem (`date`), `$3` = tên đợt giá
  * mặc định, `$4` = trạng thái duyệt đã duyệt (`TTDP03`).
@@ -29,7 +36,7 @@ WITH phong_ks AS (
      AND p.is_dai_dien IS NOT TRUE
 ),
 ban AS (
-  SELECT v.phong_ma,
+  SELECT v.phong_ma, v.nhom_phong_ma,
          COALESCE(dai.phong_ma, v.phong_ma) AS ban_ma
     FROM phong_ks v
     LEFT JOIN LATERAL (
@@ -42,9 +49,42 @@ ban AS (
     ) dai ON TRUE
 ),
 vat_ly AS (
-  SELECT ban.ban_ma, COUNT(*)::int AS so_phong_vat_ly
+  SELECT ban.ban_ma,
+         COUNT(*)::int AS so_phong_vat_ly
     FROM ban
    GROUP BY ban.ban_ma
+),
+o_phong AS (
+  SELECT ban.phong_ma, ban.ban_ma, kg.kg_ma,
+         ${dangVoHieu('ban', '$2::date', 'kg.kg_ma')} AS vo_hieu,
+         ${tuVoHieu('ban', '$2::date', 'kg.kg_ma')} AS vo_hieu_rieng,
+         -- Chỉ phòng con của nhóm mới “kế thừa”: phòng độc lập có ban_ma = chính nó.
+         (ban.ban_ma <> ban.phong_ma
+          AND ${tuVoHieu('pb', '$2::date', 'kg.kg_ma')}) AS nhom_vo_hieu
+    FROM ban
+    JOIN phong pb ON pb.phong_ma = ban.ban_ma
+    JOIN phong_khung_gio kg ON kg.ks_ma = $1
+),
+vat_ly_kg AS (
+  SELECT ban_ma, kg_ma,
+         (COUNT(*) FILTER (WHERE NOT vo_hieu))::int AS so_phong_mo_ban
+    FROM o_phong
+   GROUP BY ban_ma, kg_ma
+),
+o_tong_hop AS (
+  SELECT phong_ma,
+         array_agg(kg_ma ORDER BY kg_ma) FILTER (WHERE vo_hieu) AS kg_vo_hieu,
+         array_agg(kg_ma ORDER BY kg_ma) FILTER (WHERE vo_hieu_rieng) AS kg_vo_hieu_rieng,
+         array_agg(kg_ma ORDER BY kg_ma) FILTER (WHERE nhom_vo_hieu) AS kg_nhom_vo_hieu,
+         COUNT(*)::int AS so_khung_gio,
+         (COUNT(*) FILTER (WHERE vo_hieu))::int AS so_khung_gio_vo_hieu
+    FROM o_phong
+   GROUP BY phong_ma
+),
+mo_ban_theo_kg AS (
+  SELECT ban_ma, jsonb_object_agg(kg_ma, so_phong_mo_ban) AS so_phong_mo_ban
+    FROM vat_ly_kg
+   GROUP BY ban_ma
 ),
 gia_chon AS (
   SELECT DISTINCT ON (g.phong_ma, g.kg_ma)
@@ -75,24 +115,40 @@ o_ban_duoc AS (
   SELECT gc.ban_ma, gc.kg_ma
     FROM gia_chon gc
     JOIN vat_ly vl ON vl.ban_ma = gc.ban_ma
+    JOIN vat_ly_kg vk ON vk.ban_ma = gc.ban_ma AND vk.kg_ma = gc.kg_ma
    WHERE gc.tran >= 1
      AND gc.tran <= vl.so_phong_vat_ly
+     -- Cả nhóm hết phòng ở khung giờ này (mọi phòng vật lý đều vô hiệu) ⇒ không bán.
+     AND vk.so_phong_mo_ban > 0
 ),
 phong_loc AS (
   SELECT p.phong_ma, p.phong_ten, p.phong_so, p.phong_succhua,
          p.tang_stt, p.tang_ten, p.khu_ma, p.khu_ten, p.dmp_ma,
          ban.ban_ma,
          pb.phong_ten AS ban_ten,
+         COALESCE(ot.kg_vo_hieu, ARRAY[]::text[]) AS kg_vo_hieu,
+         COALESCE(ot.kg_vo_hieu_rieng, ARRAY[]::text[]) AS kg_vo_hieu_rieng,
+         COALESCE(ot.kg_nhom_vo_hieu, ARRAY[]::text[]) AS kg_nhom_vo_hieu,
+         COALESCE(ot.so_khung_gio, 0)::int AS so_khung_gio,
+         COALESCE(ot.so_khung_gio_vo_hieu, 0)::int AS so_khung_gio_vo_hieu,
+         -- VH-10: cả phòng vô hiệu = khách sạn có khung giờ và mọi khung giờ đều vô hiệu.
+         (COALESCE(ot.so_khung_gio, 0) > 0
+          AND COALESCE(ot.so_khung_gio, 0) = COALESCE(ot.so_khung_gio_vo_hieu, 0)) AS vo_hieu,
          vl.so_phong_vat_ly,
+         COALESCE(mb.so_phong_mo_ban, '{}'::jsonb) AS so_phong_mo_ban,
          COALESCE(duyet.da_duyet, FALSE) AS da_duyet,
          EXISTS (SELECT 1 FROM gia_chon gc
                   WHERE gc.ban_ma = ban.ban_ma
                     AND gc.tran > vl.so_phong_vat_ly) AS loi_cau_hinh,
          EXISTS (SELECT 1 FROM o_ban_duoc ob
-                  WHERE ob.ban_ma = ban.ban_ma) AS co_ban_duoc,
+                  JOIN o_phong op ON op.phong_ma = p.phong_ma AND op.kg_ma = ob.kg_ma
+                  WHERE ob.ban_ma = ban.ban_ma
+                    AND NOT op.vo_hieu) AS co_ban_duoc,
          EXISTS (SELECT 1 FROM o_ban_duoc ob
+                  JOIN o_phong op ON op.phong_ma = p.phong_ma AND op.kg_ma = ob.kg_ma
                   WHERE ob.ban_ma = ban.ban_ma
                     AND COALESCE(duyet.da_duyet, FALSE)
+                    AND NOT op.vo_hieu
                     AND NOT EXISTS (SELECT 1 FROM phong_da_dat d
                                      WHERE d.phong_ma = p.phong_ma
                                        AND d.kg_ma = ob.kg_ma
@@ -112,6 +168,8 @@ phong_loc AS (
     JOIN vat_ly vl ON vl.ban_ma = ban.ban_ma
     JOIN phong pb ON pb.phong_ma = ban.ban_ma
     LEFT JOIN duyet ON duyet.phong_ma = ban.ban_ma
+    LEFT JOIN o_tong_hop ot ON ot.phong_ma = p.phong_ma
+    LEFT JOIN mo_ban_theo_kg mb ON mb.ban_ma = ban.ban_ma
 )`;
 
 /** Tham số gốc của CTE (4 phần tử đầu), tách ra để mọi hàm dùng đúng thứ tự. */
@@ -127,9 +185,21 @@ const thamSoGoc = (ksMa, ngay) => [
  * Nhận đúng khoá **snake_case** của `validatedQuery` (§5.1).
  * `chi_con_trong` / `chi_da_duyet` tách riêng vì thẻ tổng quan không áp dụng
  * `chi_con_trong` (TON-15).
+ *
+ * `sdt` (`TON-31`) lọc **phòng của khách đặt** đúng ngày đang xem: so khớp chữ số của
+ * `hoadonkhachsan.hdks_sdt` sau khi bỏ mọi ký tự khác (validator đã chuẩn hoá 3–15 số).
+ * Đi qua `phong_da_dat` nên khớp đúng phòng vật lý của đơn, kể cả đơn nhiều phòng.
  */
 function buildWhere(
-  { khu_ma: khuMa, tang_stt: tangStt, dmp_ma: dmpMa, q, chi_con_trong: chiConTrong, chi_da_duyet: chiDaDuyet },
+  {
+    khu_ma: khuMa,
+    tang_stt: tangStt,
+    dmp_ma: dmpMa,
+    q,
+    sdt,
+    chi_con_trong: chiConTrong,
+    chi_da_duyet: chiDaDuyet,
+  },
   params
 ) {
   const clauses = [];
@@ -152,6 +222,21 @@ function buildWhere(
     params.push(keyword);
     clauses.push(
       `(phong_loc.phong_ten ILIKE $${params.length} OR phong_loc.phong_so ILIKE $${params.length})`
+    );
+  }
+
+  if (sdt) {
+    params.push(`%${sdt}%`);
+    clauses.push(
+      `EXISTS (
+         SELECT 1
+           FROM phong_da_dat sdd
+           JOIN hoadonkhachsan sh ON sh.hdks_ma = sdd.hdks_ma
+          WHERE sdd.phong_ma = phong_loc.phong_ma
+            AND sdd.pdd_ngay = $2::date
+            AND sh.ks_ma = $1
+            AND regexp_replace(COALESCE(sh.hdks_sdt, ''), '[^0-9]', '', 'g') LIKE $${params.length}
+       )`
     );
   }
 
@@ -221,7 +306,11 @@ const TonPhongKSModel = {
               phong_loc.phong_succhua, phong_loc.tang_stt, phong_loc.tang_ten,
               phong_loc.khu_ma, phong_loc.khu_ten, phong_loc.dmp_ma,
               phong_loc.ban_ma, phong_loc.ban_ten,
-              phong_loc.so_phong_vat_ly, phong_loc.da_duyet, phong_loc.loi_cau_hinh,
+              phong_loc.so_phong_vat_ly, phong_loc.so_phong_mo_ban,
+              phong_loc.vo_hieu, phong_loc.kg_vo_hieu, phong_loc.kg_vo_hieu_rieng,
+              phong_loc.kg_nhom_vo_hieu, phong_loc.so_khung_gio,
+              phong_loc.so_khung_gio_vo_hieu,
+              phong_loc.da_duyet, phong_loc.loi_cau_hinh,
               EXISTS (SELECT 1 FROM phong_khop k
                        WHERE k.phong_ma = phong_loc.phong_ma) AS khop_loc
          FROM phong_loc
@@ -230,6 +319,32 @@ const TonPhongKSModel = {
       params
     );
     return rows;
+  },
+
+  /**
+   * Các **ngày có đơn của khách** theo SĐT, trong cửa sổ tra cứu (`TON-31`).
+   * Chỉ gọi khi ngày đang xem **không có phòng nào khớp** — dùng để gợi ý “khách có đơn
+   * ngày khác, mở ngày đó”. So khớp giống `buildWhere`: bỏ mọi ký tự không phải chữ số.
+   * Bỏ `ngay` đang xem khỏi danh sách (gợi ý chỉ có nghĩa với ngày **khác**).
+   *
+   * @returns {Promise<string[]>} `YYYY-MM-DD`, sớm → muộn, tối đa 6 ngày
+   */
+  getNgayCoDon: async ({ ksMa, sdt, ngay, soNgay = SO_NGAY_TRA_CUU }, client = db) => {
+    if (!sdt || !ngay) return [];
+
+    const { rows } = await client.query(
+      `SELECT DISTINCT to_char(d.pdd_ngay, 'YYYY-MM-DD') AS ngay
+         FROM phong_da_dat d
+         JOIN hoadonkhachsan h ON h.hdks_ma = d.hdks_ma
+        WHERE h.ks_ma = $1
+          AND d.pdd_ngay BETWEEN current_date AND current_date + ($3::int - 1)
+          AND d.pdd_ngay <> $4::date
+          AND regexp_replace(COALESCE(h.hdks_sdt, ''), '[^0-9]', '', 'g') LIKE $2
+        ORDER BY ngay
+        LIMIT 6`,
+      [ksMa, `%${sdt}%`, soNgay, ngay]
+    );
+    return rows.map((row) => row.ngay);
   },
 
   /**
@@ -247,7 +362,8 @@ const TonPhongKSModel = {
     const { rows } = await db.query(
       `${CTE_PHONG}
        SELECT COUNT(*)::int AS tong_phong,
-              (COUNT(*) FILTER (WHERE phong_loc.co_ban_duoc))::int AS phong_ban_duoc,
+              (COUNT(*) FILTER (WHERE phong_loc.co_ban_duoc
+                                  AND NOT phong_loc.vo_hieu))::int AS phong_ban_duoc,
               (COUNT(*) FILTER (WHERE phong_loc.loi_cau_hinh))::int AS phong_loi_cau_hinh,
               (COUNT(*) FILTER (
                 WHERE NOT phong_loc.loi_cau_hinh AND phong_loc.co_da_ban
@@ -258,11 +374,17 @@ const TonPhongKSModel = {
               ))::int AS phong_giu_cho,
               (COUNT(*) FILTER (
                 WHERE NOT phong_loc.loi_cau_hinh AND NOT phong_loc.co_da_ban
-                  AND NOT phong_loc.co_giu_cho AND phong_loc.co_trong
+                  AND NOT phong_loc.co_giu_cho AND phong_loc.vo_hieu
+              ))::int AS phong_vo_hieu,
+              (COUNT(*) FILTER (
+                WHERE NOT phong_loc.loi_cau_hinh AND NOT phong_loc.co_da_ban
+                  AND NOT phong_loc.co_giu_cho AND NOT phong_loc.vo_hieu
+                  AND phong_loc.co_trong
               ))::int AS phong_trong,
               (COUNT(*) FILTER (
                 WHERE NOT phong_loc.loi_cau_hinh AND NOT phong_loc.co_da_ban
-                  AND NOT phong_loc.co_giu_cho AND NOT phong_loc.co_trong
+                  AND NOT phong_loc.co_giu_cho AND NOT phong_loc.vo_hieu
+                  AND NOT phong_loc.co_trong
               ))::int AS phong_khong_ban
          FROM phong_loc
          ${where}`,
@@ -277,21 +399,27 @@ const TonPhongKSModel = {
       phong_giu_cho: tong.phong_giu_cho ?? 0,
       phong_trong: tong.phong_trong ?? 0,
       phong_khong_ban: tong.phong_khong_ban ?? 0,
+      phong_vo_hieu: tong.phong_vo_hieu ?? 0,
       phong_loi_cau_hinh: tong.phong_loi_cau_hinh ?? 0,
     };
   },
 
   /**
-   * Cảnh báo cấu hình cho đầu trang (§7 A5, A7):
+   * Cảnh báo cấu hình cho đầu trang (§7 A5, A7, `VH-07`):
    * - `nhom_khong_phong`: phòng đại diện không có phòng vật lý nào ⇒ nhóm không hiện trong lưới;
-   * - `loi_cau_hinh`: nhóm có trần bảng giá **lớn hơn** số phòng vật lý (ngày đang xem).
+   * - `loi_cau_hinh`: nhóm có trần bảng giá **lớn hơn** số phòng vật lý (ngày đang xem);
+   * - `tat_ca_vo_hieu`: **mọi** khung giờ của nhóm đều không còn phòng mở bán (`VH-10`) ⇒ nhóm
+   *   vẫn hiện với khách nhưng khung nào cũng báo “Hết”.
    *
-   * Chỉ đọc, không sửa gì (TON-19).
+   * Chốt 20/12/2026: cảnh báo cam chỉ bật khi **tất cả** khung giờ hết phòng; chỉ vô hiệu một
+   * khung giờ thì khách vẫn đặt được các khung còn lại nên không cảnh báo.
+   *
+   * Chỉ đọc dữ liệu phòng; thao tác vô hiệu/mở lại đi qua `PhongVohieuService` (`TON-19`).
    *
    * @param {string} ksMa
    * @param {string} ngay `YYYY-MM-DD`
    * @returns {Promise<Array<{loai:string, ban_ma:string, ban_ten:string, tran:number,
-   *   so_phong_vat_ly:number}>>}
+   *   so_phong_vat_ly:number, so_khung_gio?:number, so_khung_gio_con_ban?:number}>>}
    */
   getCanhBao: async (ksMa, ngay) => {
     const { rows } = await db.query(
@@ -300,6 +428,19 @@ const TonPhongKSModel = {
                  FROM phong v
                 WHERE v.nhom_phong_ma = b.nhom_phong_ma
                   AND v.is_dai_dien IS NOT TRUE) AS so_phong_vat_ly,
+              (SELECT COUNT(*)::int
+                 FROM phong_khung_gio kg
+                WHERE kg.ks_ma = $1) AS so_khung_gio,
+              (SELECT COUNT(*)::int
+                 FROM phong_khung_gio kg
+                WHERE kg.ks_ma = $1
+                  AND EXISTS (
+                        SELECT 1 FROM phong v
+                         WHERE v.nhom_phong_ma = b.nhom_phong_ma
+                           AND v.is_dai_dien IS NOT TRUE
+                           AND NOT ${dangVoHieu('v', '$3::date', 'kg.kg_ma')}
+                      )) AS so_khung_gio_con_ban,
+              ${voHieuCaPhong('b', '$3::date')} AS dai_dien_vo_hieu,
               (SELECT MAX(COALESCE(g.so_luong, 1))::int
                  FROM gia_phong g
                 WHERE g.phong_ma = b.phong_ma
@@ -339,6 +480,24 @@ const TonPhongKSModel = {
           ban_ten: row.ban_ten,
           tran,
           so_phong_vat_ly: soPhongVatLy,
+        });
+      }
+
+      const soKhungGio = Number(row.so_khung_gio) || 0;
+      const soKhungGioConBan = Number(row.so_khung_gio_con_ban) || 0;
+      if (soKhungGio > 0 && soKhungGioConBan === 0) {
+        // Cả nhóm hết phòng ở **mọi** khung giờ (`VH-10`). Hai tình huống khác nhau:
+        // - phòng đại diện vô hiệu toàn bộ ⇒ khách **không thấy** nhóm (`VH-03`);
+        // - chỉ các phòng vật lý vô hiệu ⇒ khách vẫn thấy nhóm với `con_lai = 0` (`VH-05`).
+        canhBao.push({
+          loai: 'tat_ca_vo_hieu',
+          ban_ma: row.ban_ma,
+          ban_ten: row.ban_ten,
+          tran,
+          so_phong_vat_ly: soPhongVatLy,
+          so_khung_gio: soKhungGio,
+          so_khung_gio_con_ban: 0,
+          dai_dien_vo_hieu: row.dai_dien_vo_hieu === true,
         });
       }
     }
@@ -441,7 +600,10 @@ const TonPhongKSModel = {
       `${CTE_PHONG}
        SELECT phong_loc.phong_ma, phong_loc.phong_ten, phong_loc.phong_so,
               phong_loc.tang_ten, phong_loc.khu_ten, phong_loc.ban_ma,
-              phong_loc.ban_ten, phong_loc.so_phong_vat_ly, phong_loc.da_duyet
+              phong_loc.ban_ten, phong_loc.so_phong_vat_ly, phong_loc.so_phong_mo_ban,
+              phong_loc.vo_hieu, phong_loc.kg_vo_hieu, phong_loc.kg_vo_hieu_rieng,
+              phong_loc.kg_nhom_vo_hieu, phong_loc.so_khung_gio,
+              phong_loc.da_duyet
          FROM phong_loc
         WHERE phong_loc.phong_ma = $5
         LIMIT 1`,

@@ -154,6 +154,12 @@ const ThanhToanService = {
 
   /**
    * Quét quá hạn cho các luồng chỉ đọc: lỗi **không** được làm hỏng trang danh sách.
+   *
+   * Gồm hai việc độc lập, mỗi việc bắt lỗi riêng:
+   * 1. Dọn đơn tạm quá hạn giữ chỗ (`TT-05`).
+   * 2. Ghi `TTD03 Hoàn thành` cho đơn đã qua ngày sử dụng (`DH-04`) — nhờ vậy trang danh sách
+   *    khách/khách sạn không còn đơn cũ nằm mãi ở "Đã đặt".
+   *
    * @returns {Promise<void>}
    */
   quetDonQuaHan: async () => {
@@ -161,6 +167,12 @@ const ThanhToanService = {
       await ThanhToanService.huyDonQuaHan();
     } catch (error) {
       console.warn('[QUÉT QUÁ HẠN]', error?.code || '', error?.message || error);
+    }
+
+    try {
+      await ThanhToanModel.danhDauHoanThanhQuaNgay();
+    } catch (error) {
+      console.warn('[QUÉT HOÀN THÀNH]', error?.code || '', error?.message || error);
     }
   },
 

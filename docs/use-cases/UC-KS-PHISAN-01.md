@@ -92,6 +92,8 @@ Khách sạn biết **còn nợ sàn bao nhiêu, hạn trả ngày nào và đơ
 }
 ```
 
+`chua_tra` = **tổng còn nợ phí sàn** = `SUM(ttps_sotien)` của phiếu `CHUA_THANH_TOAN` **+** `don_cho.tong_tien` (đơn đã thanh toán nhưng **chưa lập phiếu**). Hai tập rời nhau — đơn trong phiếu có `hdks_ttps_ma`, đơn chưa lập phiếu thì `hdks_ttps_ma IS NULL` — nên cộng lại không trùng tiền; nhờ vậy khách sạn có đơn chưa đến hạn vẫn thấy số còn phải trả thay vì `0`.
+
 `don_cho` = các đơn **chưa lập phiếu** (khối “sắp đến hạn” + nút **Trả ngay**); `so_don = 0` ⇒ FE ẩn khối này.
 
 `GET /api/phi-san-ks/:ttpsMa` = chi tiết + `qr_url` + `con_no`:
@@ -134,7 +136,7 @@ Khách sạn biết **còn nợ sàn bao nhiêu, hạn trả ngày nào và đơ
 
 1. Khách sạn mở menu **Phí sàn phải trả** (`/hotel/phi-san`); trang gọi `GET /api/phi-san-ks/tong-hop` + `GET /api/phi-san-ks?page=1&pageSize=20` (route lazy + skeleton, đủ loading/rỗng/lỗi).
 2. BE quét lazy lập phiếu cho đơn đã đến hạn rồi trả danh sách phiếu của chính khách sạn (hạn gần nhất trước).
-3. Thẻ đầu trang hiện “Còn phải trả” / “Đã trả” / “Quá hạn”; nếu sàn chưa cấu hình tài khoản, trang hiện cảnh báo “chờ sàn cấu hình tài khoản nhận phí”.
+3. Thẻ đầu trang hiện “Còn phải trả” / “Đã trả” / “Quá hạn”; “Còn phải trả” **gộp cả tiền đơn chưa lập phiếu**, chú thích dưới thẻ ghi số phiếu chưa thanh toán và số đơn chưa lập phiếu (phần nào bằng 0 thì ẩn); nếu sàn chưa cấu hình tài khoản, trang hiện cảnh báo “chờ sàn cấu hình tài khoản nhận phí”.
 4. Có đơn chưa lập phiếu ⇒ khối “N đơn chưa lập phiếu · số tiền” + “còn X ngày / đã trễ X ngày” + nút **Trả ngay** (trả sớm).
 5. Bấm **Trả ngay** ⇒ `POST /api/phi-san-ks/lap-phieu`; BE lập phiếu (hoặc trả lại phiếu đang mở) ⇒ FE điều hướng sang `/hotel/phi-san/:ttpsMa`.
 6. Chi tiết phiếu: số tiền, hạn trả, số tài khoản, chủ tài khoản, nội dung chuyển khoản và **ảnh VietQR** (`qr_url` do BE dựng; FE chỉ hiển thị) kèm **đồng hồ đếm ngược 15 phút** (`ttps_han_qr`). Dưới đó là bảng đơn trong phiếu (phân trang server, có hạn từng đơn + “Trễ N ngày”).
@@ -189,6 +191,8 @@ Khách sạn biết **còn nợ sàn bao nhiêu, hạn trả ngày nào và đơ
 
 ## §10. Tiêu chí nghiệm thu
 
+- [ ] Given khách sạn có đơn đã thanh toán **chưa lập phiếu** (chưa đến hạn) và chưa có phiếu nào, when mở `/hotel/phi-san`, then “Còn phải trả” bằng `SUM(hdks_phisan)` của các đơn đó (không phải `0`) và chú thích ghi “N đơn chưa lập phiếu”.
+- [ ] Given khách sạn vừa có phiếu chưa trả vừa có đơn chưa lập phiếu, then “Còn phải trả” = tổng hai phần, **không** cộng trùng đơn đã nằm trong phiếu.
 - [ ] Given khách trả tiền đơn lúc `T`, when webhook xác nhận, then `hdks_phisan_han = (T)::date + 15` và đơn hiện trong khối “đơn chưa lập phiếu” với “còn 15 ngày”.
 - [ ] Given đơn đã đến hạn (`hdks_phisan_han <= current_date`), when mở `/hotel/phi-san`, then có phiếu gom **mọi** đơn chưa trả với `ttps_han` = hạn sớm nhất và `ttps_sotien = SUM(hdks_phisan)`.
 - [ ] Given đơn **chưa** đến hạn, when bấm **Trả ngay**, then phiếu được lập ngay, `POST /lap-phieu` lần hai trả `da_co: true` + đúng `ttps_ma` cũ.

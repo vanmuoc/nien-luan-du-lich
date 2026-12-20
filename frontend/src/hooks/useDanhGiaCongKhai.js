@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { danhGiaService } from '../services/khachhang/danhGiaService';
 import { toApiError } from '../config/http';
 
-const PAGE_SIZE_MAC_DINH = 10;
+const PAGE_SIZE_MAC_DINH = 20;
 
 const EMPTY_META = {
   page: 1,
@@ -27,14 +27,18 @@ const EMPTY_TOM_TAT = {
  * Danh sách nhận xét công khai của một phòng (`loai = 'phong'`) hoặc một khách sạn
  * (`loai = 'khachsan'`) — phân trang phía server (FE-PAG-01..05, FE-PAG-11).
  *
- * Trang + cỡ trang gắn với `loai|ma`: đổi phòng/khách sạn thì tự về trang 1 **không**
- * phát sinh thêm một lần gọi API cho trang cũ.
+ * Trang + cỡ trang gắn với `loai|ma|tiêu chí`: đổi phòng/khách sạn hoặc đổi tiêu chí lọc
+ * thì tự về trang 1 **không** phát sinh thêm một lần gọi API cho trang cũ.
  *
  * @param {'phong'|'khachsan'} loai
  * @param {string} ma `phong_ma` hoặc `ks_ma`
+ * @param {string} [loaiNhanXet] tiêu chí lọc của danh sách khách sạn
+ *   (`phong`/`dichvu`/`vesinh`/`phucvu`; rỗng = cả 4 loại)
  */
-export function useDanhGiaCongKhai(loai, ma) {
-  const khoaDoiTuong = `${loai}|${ma || ''}`;
+export function useDanhGiaCongKhai(loai, ma, loaiNhanXet = '') {
+  // Chỉ endpoint khách sạn có bộ lọc tiêu chí; danh sách phòng luôn là toàn bộ phòng đó.
+  const loc = loai === 'khachsan' ? loaiNhanXet || '' : '';
+  const khoaDoiTuong = `${loai}|${ma || ''}|${loc}`;
   const [dieuKhien, setDieuKhien] = useState({
     khoa: khoaDoiTuong,
     page: 1,
@@ -64,7 +68,7 @@ export function useDanhGiaCongKhai(loai, ma) {
         ? danhGiaService.getKhachSanCongKhai
         : danhGiaService.getPhongCongKhai;
 
-    goi(ma, { page, pageSize })
+    goi(ma, { page, pageSize, ...(loc ? { loai: loc } : {}) })
       .then((result) => {
         if (ignore) return;
         setState({
@@ -89,7 +93,7 @@ export function useDanhGiaCongKhai(loai, ma) {
     return () => {
       ignore = true;
     };
-  }, [loai, ma, page, pageSize, requestKey]);
+  }, [loai, ma, loc, page, pageSize, requestKey]);
 
   const loading = Boolean(ma) && state.key !== requestKey;
 

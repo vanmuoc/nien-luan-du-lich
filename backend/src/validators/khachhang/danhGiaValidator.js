@@ -12,6 +12,8 @@ const MAX_NOI_DUNG = 1000; // ô nhận xét trên form
 const MAX_MUC = 30; // số đối tượng mỗi lần gửi
 const MAX_MO_TA = 200; // mô tả một ảnh đánh giá
 const MAX_ANH_MOI_LAN = 5; // số ảnh tối đa một request (DG-12)
+/** Bốn loại nhận xét công khai — giá trị của `danhGia.loai` trong danh sách hợp nhất. */
+const LOAI_NHAN_XET = new Set(['phong', 'dichvu', 'vesinh', 'phucvu']);
 
 function fail(errors) {
   throw new AppError('VALIDATION_ERROR', 422, 'Dữ liệu không hợp lệ', errors);
@@ -195,9 +197,19 @@ function validateAnhDanhGiaBody(body = {}) {
   return { mota };
 }
 
-/** Danh sách nhận xét công khai: chỉ phân trang phía server (FE-PAG-04). */
+/**
+ * Danh sách nhận xét công khai (FE-PAG-04): phân trang phía server, lọc **tuỳ chọn** theo
+ * một tiêu chí `loai` (`phong`/`dichvu`/`vesinh`/`phucvu`) — bấm vào thẻ tiêu chí ở trang
+ * chi tiết phòng (UC-KH-PHONG-01). Bỏ trống hoặc `all` ⇒ cả 4 loại. Giá trị khác ⇒ `422`.
+ */
 function validateDanhGiaCongKhaiQuery(query = {}) {
-  return parsePaging(query);
+  const paging = parsePaging(query);
+  const raw = String(query.loai ?? '').trim().toLowerCase();
+  if (!raw || raw === 'all' || raw === 'tatca') return { ...paging, loai: null };
+  if (!LOAI_NHAN_XET.has(raw)) {
+    fail([{ field: 'loai', message: 'Tiêu chí đánh giá không hợp lệ' }]);
+  }
+  return { ...paging, loai: raw };
 }
 
 module.exports = {

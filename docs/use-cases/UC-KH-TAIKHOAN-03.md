@@ -22,7 +22,9 @@ Khách đăng nhập mở `/tai-khoan` thấy **dashboard** (sidebar như khách
 
 ## §3. Hậu điều kiện
 
-- Không ghi dữ liệu: hai màn này **chỉ đọc**.
+- Hai màn chỉ **đọc** dữ liệu đơn; ngoại lệ duy nhất là bước quét `quetDonQuaHan` chạy trước
+  khi trả danh sách/chi tiết: dọn đơn tạm quá hạn giữ chỗ (`TT-05`) và ghi `TTD03 Hoàn thành`
+  cho đơn đã qua ngày sử dụng (`DH-04`).
 - Đơn của khách khác **không** đọc được (`404`).
 
 ## §4. Dữ liệu vào
@@ -33,6 +35,7 @@ Khách đăng nhập mở `/tai-khoan` thấy **dashboard** (sidebar như khách
 |---|---|---|---|
 | `page` | int | không | ≥ 1, mặc định 1 |
 | `pageSize` | int | không | 1..100, mặc định 20 |
+| `ttd` | string | không | 1..10 ký tự `[A-Za-z0-9_]`; lọc theo trạng thái đơn (`TTD01`, `TTD02`, `TTD03`…). Sai định dạng ⇒ `422`; mã không tồn tại ⇒ danh sách rỗng (`DH-06`) |
 
 `GET /api/auth/customer/orders/:hdksMa` — `:hdksMa` 1..10 ký tự `[A-Za-z0-9_]`.
 
@@ -62,14 +65,37 @@ Danh sách:
 }
 ```
 
-Chi tiết: như §5 của UC-KH-DATPHONG-03 — **không** có `phong_ten`/`phong_so` và **không**
-có `giathue` (giá khách sạn nhận); khách chỉ thấy `dongia` mình trả.
+Chi tiết: như §5 của UC-KH-DATPHONG-03, **thêm** cho màn khách (chốt 20/12/2026): mỗi dòng
+phòng có `phong_ten` (tên hạng phòng bán được) và `cong_khai` (`true` = phòng còn công khai,
+mở được `/phong/:phongMa`). Vẫn **không** có `phong_so`, phòng vật lý, giờ nhận/trả thực tế,
+khách lưu trú (`CI-12`) và **không** có `giathue` (giá khách sạn nhận) — khách chỉ thấy `dongia`
+mình trả (`DH-01`, `DH-02`).
+
+```json
+{
+  "phong": [{
+    "phong_ma": "P0000086",
+    "phong_ten": "Biệt Thự 3 Phòng Ngủ Trực Diện Biển",
+    "cong_khai": true,
+    "kg_ma": "KG00000003",
+    "kg_ten": "Qua đêm",
+    "ngay": "2026-12-20",
+    "so_luong": 1,
+    "dongia": 135300,
+    "thanh_tien": 135300
+  }]
+}
+```
 
 ## §6. Luồng chính
 
 1. Khách bấm **Đơn đặt phòng** ở sidebar dashboard.
-2. Hook gọi `GET /api/auth/customer/orders?page&pageSize`, hiện bảng/thẻ: mã đơn, khách sạn, ngày nhận–trả, tổng tiền, trạng thái.
-3. Bấm một đơn → trang chi tiết: thông tin đơn, dòng phòng, dòng dịch vụ, lịch sử trạng thái.
+2. Hook gọi `GET /api/auth/customer/orders?page&pageSize&ttd`, hiện bảng/thẻ: mã đơn, khách sạn, ngày nhận–trả, tổng tiền, trạng thái.
+   Dãy chip **Tất cả / Đã đặt / Đã huỷ / Hoàn thành** lấy từ `GET /api/trang-thai-don/lookup`;
+   chọn chip ⇒ gửi `ttd` và về trang 1 (`DH-06`).
+3. Bấm một đơn → trang chi tiết: thông tin đơn, dòng phòng (**có tên hạng phòng + liên kết mở
+   `/phong/:phongMa` ở tab mới khi `cong_khai = true`**; phòng đã ngừng nhận đặt thì hiện tên +
+   ổ khoá), dòng dịch vụ, lịch sử trạng thái (`DH-01`, `DH-02`).
 4. Đổi trang / đổi số dòng ghi vào query string (`?page=`), tải lại phía server.
 
 ## §7. Luồng thay thế
@@ -79,6 +105,8 @@ có `giathue` (giá khách sạn nhận); khách chỉ thấy `dongia` mình tr�
 | A1 | Chưa có đơn | Trạng thái rỗng: "Bạn chưa có đơn đặt phòng nào" + nút về `/phong` |
 | A2 | Đơn không thuộc khách đang đăng nhập | `404 NOT_FOUND` |
 | A3 | Xoá dòng cuối của trang cuối | Hook lùi 1 trang (FE-PAG-06) |
+| A4 | Bộ lọc trạng thái không có đơn nào | "Không có đơn phù hợp với bộ lọc." + chip **Tất cả** để quay lại |
+| A5 | Phòng của đơn đã ngừng công khai | Chỉ hiện tên phòng + ổ khoá, **không** tạo link `/phong/:phongMa` (`DH-02`) |
 
 ## §8. Luồng lỗi
 
@@ -86,7 +114,7 @@ có `giathue` (giá khách sạn nhận); khách chỉ thấy `dongia` mình tr�
 |---|---|---|---|---|
 | E1 | 401 | `UNAUTHORIZED` | Thiếu/hết hạn token | "Vui lòng đăng nhập" |
 | E2 | 404 | `NOT_FOUND` | Mã đơn không tồn tại hoặc của khách khác | "Không tìm thấy đơn" |
-| E3 | 422 | `VALIDATION_ERROR` | `page`/`pageSize`/`:hdksMa` sai | "Dữ liệu không hợp lệ" |
+| E3 | 422 | `VALIDATION_ERROR` | `page`/`pageSize`/`ttd`/`:hdksMa` sai | "Dữ liệu không hợp lệ" |
 
 ## §9. Ánh xạ code
 
@@ -103,6 +131,9 @@ có `giathue` (giá khách sạn nhận); khách chỉ thấy `dongia` mình tr�
 
 - [ ] `/tai-khoan` mở dashboard có sidebar (Hồ sơ · Đơn đặt phòng) và nút đăng xuất; `/tai-khoan/ho-so` mở 3 thẻ hồ sơ (UC-KH-TAIKHOAN-02).
 - [ ] Danh sách đơn phân trang server, đổi trang ghi `?page=`; rỗng/lỗi/đang tải đều có trạng thái riêng.
+- [ ] Chip lọc trạng thái lấy từ `lookup()` (có **Hoàn thành**), chọn chip gửi `?ttd=`, `total` khớp bộ lọc và quay về trang 1 (`DH-06`).
+- [ ] Chi tiết đơn hiện **tên hạng phòng**; bấm tên mở `/phong/:phongMa` ở **tab mới** khi `cong_khai = true`; phòng đã ngừng công khai chỉ hiện tên + ổ khoá (`DH-01`, `DH-02`).
+- [ ] Không lộ `phong_so`, phòng vật lý, giờ nhận/trả thực tế, khách lưu trú, `giathue`, phí sàn qua tab Network (`CI-12`).
 - [ ] Bấm đơn mở chi tiết đúng đơn đó; đơn của khách khác trả 404.
 - [ ] Không tràn ngang ở 320px, 768px, 1024px, 1440px, 1920px, 2560px.
 

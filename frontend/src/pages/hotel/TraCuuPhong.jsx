@@ -17,6 +17,7 @@ import { useNghiepVuSuat } from '../../hooks/useNghiepVuSuat';
 import { useKhachSuat } from '../../hooks/useKhachSuat';
 import { datPhongKSService } from '../../services/khachsan/datPhongService';
 import { checkinService } from '../../services/khachsan/checkinService';
+import { tonPhongKSService } from '../../services/khachsan/tonPhongKSService';
 import { toApiError } from '../../config/http';
 import { CHU_KY_LAM_MOI_GIAY, ngayIso } from '../../utils/traCuuPhong';
 import {
@@ -85,6 +86,27 @@ const TraCuuPhong = () => {
     [setSearchParams]
   );
 
+  /**
+   * Đổi ngày đang xem — dùng chung cho dải ngày, nút gợi ý “khách có đơn ngày khác”
+   * (`TON-31`) và mọi chỗ cần nhảy ngày. Luôn đưa hai chế độ về trang 1 (FE-PAG-05).
+   */
+  const doiNgay = useCallback(
+    (giaTri) => {
+      setSearchParams(
+        (prev) => {
+          const params = new URLSearchParams(prev);
+          if (giaTri === ngayIso()) params.delete('ngay');
+          else params.set('ngay', giaTri);
+          params.set('page', '1');
+          params.set('s_page', '1');
+          return params;
+        },
+        { replace: true }
+      );
+    },
+    [setSearchParams]
+  );
+
   const capNhatNgay = useCallback(() => setLanCapNhat((value) => value + 1), []);
 
   // Bảng dịch vụ nạp lại sau thao tác / bấm "Cập nhật ngay" (bỏ qua lần mount đầu).
@@ -116,6 +138,8 @@ const TraCuuPhong = () => {
   // ===== Khoá nút khi đang huỷ nhận/trả =====
   const [xuLy, setXuLy] = useState('');
   const [xuLyKhoa, setXuLyKhoa] = useState('');
+  // Mã phòng đang gọi vô hiệu / mở lại (UC-KS-VOHIEU-01) — khoá nút của đúng phòng đó.
+  const [xuLyVoHieu, setXuLyVoHieu] = useState('');
 
   const nhomHopThoai = useMemo(() => gomTheoDon(hopThoaiSuat), [hopThoaiSuat]);
   const nhomHopThoaiTra = useMemo(() => gomTheoDon(hopThoaiTraSuat), [hopThoaiTraSuat]);
@@ -480,6 +504,57 @@ const TraCuuPhong = () => {
     [timSuatCuaO, moTra]
   );
 
+  /**
+   * Vô hiệu / mở lại phòng hoặc **một khung giờ** của phòng (UC-KS-VOHIEU-01, `VH-09`).
+   * BE chặn khi còn đơn từ hôm nay (đúng khung giờ khi vô hiệu lẻ) nên FE chỉ hỏi xác nhận,
+   * gọi API rồi làm mới lưới + panel; lỗi hiển thị nguyên văn message của BE (kèm ngày/khung
+   * giờ/mã đơn khi bị chặn).
+   */
+  const voHieuPhong = useCallback(
+    async (phongMa, kgMa = null, kgTen = '', laNhom = false) => {
+      const phamVi = kgMa
+        ? `khung giờ ${kgTen || 'này'}`
+        : laNhom
+          ? 'cả nhóm phòng'
+          : 'cả phòng';
+      const dongY = await confirm(
+        `Vô hiệu ${phamVi} từ hôm nay? Khách sẽ không đặt được ${
+          kgMa ? 'khung giờ này' : laNhom ? 'nhóm phòng này' : 'phòng này'
+        } cho tới khi mở lại.`,
+        { title: 'Vô hiệu phòng', confirmText: 'Vô hiệu', danger: true }
+      );
+      if (!dongY) return;
+
+      setXuLyVoHieu(phongMa);
+      try {
+        const data = await tonPhongKSService.voHieu(phongMa, kgMa);
+        showToast(data?.message || 'Đã vô hiệu phòng', 'success');
+        capNhatSauThaoTac();
+      } catch (error) {
+        showToast(toApiError(error).message, 'error');
+      } finally {
+        setXuLyVoHieu('');
+      }
+    },
+    [confirm, capNhatSauThaoTac, showToast]
+  );
+
+  const moLaiPhong = useCallback(
+    async (phongMa, kgMa = null) => {
+      setXuLyVoHieu(phongMa);
+      try {
+        const data = await tonPhongKSService.moLai(phongMa, kgMa);
+        showToast(data?.message || 'Đã mở lại phòng', 'success');
+        capNhatSauThaoTac();
+      } catch (error) {
+        showToast(toApiError(error).message, 'error');
+      } finally {
+        setXuLyVoHieu('');
+      }
+    },
+    [capNhatSauThaoTac, showToast]
+  );
+
   // ≥2560px (4xl) dùng master–detail: bỏ `overflow-y-auto` để `sticky` của panel chi tiết ô
   // bám theo trang cuộn thật (khung này không tự cuộn vì cao theo nội dung) — `FE-RSP-02`.
   return (
@@ -559,33 +634,21 @@ const TraCuuPhong = () => {
         <KhuDichVu />
       ) : (
         <>
-          <DaiNgay
-            ngay={ngay}
-            onChange={(giaTri) =>
-              setSearchParams(
-                (prev) => {
-                  const params = new URLSearchParams(prev);
-                  if (giaTri === ngayIso()) params.delete('ngay');
-                  else params.set('ngay', giaTri);
-                  // Đổi ngày ⇒ cả hai chế độ về trang 1 (FE-PAG-05).
-                  params.set('page', '1');
-                  params.set('s_page', '1');
-                  return params;
-                },
-                { replace: true }
-              )
-            }
-          />
+          <DaiNgay ngay={ngay} onChange={doiNgay} />
 
           {xem === 'luoi' ? (
             <CheDoLuoi
               ngay={ngay}
+              onDoiNgay={doiNgay}
               xuLy={xuLy}
               dangTaiSuat={dangTaiSuat}
               onNhanO={nhanTuO}
               onTraO={traTuO}
               onHuyNhanO={huyNhanPhong}
               onHuyTraO={huyTraPhong}
+              onVoHieuO={voHieuPhong}
+              onMoLaiO={moLaiPhong}
+              xuLyVoHieu={xuLyVoHieu}
               refreshToken={lanCapNhat}
             />
           ) : (

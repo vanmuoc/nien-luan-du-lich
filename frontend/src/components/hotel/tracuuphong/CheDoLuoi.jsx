@@ -13,7 +13,8 @@ import { khuService } from '../../../services/khachsan/khuService';
 import { tangService } from '../../../services/khachsan/tangService';
 import { danhMucPhongService } from '../../../services/khachsan/danhMucPhongService';
 import { toApiError } from '../../../config/http';
-import { CHU_KY_LAM_MOI_GIAY, gioCapNhat, moTaCanhBao } from '../../../utils/traCuuPhong';
+import { CHU_KY_LAM_MOI_GIAY, moTaCanhBao, nhanNgayDangXem } from '../../../utils/traCuuPhong';
+import { formatNgay } from '../../../utils/donDatPhong';
 
 const lopONhap =
   'min-h-11 w-full min-w-0 rounded-lg border border-outline-variant bg-surface-container-lowest px-3 text-body-md text-on-surface focus:outline-none focus:ring-2 focus:ring-primary-container';
@@ -45,22 +46,33 @@ const COT_CHI_TIET = {
  *
  * @param {object} props
  * @param {string} props.ngay ngày đang xem (`YYYY-MM-DD`)
+ * @param {(ngay:string) => void} [props.onDoiNgay] đổi ngày đang xem — dùng cho gợi ý
+ *   “khách có đơn ngày khác” của bộ lọc SĐT (`TON-31`)
  * @param {string} [props.xuLy] thao tác đang chạy (`nhan`/`tra`/`huy-nhan`/`huy-tra`)
  * @param {boolean} [props.dangTaiSuat] đang hỏi suất phòng của đơn để mở hộp thoại
  * @param {(don:object) => void} [props.onNhanO]
  * @param {(don:object) => void} [props.onTraO]
  * @param {(don:object) => void} [props.onHuyNhanO]
  * @param {(don:object) => void} [props.onHuyTraO]
+ * @param {(phongMa:string, kgMa?:string|null, kgTen?:string, laNhom?:boolean) => void} [props.onVoHieuO]
+ *   vô hiệu từ hôm nay — có `kgMa` thì chỉ vô hiệu đúng khung giờ đó (`VH-09`)
+ * @param {(phongMa:string, kgMa?:string|null) => void} [props.onMoLaiO]
+ *   mở lại phòng / một khung giờ đang vô hiệu
+ * @param {string} [props.xuLyVoHieu] mã phòng đang gọi vô hiệu/mở lại
  * @param {number} [props.refreshToken] tăng khi trang vừa nhận/trả/huỷ hoặc bấm cập nhật
  */
 const CheDoLuoi = ({
   ngay,
+  onDoiNgay,
   xuLy = '',
   dangTaiSuat = false,
   onNhanO,
   onTraO,
   onHuyNhanO,
   onHuyTraO,
+  onVoHieuO,
+  onMoLaiO,
+  xuLyVoHieu = '',
   refreshToken = 0,
 }) => {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -69,6 +81,8 @@ const CheDoLuoi = ({
   const tangStt = searchParams.get('tang_stt') || '';
   const dmpMa = searchParams.get('dmp_ma') || '';
   const q = searchParams.get('q') || '';
+  // `TON-31`: SĐT khách đặt — bộ lọc **riêng** (AND với `q` và các bộ lọc khác).
+  const sdt = searchParams.get('sdt') || '';
   const chiConTrong = searchParams.get('chi_con_trong') === '1';
   const chiDaDuyet = searchParams.get('chi_da_duyet') === '1';
 
@@ -79,10 +93,11 @@ const CheDoLuoi = ({
       tang_stt: tangStt,
       dmp_ma: dmpMa,
       q,
+      sdt,
       chi_con_trong: chiConTrong,
       chi_da_duyet: chiDaDuyet,
     }),
-    [ngay, khuMa, tangStt, dmpMa, q, chiConTrong, chiDaDuyet]
+    [ngay, khuMa, tangStt, dmpMa, q, sdt, chiConTrong, chiDaDuyet]
   );
 
   const luoi = useTraCuuPhong(boLoc);
@@ -90,6 +105,9 @@ const CheDoLuoi = ({
 
   const [search, setSearch] = useState(q);
   const searchTre = useDebouncedValue(search);
+
+  const [sdtInput, setSdtInput] = useState(sdt);
+  const sdtTre = useDebouncedValue(sdtInput);
 
   const [khuList, setKhuList] = useState([]);
   const [danhMucList, setDanhMucList] = useState([]);
@@ -128,6 +146,12 @@ const CheDoLuoi = ({
     if (searchTre === q) return;
     capNhatLoc({ q: searchTre });
   }, [searchTre, q, capNhatLoc]);
+
+  // Ô SĐT khách cũng debounce rồi ghi `sdt` lên URL (`TON-31`).
+  useEffect(() => {
+    if (sdtTre === sdt) return;
+    capNhatLoc({ sdt: sdtTre });
+  }, [sdtTre, sdt, capNhatLoc]);
 
   // Danh mục cho bộ lọc: khu + danh mục phòng (lỗi danh mục không chặn trang).
   useEffect(() => {
@@ -256,17 +280,19 @@ const CheDoLuoi = ({
 
   const xoaBoLoc = () => {
     setSearch('');
+    setSdtInput('');
     capNhatLoc({
       khu_ma: '',
       tang_stt: '',
       dmp_ma: '',
       q: '',
+      sdt: '',
       chi_con_trong: false,
       chi_da_duyet: false,
     });
   };
 
-  const coBoLoc = Boolean(khuMa || tangStt || dmpMa || q || chiConTrong || chiDaDuyet);
+  const coBoLoc = Boolean(khuMa || tangStt || dmpMa || q || sdt || chiConTrong || chiDaDuyet);
   const chuaCoKhungGio = !luoi.loading && luoi.khungGio.length === 0;
   const dangTaiLanDau = luoi.loading && luoi.items.length === 0;
 
@@ -280,39 +306,47 @@ const CheDoLuoi = ({
       onTra={onTraO}
       onHuyNhan={onHuyNhanO}
       onHuyTra={onHuyTraO}
+      onVoHieu={onVoHieuO}
+      onMoLai={onMoLaiO}
       xuLy={xuLy}
+      xuLyVoHieu={xuLyVoHieu}
       dangTaiSuat={dangTaiSuat}
     />
   );
 
   return (
     <div className="min-w-0 space-y-3">
-      <div className="flex flex-wrap items-center gap-2 text-label-sm">
-        <span className="text-body-sm text-on-surface-variant">
-          {luoi.total} phòng vật lý
-        </span>
-        {luoi.capNhatLuc && (
-          <span className="rounded-full bg-surface-container px-3 py-1 text-on-surface-variant">
-            Cập nhật lúc {gioCapNhat(luoi.capNhatLuc)}
-          </span>
-        )}
-        {luoi.dangCapNhat && (
-          <span className="rounded-full bg-primary-container/15 px-3 py-1 font-semibold text-primary">
-            Đang cập nhật…
-          </span>
-        )}
-        {luoi.error && luoi.items.length > 0 && (
-          <span className="rounded-full bg-error-container px-3 py-1 font-semibold text-on-error-container">
-            Mất kết nối, đang thử lại
-          </span>
-        )}
-      </div>
+      {/* Chốt 20/12/2026: ẩn dòng “N phòng vật lý · Cập nhật lúc …” cho gọn; chỉ giữ
+          nhãn trạng thái khi đang làm mới hoặc mất kết nối (số liệu cũ vẫn hiện). */}
+      {(luoi.dangCapNhat || (luoi.error && luoi.items.length > 0)) && (
+        <div className="flex flex-wrap items-center gap-2 text-label-sm">
+          {luoi.dangCapNhat && (
+            <span className="rounded-full bg-primary-container/15 px-3 py-1 font-semibold text-primary">
+              Đang cập nhật…
+            </span>
+          )}
+          {luoi.error && luoi.items.length > 0 && (
+            <span className="rounded-full bg-error-container px-3 py-1 font-semibold text-on-error-container">
+              Mất kết nối, đang thử lại
+            </span>
+          )}
+        </div>
+      )}
 
       {luoi.canhBao.length > 0 && (
-        <ul className="space-y-1 rounded-lg bg-error-container p-3 text-body-sm text-on-error-container">
+        <ul className="space-y-1">
           {luoi.canhBao.map((item) => (
-            <li key={`${item.loai}-${item.ban_ma}`} className="flex gap-2">
-              <span className="material-symbols-outlined text-[18px]">warning</span>
+            <li
+              key={`${item.loai}-${item.ban_ma}`}
+              className={`flex gap-2 rounded-lg p-3 text-body-sm ${
+                item.loai === 'tat_ca_vo_hieu'
+                  ? 'bg-amber-100 text-amber-900'
+                  : 'bg-error-container text-on-error-container'
+              }`}
+            >
+              <span className="material-symbols-outlined text-[18px]">
+                {item.loai === 'tat_ca_vo_hieu' ? 'block' : 'warning'}
+              </span>
               <span>{moTaCanhBao(item)}</span>
             </li>
           ))}
@@ -322,35 +356,45 @@ const CheDoLuoi = ({
       <TheTonPhong tongQuan={luoi.tongQuan} loading={luoi.loading} />
 
       <section aria-label="Bộ lọc lưới phòng" className="space-y-2">
-        <div className="flex flex-col gap-2 md:flex-row md:items-center">
+        <div className="grid gap-2 md:grid-cols-2">
           <input
             type="search"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             placeholder="Tìm theo số phòng hoặc tên phòng…"
             aria-label="Tìm phòng"
-            className="min-h-11 w-full min-w-0 flex-1 rounded-lg border border-outline-variant bg-surface-container-lowest px-3 text-body-md text-on-surface placeholder:text-outline focus:outline-none focus:ring-2 focus:ring-primary-container"
+            className="min-h-11 w-full min-w-0 rounded-lg border border-outline-variant bg-surface-container-lowest px-3 text-body-md text-on-surface placeholder:text-outline focus:outline-none focus:ring-2 focus:ring-primary-container"
           />
-          <div className="flex flex-wrap gap-2">
-            <label className="flex min-h-11 items-center gap-2 rounded-lg border border-outline-variant bg-surface-container-lowest px-3 text-label-sm text-on-surface">
-              <input
-                type="checkbox"
-                checked={chiConTrong}
-                onChange={(event) => capNhatLoc({ chi_con_trong: event.target.checked })}
-                className="h-4 w-4 rounded border-outline-variant text-primary focus:ring-primary"
-              />
-              Chỉ hiện còn trống
-            </label>
-            <label className="flex min-h-11 items-center gap-2 rounded-lg border border-outline-variant bg-surface-container-lowest px-3 text-label-sm text-on-surface">
-              <input
-                type="checkbox"
-                checked={chiDaDuyet}
-                onChange={(event) => capNhatLoc({ chi_da_duyet: event.target.checked })}
-                className="h-4 w-4 rounded border-outline-variant text-primary focus:ring-primary"
-              />
-              Chỉ phòng đã duyệt
-            </label>
-          </div>
+          <input
+            type="search"
+            inputMode="tel"
+            value={sdtInput}
+            onChange={(event) => setSdtInput(event.target.value)}
+            placeholder="SĐT khách đặt — vd 0905 123 456"
+            aria-label="Tìm phòng theo số điện thoại khách đặt"
+            className="min-h-11 w-full min-w-0 rounded-lg border border-outline-variant bg-surface-container-lowest px-3 text-body-md text-on-surface placeholder:text-outline focus:outline-none focus:ring-2 focus:ring-primary-container"
+          />
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          <label className="flex min-h-11 items-center gap-2 rounded-lg border border-outline-variant bg-surface-container-lowest px-3 text-label-sm text-on-surface">
+            <input
+              type="checkbox"
+              checked={chiConTrong}
+              onChange={(event) => capNhatLoc({ chi_con_trong: event.target.checked })}
+              className="h-4 w-4 rounded border-outline-variant text-primary focus:ring-primary"
+            />
+            Chỉ hiện còn trống
+          </label>
+          <label className="flex min-h-11 items-center gap-2 rounded-lg border border-outline-variant bg-surface-container-lowest px-3 text-label-sm text-on-surface">
+            <input
+              type="checkbox"
+              checked={chiDaDuyet}
+              onChange={(event) => capNhatLoc({ chi_da_duyet: event.target.checked })}
+              className="h-4 w-4 rounded border-outline-variant text-primary focus:ring-primary"
+            />
+            Chỉ phòng đã duyệt
+          </label>
         </div>
 
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
@@ -455,8 +499,36 @@ const CheDoLuoi = ({
             <div className="rounded-xl border border-dashed border-outline-variant bg-surface-container-lowest p-8 text-center text-outline">
               <span className="material-symbols-outlined text-4xl">search_off</span>
               <p className="mt-2 text-body-md text-on-surface">
-                {coBoLoc ? 'Không có phòng phù hợp bộ lọc' : 'Chưa có phòng vật lý nào'}
+                {sdt
+                  ? `Không có phòng của khách SĐT ${luoi.sdt || sdt} trong ngày ${formatNgay(ngay)}`
+                  : coBoLoc
+                    ? 'Không có phòng phù hợp bộ lọc'
+                    : 'Chưa có phòng vật lý nào'}
               </p>
+
+              {sdt && chiConTrong && (
+                <p className="mt-1 text-body-sm">
+                  Đang bật “Chỉ hiện còn trống” nên phòng đã bán — kể cả phòng của khách — không
+                  hiện; bỏ tick để xem cả phòng đã bán.
+                </p>
+              )}
+
+              {sdt && luoi.ngayCoDon.length > 0 && (
+                <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+                  <span className="text-body-sm">Khách có đơn ngày:</span>
+                  {luoi.ngayCoDon.map((ngayGoiY) => (
+                    <button
+                      key={ngayGoiY}
+                      type="button"
+                      onClick={() => onDoiNgay?.(ngayGoiY)}
+                      className={lopNut}
+                    >
+                      {nhanNgayDangXem(ngayGoiY)}
+                    </button>
+                  ))}
+                </div>
+              )}
+
               {coBoLoc && (
                 <button type="button" onClick={xoaBoLoc} className={`${lopNut} mt-3`}>
                   Xoá bộ lọc
@@ -506,6 +578,10 @@ const CheDoLuoi = ({
                 </span>
                 <span className="inline-flex items-center gap-1">
                   <span className="h-2.5 w-2.5 rounded-sm bg-surface-container" /> Không bán
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="h-2.5 w-2.5 rounded-sm bg-surface-container-high ring-1 ring-outline" />{' '}
+                  Vô hiệu
                 </span>
                 <span>· Ô đã bán ghi chờ nhận / quá giờ / đang ở / đã trả kèm giờ.</span>
               </p>

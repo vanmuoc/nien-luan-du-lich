@@ -59,6 +59,18 @@ const PhiSanKS = () => {
   const donCho = tongHop?.don_cho;
   const conLai = soNgayToiHan(donCho?.han_gan_nhat);
 
+  // Ô "Còn phải trả" đã gộp cả đơn chưa lập phiếu (BE cộng sẵn) ⇒ chú thích nêu rõ
+  // phần nào đang có để khách sạn hiểu vì sao tiền ≠ tổng các phiếu trong danh sách.
+  const chuThichConPhaiTra =
+    [
+      tongHop?.so_phieu_chua_tra > 0
+        ? `${tongHop.so_phieu_chua_tra} phiếu chưa thanh toán`
+        : null,
+      donCho?.so_don > 0 ? `${donCho.so_don} đơn chưa lập phiếu` : null,
+    ]
+      .filter(Boolean)
+      .join(' · ') || 'Chưa có khoản phí sàn nào';
+
   const traNgay = async () => {
     const dongY = await confirm(
       'Lập phiếu phí sàn cho mọi đơn khách đã thanh toán mà bạn chưa trả? Bạn có thể trả trước hạn; phiếu đang mở sẽ được dùng lại.',
@@ -115,7 +127,7 @@ const PhiSanKS = () => {
               {loadingTongHop ? '—' : formatTien(tongHop?.chua_tra || 0)}
             </p>
             <p className="mt-1 text-xs text-on-surface-variant">
-              {loadingTongHop ? '' : `${tongHop?.so_phieu_chua_tra || 0} phiếu chưa thanh toán`}
+              {loadingTongHop ? '' : chuThichConPhaiTra}
             </p>
           </div>
           <div className="rounded-xl border border-outline-variant bg-surface-container-lowest p-4 shadow-sm">

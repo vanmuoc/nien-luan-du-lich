@@ -12,6 +12,7 @@ const NHAN_TRANG_THAI = {
   [TRANG_THAI_O.GIU_CHO]: 'Đang giữ chỗ',
   [TRANG_THAI_O.KHONG_BAN]: 'Không bán',
   [TRANG_THAI_O.LOI_CAU_HINH]: 'Lỗi cấu hình',
+  [TRANG_THAI_O.VO_HIEU]: 'Vô hiệu',
 };
 
 const LOP_TRANG_THAI = {
@@ -20,6 +21,7 @@ const LOP_TRANG_THAI = {
   [TRANG_THAI_O.GIU_CHO]: 'bg-secondary-fixed text-on-secondary-fixed-variant',
   [TRANG_THAI_O.KHONG_BAN]: 'bg-surface-container text-on-surface-variant',
   [TRANG_THAI_O.LOI_CAU_HINH]: 'bg-error-container text-on-error-container',
+  [TRANG_THAI_O.VO_HIEU]: 'bg-surface-container-high text-on-surface-variant',
 };
 
 const LOP_NUT_CHINH =
@@ -59,7 +61,10 @@ export const NoiDungChiTiet = ({
   onTra,
   onHuyNhan,
   onHuyTra,
+  onVoHieu,
+  onMoLai,
   xuLy = '',
+  xuLyVoHieu = '',
   dangTaiSuat = false,
 }) => {
   // Khoá của ô đang mở: trạng thái "đã sao chép" chỉ đúng cho đúng ô đó.
@@ -119,6 +124,14 @@ export const NoiDungChiTiet = ({
   const lyDoNhan = lyDoKhoaNhan(chiTiet);
   const coThaoTac = Boolean(onNhan || onTra || onHuyNhan || onHuyTra);
   const khoaThaoTac = Boolean(xuLy) || dangTaiSuat;
+  // Vô hiệu / mở lại (`VH-01`, `VH-06`, `VH-09..VH-12`): vô hiệu là trạng thái **của ô**
+  // (phòng × khung giờ). Panel thao tác trên đúng khung giờ đang xem, và phải biết ô này nghỉ
+  // do chính phòng hay do phòng đại diện của nhóm — mở lại sai chỗ thì BE trả `409`.
+  const laPhongCon = phong.phong_ban_ma !== phong.phong_ma;
+  const voHieuTheoNhom = laPhongCon && chiTiet.nhom_vo_hieu === true;
+  const voHieuRieng = chiTiet.vo_hieu_rieng === true;
+  const dangVoHieu = chiTiet.vo_hieu === true;
+  const coThaoTacVoHieu = Boolean(onVoHieu || onMoLai);
   // Khách lưu trú **thực tế của đúng suất** (`TON-28`) — mỗi khách đủ 7 trường khai lúc check-in.
   const khachCuaSuat = Array.isArray(don?.checkin?.khach) ? don.checkin.khach : [];
   const soKhachKhai = Number(don?.checkin?.so_khach) || 0;
@@ -177,6 +190,121 @@ export const NoiDungChiTiet = ({
           Bảng giá khai {chiTiet.tran} suất nhưng nhóm chỉ có {chiTiet.so_phong_vat_ly} phòng vật
           lý nên bị chặn bán. Sửa `so_luong` ở bảng giá của phòng để mở lại.
         </p>
+      )}
+
+      {coThaoTacVoHieu && (
+        <section className="space-y-2 rounded-xl border border-outline-variant/60 bg-surface-container-lowest p-3">
+          <p className="text-label-sm font-label-sm text-outline">Bán phòng</p>
+
+          {dangVoHieu ? (
+            <>
+              <p className="rounded-lg bg-surface-container-high px-3 py-2 text-body-sm font-semibold text-on-surface-variant">
+                {`Khung giờ ${kg.kg_ten} đang vô hiệu — khách không đặt được ô này.`}{' '}
+                {voHieuTheoNhom
+                  ? `Do phòng đại diện ${phong.phong_ban_ten} vô hiệu khung giờ này nên cả nhóm cùng nghỉ; mở lại ở phòng đại diện.`
+                  : voHieuRieng
+                    ? `Chỉ phòng ${phong.phong_so || phong.phong_ten} nghỉ khung giờ này; các khung giờ khác vẫn bán bình thường.`
+                    : ''}
+              </p>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {onMoLai && voHieuRieng && (
+                  <button
+                    type="button"
+                    onClick={() => onMoLai(phong.phong_ma, kg.kg_ma)}
+                    disabled={Boolean(xuLyVoHieu)}
+                    className={LOP_NUT_CHINH}
+                  >
+                    <span className="material-symbols-outlined text-[18px]">play_circle</span>
+                    Mở lại khung giờ này
+                  </button>
+                )}
+                {onMoLai && voHieuTheoNhom && (
+                  <button
+                    type="button"
+                    onClick={() => onMoLai(phong.phong_ban_ma, kg.kg_ma)}
+                    disabled={Boolean(xuLyVoHieu)}
+                    title={`Mở lại khung giờ ${kg.kg_ten} ở phòng đại diện ${phong.phong_ban_ten}`}
+                    className={LOP_NUT_CHINH}
+                  >
+                    <span className="material-symbols-outlined text-[18px]">play_circle</span>
+                    Mở lại khung giờ này (nhóm)
+                  </button>
+                )}
+                {onMoLai && voHieuRieng && (
+                  <button
+                    type="button"
+                    onClick={() => onMoLai(phong.phong_ma)}
+                    disabled={Boolean(xuLyVoHieu)}
+                    title="Mở lại mọi khung giờ của phòng này"
+                    className={LOP_NUT_HUY}
+                  >
+                    <span className="material-symbols-outlined text-[18px]">restart_alt</span>
+                    Mở lại cả phòng
+                  </button>
+                )}
+                {onMoLai && voHieuTheoNhom && laPhongCon && (
+                  <button
+                    type="button"
+                    onClick={() => onMoLai(phong.phong_ban_ma)}
+                    disabled={Boolean(xuLyVoHieu)}
+                    title={`Mở lại mọi khung giờ của phòng đại diện ${phong.phong_ban_ten}`}
+                    className={LOP_NUT_HUY}
+                  >
+                    <span className="material-symbols-outlined text-[18px]">restart_alt</span>
+                    Mở lại cả nhóm
+                  </button>
+                )}
+              </div>
+            </>
+          ) : (
+            <>
+              <p className="text-body-sm text-on-surface-variant">
+                Vô hiệu từ hôm nay: khách không đặt được nữa. Vô hiệu đúng một khung giờ thì các
+                khung giờ còn lại vẫn bán bình thường; còn đơn từ hôm nay của khung giờ định vô
+                hiệu thì chưa vô hiệu được.
+              </p>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {onVoHieu && (
+                  <button
+                    type="button"
+                    onClick={() => onVoHieu(phong.phong_ma, kg.kg_ma, kg.kg_ten)}
+                    disabled={Boolean(xuLyVoHieu)}
+                    className={LOP_NUT_HUY}
+                  >
+                    <span className="material-symbols-outlined text-[18px]">block</span>
+                    Vô hiệu khung giờ này
+                  </button>
+                )}
+                {onVoHieu && (
+                  <button
+                    type="button"
+                    onClick={() => onVoHieu(phong.phong_ma)}
+                    disabled={Boolean(xuLyVoHieu)}
+                    title="Vô hiệu mọi khung giờ của phòng này"
+                    className={LOP_NUT_HUY}
+                  >
+                    <span className="material-symbols-outlined text-[18px]">do_not_disturb_on</span>
+                    Vô hiệu cả phòng
+                  </button>
+                )}
+                {onVoHieu && laPhongCon && (
+                  <button
+                    type="button"
+                    onClick={() => onVoHieu(phong.phong_ban_ma, null, '', true)}
+                    disabled={Boolean(xuLyVoHieu)}
+                    title={`Vô hiệu cả nhóm ${phong.phong_ban_ten} — khách không còn thấy nhóm này`}
+                    className={LOP_NUT_HUY}
+                  >
+                    <span className="material-symbols-outlined text-[18px]">visibility_off</span>
+                    Vô hiệu cả nhóm
+                  </button>
+                )}
+              </div>
+            </>
+          )}
+
+          {xuLyVoHieu && <p className="text-[11px] text-outline">Đang cập nhật trạng thái…</p>}
+        </section>
       )}
 
       {don ? (

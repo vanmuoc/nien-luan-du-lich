@@ -15,8 +15,9 @@ import { NHAN_GIOI_TINH, NHAN_LOAI_GIAY_TO } from '../../utils/leTan';
  * (UC-KH-TAIKHOAN-03) và màn **khách sạn** (UC-KS-DONHANG-01).
  *
  * - Chỉ nhận props, không gọi API (FE-CP-01).
- * - `hienPhong = false` cho màn khách: BE đã bỏ `phong_ten`/`phong_so` khỏi payload nên
- *   component cũng không vẽ hai trường đó; bảng phòng chỉ hiện khung giờ, ngày, số lượng, tiền.
+ * - `hienPhong = false` cho màn khách: BE chỉ trả `phong_ten`/`cong_khai` (không trả số phòng
+ *   vật lý), nên `hienTenPhong` bật cột **Phòng** với tên phòng bán được + liên kết mở
+ *   `/phong/:phongMa` ở tab mới khi phòng còn công khai (`DH-01`, `DH-02`).
  *   Màn khách **không bao giờ** nhận `phongVatLy`/khách lưu trú (`CI-12`, `CI-25`).
  * - `hienPhong = true` cho màn khách sạn: hiện tên/số phòng và **giá khách sạn nhận**
  *   (`giathue`) để đối soát với phần khách trả (`dongia`), kèm **phí sàn** của đơn,
@@ -26,7 +27,8 @@ import { NHAN_GIOI_TINH, NHAN_LOAI_GIAY_TO } from '../../utils/leTan';
  * - `onSuaKhach` do trang khách sạn truyền vào (mở hộp thoại sửa khách); component chỉ
  *   gọi lại, không tự lưu (`CI-24`).
  *
- * @param {{don: object, hienPhong?: boolean, thanhToanSlot?: import('react').ReactNode,
+ * @param {{don: object, hienPhong?: boolean, hienTenPhong?: boolean,
+ *   thanhToanSlot?: import('react').ReactNode,
  *   onSuaKhach?: ((suat: object) => void)|null}} props
  */
 
@@ -41,6 +43,43 @@ const ThongTin = ({ nhan, children }) => (
     <dd className={GIA_TRI}>{children || '—'}</dd>
   </div>
 );
+
+/**
+ * Tên phòng ở màn **khách**: link mở trang phòng công khai ở tab mới khi BE báo
+ * `cong_khai = true`; phòng đã ngừng nhận đặt thì chỉ hiện tên + ổ khoá (không tạo link 404).
+ */
+const TenPhongKhach = ({ row }) => {
+  const ten = row.phong_ten || row.phong_ma || 'Phòng';
+
+  if (row.cong_khai !== true) {
+    return (
+      <span
+        title="Phòng đã ngừng nhận đặt nên chưa xem được trang phòng."
+        className="inline-flex items-center gap-1 text-on-surface-variant"
+      >
+        {ten}
+        <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+          lock
+        </span>
+      </span>
+    );
+  }
+
+  return (
+    <a
+      href={`/phong/${encodeURIComponent(row.phong_ma)}`}
+      target="_blank"
+      rel="noreferrer"
+      className="inline-flex items-center gap-1 font-medium text-primary underline-offset-2 hover:underline focus-visible:rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+    >
+      {ten}
+      <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+        open_in_new
+      </span>
+      <span className="sr-only">(mở tab mới)</span>
+    </a>
+  );
+};
 
 /** Bảng chi tiết dùng chung cho dòng phòng và dòng dịch vụ. */
 const BangChiTiet = ({ caption, cot, dong, rong }) => {
@@ -95,6 +134,7 @@ const BangChiTiet = ({ caption, cot, dong, rong }) => {
 const ChiTietDon = ({
   don,
   hienPhong = false,
+  hienTenPhong = false,
   thanhToanSlot = null,
   onSuaKhach = null,
 }) => {
@@ -105,10 +145,13 @@ const ChiTietDon = ({
   const lichSu = Array.isArray(don.lichSuTrangThai) ? don.lichSuTrangThai : [];
   // Chỉ màn khách sạn: từng suất = phòng vật lý + lần nhận phòng thực tế (UC-KS-CHECKIN-01).
   const phongVatLy = Array.isArray(don.phongVatLy) ? don.phongVatLy : [];
+  const hienCotPhong = hienPhong || hienTenPhong;
 
   const cotPhong = [
     { key: 'ngay', nhan: 'Ngày' },
-    ...(hienPhong ? [{ key: 'phong', nhan: 'Phòng', an: true }] : []),
+    // Cột phòng màn khách sạn ẩn ở màn hẹp (còn số phòng ở khối suất); màn khách giữ cột này
+    // ở mọi bề rộng vì đó là thứ khách cần thấy (`DH-01`).
+    ...(hienCotPhong ? [{ key: 'phong', nhan: 'Phòng', an: hienPhong }] : []),
     { key: 'khungGio', nhan: 'Khung giờ' },
     { key: 'soLuong', nhan: 'SL', so: true },
     { key: 'dongia', nhan: 'Đơn giá', so: true },
@@ -119,7 +162,11 @@ const ChiTietDon = ({
   const dongPhong = phong.map((row, index) => ({
     key: `${row.phong_ma}-${row.kg_ma}-${row.ngay}-${index}`,
     ngay: formatNgay(row.ngay),
-    phong: row.phong_ten ? `${row.phong_ten}${row.phong_so ? ` (${row.phong_so})` : ''}` : row.phong_ma,
+    phong: hienPhong ? (
+      row.phong_ten ? `${row.phong_ten}${row.phong_so ? ` (${row.phong_so})` : ''}` : row.phong_ma
+    ) : (
+      <TenPhongKhach row={row} />
+    ),
     khungGio: row.kg_ten || row.kg_ma,
     soLuong: row.so_luong,
     dongia: formatTien(row.dongia),

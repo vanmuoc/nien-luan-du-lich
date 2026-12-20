@@ -5,11 +5,12 @@ const {
   tranPhong,
   tranBanThucTe,
   conLaiPhong,
+  trangThaiO,
   trangThaiNhan,
   phutQuaGio,
   TRAN_MAC_DINH,
 } = require('./tonPhong');
-const { TRANG_THAI_NHAN } = require('../constants/traCuuPhong');
+const { TRANG_THAI_NHAN, TRANG_THAI_O } = require('../constants/traCuuPhong');
 
 test('tranPhong: thiếu so_luong ⇒ trần 1 (dữ liệu cũ)', () => {
   assert.equal(TRAN_MAC_DINH, 1);
@@ -51,6 +52,52 @@ test('tranBanThucTe: kẹp trần khai theo số phòng vật lý', () => {
   assert.equal(tranBanThucTe(null, 10), 1);
   assert.equal(tranBanThucTe(0, 10), 0);
   assert.equal(tranBanThucTe('7', '3'), 3);
+});
+
+test('tranBanThucTe: biết tổng phòng vật lý ⇒ tất cả vô hiệu thì trần 0', () => {
+  // Có 5 phòng vật lý, cả 5 đang vô hiệu ⇒ không còn suất nào (VH-05).
+  assert.equal(tranBanThucTe(5, 0, 5), 0);
+  assert.equal(tranBanThucTe(11, 0, 11), 0);
+  // Còn 3 phòng mở bán ⇒ kẹp theo 3.
+  assert.equal(tranBanThucTe(11, 3, 11), 3);
+  // Trần khai thấp hơn số mở bán ⇒ giữ trần khai.
+  assert.equal(tranBanThucTe(2, 3, 11), 2);
+  // Chưa xác định số phòng vật lý (dữ liệu cũ) ⇒ giữ trần khai dù mở bán 0.
+  assert.equal(tranBanThucTe(11, 0, 0), 11);
+  assert.equal(tranBanThucTe(11, 0, null), 11);
+});
+
+test('trangThaiO: vô hiệu đứng sau ô có đơn, trước chưa duyệt (VH-05)', () => {
+  const goc = { tran: 3, soPhongVatLy: 3, soPhongMoBan: 3 };
+
+  assert.equal(trangThaiO({ ...goc, voHieu: true }), TRANG_THAI_O.VO_HIEU);
+  // Có đơn vẫn thắng: ô đang bán không bị đổi nhãn vô hiệu.
+  assert.equal(
+    trangThaiO({ ...goc, voHieu: true, coDon: true, daThanhToan: true }),
+    TRANG_THAI_O.DA_BAN
+  );
+  assert.equal(trangThaiO({ ...goc, voHieu: true, coDon: true }), TRANG_THAI_O.GIU_CHO);
+  // Vô hiệu thắng "chưa duyệt" và "không có giá".
+  assert.equal(trangThaiO({ ...goc, voHieu: true, daDuyet: false }), TRANG_THAI_O.VO_HIEU);
+  assert.equal(trangThaiO({ ...goc, voHieu: true, tran: null }), TRANG_THAI_O.VO_HIEU);
+});
+
+test('trangThaiO: lỗi cấu hình so với tổng phòng vật lý, không so số mở bán', () => {
+  // 11 suất, 11 phòng vật lý nhưng chỉ 2 phòng mở bán ⇒ không phải lỗi cấu hình.
+  assert.equal(
+    trangThaiO({ tran: 11, soPhongVatLy: 11, soPhongMoBan: 2 }),
+    TRANG_THAI_O.TRONG
+  );
+  // 11 suất nhưng nhóm chỉ có 9 phòng vật lý ⇒ lỗi cấu hình.
+  assert.equal(
+    trangThaiO({ tran: 11, soPhongVatLy: 9, soPhongMoBan: 9 }),
+    TRANG_THAI_O.LOI_CAU_HINH
+  );
+  // Tất cả phòng vật lý vô hiệu ⇒ không bán được.
+  assert.equal(
+    trangThaiO({ tran: 3, soPhongVatLy: 3, soPhongMoBan: 0 }),
+    TRANG_THAI_O.KHONG_BAN
+  );
 });
 
 test('trangThaiNhan: đã trả > đang ở > quá giờ > chờ nhận', () => {

@@ -17,7 +17,7 @@ const {
   nhanTieuChi,
   mocThoiDiem,
   khoaAnh,
-  anTenKhach,
+  tenKhachCongKhai,
 } = require('./danhGia');
 
 const HOM_NAY = '2026-12-16';
@@ -154,9 +154,9 @@ test('mocThoiDiem: chuỗi sai ⇒ chuỗi rỗng', () => {
   assert.equal(mocThoiDiem(null), '');
 });
 
-test('anTenKhach: giữ tên gọi + chữ đầu các từ còn lại', () => {
-  assert.equal(anTenKhach('Nguyễn Văn An'), 'Nguyễn V.A.');
-  assert.equal(anTenKhach('  An  '), 'A***');
-  assert.equal(anTenKhach(''), 'Khách');
-  assert.equal(anTenKhach(null), 'Khách');
+test('tenKhachCongKhai: giữ họ tên đầy đủ, chuẩn hoá khoảng trắng', () => {
+  assert.equal(tenKhachCongKhai('Nguyễn Văn An'), 'Nguyễn Văn An');
+  assert.equal(tenKhachCongKhai('  Luu   Van  Muoc  '), 'Luu Van Muoc');
+  assert.equal(tenKhachCongKhai(''), 'Khách');
+  assert.equal(tenKhachCongKhai(null), 'Khách');
 });

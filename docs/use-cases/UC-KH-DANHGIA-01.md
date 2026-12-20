@@ -54,7 +54,10 @@ Khách đã trả phòng (và đã thanh toán) gửi được nhận xét 1–5
 | `images` | tệp | Có | 1..5 tệp/lần, mỗi tệp ≤ 5MB, `jpeg/png/webp`; tổng ảnh của một nhận xét ≤ 5 (`DG-12`, `DG-13`) |
 | `mota[]` | chuỗi | Không | mô tả ảnh, ≤ 200 ký tự, ghép theo thứ tự tệp |
 
-`GET` query: `page`, `pageSize` (mặc định 20, tối đa 100) cho hai endpoint công khai.
+`GET` query: `page`, `pageSize` (mặc định 20, tối đa 100) cho hai endpoint công khai. Riêng
+`GET /api/cong-khai/khachsan/:ksMa/danh-gia` nhận thêm `loai` (`phong`/`dichvu`/`vesinh`/`phucvu`,
+không phân biệt hoa/thường) để lọc **một tiêu chí** phía server; bỏ trống hoặc `all` = cả 4 loại
+(trang chi tiết phòng bấm thẻ tiêu chí — `UC-KH-PHONG-01`). Giá trị khác ⇒ `422`.
 
 ## §5. Dữ liệu ra
 
@@ -117,7 +120,7 @@ Khách đã trả phòng (và đã thanh toán) gửi được nhận xét 1–5
       "phan_hoi": "Cảm ơn bạn đã lưu trú!",
       "phan_hoi_thoidiem": "2026-12-21T08:00:00.000Z",
       "thoi_diem": "2026-12-20T09:12:00.000Z",
-      "ten_khach": "Nguyễn V.A.",
+      "ten_khach": "Nguyễn Văn An",
       "hinh_anh": [
         { "link": "/uploads/danh-gia/dg-1f2e.jpg", "mo_ta": "Phòng sau khi dọn" }
       ]
@@ -125,7 +128,7 @@ Khách đã trả phòng (và đã thanh toán) gửi được nhận xét 1–5
   ],
   "meta": {
     "page": 1,
-    "pageSize": 10,
+    "pageSize": 20,
     "total": 1,
     "totalPages": 1,
     "diem_trung_binh": 5,
@@ -179,6 +182,7 @@ Khách đã trả phòng (và đã thanh toán) gửi được nhận xét 1–5
 | E8 | 404 | `NOT_FOUND` | `GET /api/cong-khai/khachsan/:ksMa/danh-gia` với mã khách sạn không tồn tại | `Không tìm thấy khách sạn` |
 | E9 | 422 | `VALIDATION_ERROR` | Ảnh thứ 6 của một nhận xét, hoặc nhận xét không thuộc đơn | `Mỗi nhận xét tối đa 5 ảnh` / `Nhận xét không thuộc đơn này` |
 | E10 | 422 | `INVALID_FILE` | Ảnh sai MIME/đuôi hoặc > 5MB | `Chỉ cho phép ảnh jpeg, png hoặc webp` / `Mỗi ảnh tối đa 5MB` |
+| E11 | 422 | `VALIDATION_ERROR` | `loai` của danh sách khách sạn công khai không thuộc `phong`/`dichvu`/`vesinh`/`phucvu` | `Tiêu chí đánh giá không hợp lệ` |
 
 ## §9. Ánh xạ code
 
@@ -191,7 +195,7 @@ Khách đã trả phòng (và đã thanh toán) gửi được nhận xét 1–5
 | Model | `backend/src/models/khachhang/danhGiaModel.js`; ảnh: `hinhAnhDanhGiaModel.js` (dự kiến) |
 | Validator | `backend/src/validators/khachhang/danhGiaValidator.js` (`validateDanhGiaBody`, `validateDanhGiaCongKhaiQuery`); ảnh: `hinhAnhDanhGiaValidator.js` (dự kiến) |
 | Upload | `backend/src/middlewares/upload.js` → `createImageUpload('danh-gia', 'dg').array('images', 5)` (dùng lại, không thư viện mới) |
-| Quy tắc thuần | `backend/src/shared/utils/danhGia.js` (`coTheDanhGiaPhong/DichVu`, `anTenKhach`) |
+| Quy tắc thuần | `backend/src/shared/utils/danhGia.js` (`coTheDanhGiaPhong/DichVu`, `tenKhachCongKhai`) |
 | FE service | `frontend/src/services/khachhang/danhGiaService.js` |
 | FE hook | `frontend/src/hooks/useDanhGiaDon.js`, `frontend/src/hooks/useDanhGiaCongKhai.js` |
 | FE component | `frontend/src/components/danhgia/KhoiDanhGiaDon.jsx`, `DanhSachDanhGia.jsx`, `SaoDanhGia.jsx`; chọn ảnh: `ChonAnhDanhGia.jsx` (dự kiến) |
@@ -206,9 +210,10 @@ Khách đã trả phòng (và đã thanh toán) gửi được nhận xét 1–5
 - [ ] Given gửi `sao = 6` hoặc `4.5`, Then 422 `VALIDATION_ERROR`.
 - [ ] Given gửi lần hai cho cùng phòng, Then 409 `DUPLICATE_RESOURCE`, không tạo dòng thứ hai.
 - [ ] Given gửi 2 phòng cùng lúc, Then có 2 dòng `danhgiaphong`, `khachsan.ks_danhgia` = trung bình đúng 2 chữ số.
-- [ ] Given nhận xét công khai, Then `ten_khach` bị ẩn ("Nguyễn V.A."), không trả `kh_ma`/email/sđt.
+- [ ] Given nhận xét công khai, Then `ten_khach` là **họ tên đầy đủ** khách tự nhập khi đặt phòng
+  (`"Nguyễn Văn An"`, chốt 20/12/2026 — `DG-08`), không trả `kh_ma`/email/sđt/mã đơn.
 - [ ] Given màn khách, Then không thấy `phong_ten`/`phong_so`/`giathue`/`phi_san`; chỉ thấy nhãn danh mục phòng.
-- [ ] Given danh sách công khai, Then phân trang phía server (10/trang), đổi trang không cuộn ngang.
+- [ ] Given danh sách công khai, Then phân trang phía server (mặc định 20/trang), đổi trang không cuộn ngang.
 - [ ] Given gửi kèm 5 ảnh hợp lệ, Then 201, đúng 5 dòng ảnh, trang công khai hiện 5 thumbnail.
 - [ ] Given đã có 5 ảnh rồi gửi thêm, Then 422 `VALIDATION_ERROR`, không ghi dòng ảnh thứ 6.
 - [ ] Given ảnh > 5MB hoặc `.gif`, Then 422 `INVALID_FILE`, không còn file rác trong `public/uploads/danh-gia`.
@@ -222,6 +227,8 @@ Khách đã trả phòng (và đã thanh toán) gửi được nhận xét 1–5
 - Hai endpoint công khai phải nằm dưới `/api/cong-khai/...` (không dùng `/api/phong/...`) để tránh trùng route khách sạn.
 - **Đợt 2 (16/12/2026)**: bổ sung **ảnh tối đa 5/nhận xét** cho phòng và dịch vụ (`DG-12`, `DG-13`). Cần migration `028_tao_bang_danh_gia_khach_san_va_hinhanh.sql` tạo 3 bảng ảnh + 2 cột `…phanhoi_thoidiem`; **chưa chạy** nên code ảnh chưa có, trạng thái UC để `draft`.
 - Sảnh/món/buffet/đồ uống/khu du lịch/điểm tham quan **chưa làm** (ngoài phạm vi đợt này).
+- Chốt 20/12/2026: tên khách trên endpoint công khai hiện **họ tên đầy đủ** (`tenKhachCongKhai`); trang
+  chi tiết phòng thêm khối 4 tiêu chí + 2 tab “Phòng này / Toàn khách sạn” (`UC-KH-PHONG-01`).
 
 ## §12. Câu hỏi mở
 

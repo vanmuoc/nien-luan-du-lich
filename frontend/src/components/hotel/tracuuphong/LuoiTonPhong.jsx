@@ -212,11 +212,23 @@ const LuoiTonPhong = ({
                             </tr>
                           )}
 
-                          {nhom.phong.map((phong) => (
-                            <tr key={phong.phong_ma} className="border-b border-outline-variant/20">
+                          {nhom.phong.map((phong) => {
+                            // `TON-31`: khi bộ lọc thu hẹp (tìm phòng / SĐT khách), tô nổi
+                            // đúng phòng khớp để không phải dò trong cả nhóm.
+                            const khop = locMotPhan && phong.khop_loc !== false;
+
+                            return (
+                              <tr
+                                key={phong.phong_ma}
+                                className={`border-b border-outline-variant/20 ${
+                                  khop ? 'bg-primary-fixed' : ''
+                                }`}
+                              >
                               <th
                                 scope="row"
-                                className="sticky left-0 z-10 bg-surface-container-lowest px-3 py-2 text-left align-middle"
+                                className={`sticky left-0 z-10 px-3 py-2 text-left align-middle ${
+                                  khop ? 'bg-primary-fixed' : 'bg-surface-container-lowest'
+                                }`}
                               >
                                 <button
                                   type="button"
@@ -244,9 +256,28 @@ const LuoiTonPhong = ({
                                 </button>
                                 <span className="mt-0.5 flex flex-wrap items-center gap-1 text-[11px] font-normal text-outline">
                                   <span>Sức chứa {phong.phong_succhua ?? '—'}</span>
+                                  {khop && (
+                                    <span className="rounded-full bg-primary px-1.5 py-0.5 font-semibold text-on-primary">
+                                      Khớp lọc
+                                    </span>
+                                  )}
                                   {phong.da_duyet === false && (
                                     <span className="rounded-full bg-error-container px-1.5 py-0.5 font-semibold text-on-error-container">
                                       Chưa duyệt
+                                    </span>
+                                  )}
+                                  {phong.vo_hieu && (
+                                    <span className="rounded-full bg-surface-container-high px-1.5 py-0.5 font-semibold text-on-surface-variant">
+                                      {phong.nhom_vo_hieu ? 'Vô hiệu theo nhóm' : 'Vô hiệu'}
+                                    </span>
+                                  )}
+                                  {!phong.vo_hieu && phong.so_khung_gio_vo_hieu > 0 && (
+                                    <span
+                                      className="rounded-full bg-surface-container-high px-1.5 py-0.5 font-semibold text-on-surface-variant"
+                                      title="Phòng còn bán ở các khung giờ khác"
+                                    >
+                                      Nghỉ {phong.so_khung_gio_vo_hieu}/{phong.so_khung_gio} khung
+                                      giờ
                                     </span>
                                   )}
                                 </span>
@@ -276,7 +307,8 @@ const LuoiTonPhong = ({
                                 );
                               })}
                             </tr>
-                          ))}
+                            );
+                          })}
                         </Fragment>
                       );
                     })}

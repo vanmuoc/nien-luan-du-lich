@@ -16,6 +16,8 @@ export const TRANG_THAI_O = {
   GIU_CHO: 'GIU_CHO',
   KHONG_BAN: 'KHONG_BAN',
   LOI_CAU_HINH: 'LOI_CAU_HINH',
+  /** Phòng (hoặc phòng đại diện của nhóm) đang vô hiệu — `VH-05`. */
+  VO_HIEU: 'VO_HIEU',
 };
 
 /**
@@ -122,6 +124,8 @@ export const nhanO = (o) => {
     }
     case TRANG_THAI_O.LOI_CAU_HINH:
       return 'Lỗi cấu hình';
+    case TRANG_THAI_O.VO_HIEU:
+      return 'Vô hiệu';
     case TRANG_THAI_O.KHONG_BAN:
     default:
       return '—';
@@ -154,6 +158,9 @@ export const lopO = (o, { dangChon = false, nhay = false } = {}) => {
           'border-outline-variant/40 bg-surface-container-low text-outline hover:bg-surface-container',
         [TRANG_THAI_O.LOI_CAU_HINH]:
           'border-error bg-error-container/70 text-on-error-container ring-1 ring-error hover:bg-error-container',
+        // `VH-05`: phòng đang vô hiệu — nền xám + chữ gạch ngang để không lẫn với "không bán".
+        [TRANG_THAI_O.VO_HIEU]:
+          'border-outline bg-surface-container-high text-on-surface-variant line-through decoration-outline hover:bg-surface-container-highest',
       }[trangThai];
 
   return [
@@ -236,6 +243,8 @@ export const chuoiTinhTrang = (chiTiet) => {
     }
     case TRANG_THAI_O.LOI_CAU_HINH:
       return `${dau}: lỗi cấu hình bảng giá.`;
+    case TRANG_THAI_O.VO_HIEU:
+      return `${dau}: đang vô hiệu, không bán.`;
     case TRANG_THAI_O.KHONG_BAN:
       return `${dau}: không bán.`;
     case TRANG_THAI_O.TRONG:
@@ -268,6 +277,16 @@ export const moTaCanhBao = (canhBao) => {
   }
   if (canhBao?.loai === 'loi_cau_hinh') {
     return `Nhóm ${canhBao.ban_ten} khai ${canhBao.tran} suất nhưng chỉ có ${canhBao.so_phong_vat_ly} phòng vật lý — đơn vào nhóm bị chặn bán.`;
+  }
+  if (canhBao?.loai === 'tat_ca_vo_hieu') {
+    // `VH-10`: cảnh báo chỉ bật khi **mọi** khung giờ của nhóm đều hết phòng mở bán.
+    if (canhBao.dai_dien_vo_hieu === true) {
+      return `Phòng đại diện ${canhBao.ban_ten} đang vô hiệu — khách không thấy nhóm này trong danh sách tìm kiếm.`;
+    }
+    const soKhungGio = Number(canhBao.so_khung_gio) || 0;
+    return soKhungGio > 0
+      ? `Nhóm ${canhBao.ban_ten} hết phòng ở cả ${soKhungGio} khung giờ — khách vẫn thấy nhóm nhưng khung giờ nào cũng báo “Hết”.`
+      : `Nhóm ${canhBao.ban_ten} đang vô hiệu cả ${canhBao.so_phong_vat_ly} phòng vật lý — khách vẫn thấy nhóm nhưng báo “Hết phòng”.`;
   }
   return '';
 };

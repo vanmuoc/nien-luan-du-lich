@@ -18,6 +18,10 @@
  * `trangThaiO` (thêm 16/12/2026) là quy tắc trạng thái **một ô phòng vật lý × khung giờ**
  * cho màn tra cứu của khách sạn (UC-KS-TRACUU-01, TON-13) — cùng nguồn với tồn ở trên
  * để màn tra cứu và luồng đặt phòng không lệch nhau.
+ *
+ * Chốt 20/12/2026 (`VH-09`): vô hiệu là trạng thái **của ô**, nên cả `tranBanThucTe` (tham số
+ * `soPhongMoBan`) và `trangThaiO` (cờ `voHieu`) đều nhận số liệu **theo đúng khung giờ**, không
+ * còn một con số dùng chung cho mọi khung giờ của phòng.
  */
 
 const { TRANG_THAI_O, TRANG_THAI_NHAN } = require('../constants/traCuuPhong');
@@ -43,22 +47,37 @@ function tranPhong(soLuong) {
 /**
  * Trần bán **thực tế** của một (phòng bán, khung giờ, ngày).
  *
- * `min(trần khai trong dòng giá, số phòng vật lý của nhóm)`. Dùng ở cả hai phía:
+ * `min(trần khai trong dòng giá, số phòng vật lý **đang mở bán**)`. Dùng ở cả hai phía:
  * - màn khách (`phongCongKhaiService`) để tính `con_lai` khách thấy;
  * - lúc tạo đơn (`datPhongService`) để chặn tồn — nếu chỉ kẹp lúc hiển thị thì hai đơn
  *   cộng lại vẫn bán vượt số phòng vật lý.
  *
- * Số phòng vật lý `<= 0` (chưa xác định được, dữ liệu cũ) ⇒ giữ nguyên trần khai.
+ * Chốt 20/12/2026 (`VH-05`): tách **ba** con số —
+ * - `tổng phòng vật lý`: chỉ để phát hiện `LOI_CAU_HINH` (`trangThaiO`);
+ * - `số phòng mở bán` (không bị vô hiệu): kẹp trần bán;
+ * - `trần thực tế = min(trần khai, số phòng mở bán)`.
+ *
+ * Truyền `tongSoPhongVatLy` để phân biệt "chưa xác định được số phòng" (dữ liệu cũ ⇒ giữ
+ * trần khai) với "có phòng nhưng **tất cả** đang vô hiệu" (⇒ trần 0, hết phòng).
  *
  * @param {number|string|null|undefined} tranKhai `gia_phong.so_luong`
- * @param {number|null|undefined} soPhongVatLy số phòng con bán được của nhóm
+ * @param {number|null|undefined} soPhongMoBan số phòng vật lý đang mở bán của nhóm
+ * @param {number|null|undefined} [tongSoPhongVatLy] tổng số phòng vật lý của nhóm
  * @returns {number} số nguyên không âm
  */
-function tranBanThucTe(tranKhai, soPhongVatLy) {
+function tranBanThucTe(tranKhai, soPhongMoBan, tongSoPhongVatLy = null) {
   const tran = tranPhong(tranKhai);
-  const soPhong = Math.trunc(Number(soPhongVatLy) || 0);
-  if (soPhong <= 0) return tran;
-  return Math.min(tran, soPhong);
+  const moBan = Math.max(0, Math.trunc(Number(soPhongMoBan) || 0));
+
+  if (tongSoPhongVatLy !== null && tongSoPhongVatLy !== undefined) {
+    const tong = Math.trunc(Number(tongSoPhongVatLy) || 0);
+    // Chưa xác định được số phòng vật lý (dữ liệu cũ) ⇒ giữ trần khai.
+    if (tong <= 0) return tran;
+    return Math.min(tran, moBan);
+  }
+
+  if (moBan <= 0) return tran;
+  return Math.min(tran, moBan);
 }
 
 /**
@@ -75,27 +94,33 @@ function conLaiPhong({ tran, daBan } = {}) {
 }
 
 /**
- * Trạng thái một ô **phòng vật lý × khung giờ** của ngày đang xem — TON-13.
+ * Trạng thái một ô **phòng vật lý × khung giờ** của ngày đang xem — TON-13, `VH-05`.
  *
  * Thứ tự ưu tiên:
  * 1. Ô đã có dòng gán (`phong_da_dat`) ⇒ `DA_BAN` nếu đơn đã trả tiền, ngược lại `GIU_CHO`.
- * 2. Phòng bán được chưa được duyệt ⇒ `KHONG_BAN` (lưới vẫn hiện để khách sạn thấy).
- * 3. Ngày không có dòng giá / trần 0 ⇒ `KHONG_BAN`.
- * 4. Trần **lớn hơn** số phòng vật lý thật ⇒ `LOI_CAU_HINH` (TON-05, chặn bán).
- * 5. Còn lại ⇒ `TRONG`.
+ * 2. Ô (phòng, khung giờ) đang vô hiệu — kể cả kế thừa phòng đại diện ⇒ `VO_HIEU` (`VH-09`).
+ * 3. Phòng bán được chưa được duyệt ⇒ `KHONG_BAN` (lưới vẫn hiện để khách sạn thấy).
+ * 4. Ngày không có dòng giá / trần 0 ⇒ `KHONG_BAN`.
+ * 5. Trần **lớn hơn tổng** số phòng vật lý ⇒ `LOI_CAU_HINH` (TON-05, chặn bán). So với
+ *    **tổng** phòng vật lý, không so với số đang mở bán — nếu không, vô hiệu bớt phòng sẽ
+ *    báo lỗi cấu hình oan (`VH-05`).
+ * 6. Còn lại ⇒ `TRONG`.
  *
- * @param {{coDon?:boolean, daThanhToan?:boolean, daDuyet?:boolean,
- *   tran:number|string|null, soPhongVatLy?:number|null}} input
+ * @param {{coDon?:boolean, daThanhToan?:boolean, daDuyet?:boolean, voHieu?:boolean,
+ *   tran:number|string|null, soPhongVatLy?:number|null, soPhongMoBan?:number|null}} input
  * @returns {string} một giá trị của `TRANG_THAI_O`
  */
 function trangThaiO({
   coDon = false,
   daThanhToan = false,
   daDuyet = true,
+  voHieu = false,
   tran = null,
   soPhongVatLy = 1,
+  soPhongMoBan = null,
 } = {}) {
   if (coDon) return daThanhToan ? TRANG_THAI_O.DA_BAN : TRANG_THAI_O.GIU_CHO;
+  if (voHieu) return TRANG_THAI_O.VO_HIEU;
   if (!daDuyet) return TRANG_THAI_O.KHONG_BAN;
 
   // `null` = ngày đó không có dòng giá phủ (hoặc giá <= 0) ⇒ không bán được.
@@ -106,6 +131,12 @@ function trangThaiO({
 
   const soPhong = Math.max(1, Math.trunc(Number(soPhongVatLy) || 1));
   if (toiDa > soPhong) return TRANG_THAI_O.LOI_CAU_HINH;
+
+  // Có phòng vật lý nhưng tất cả đang vô hiệu ⇒ không còn suất nào để bán.
+  if (soPhongMoBan !== null && soPhongMoBan !== undefined) {
+    const moBan = Math.max(0, Math.trunc(Number(soPhongMoBan) || 0));
+    if (moBan <= 0) return TRANG_THAI_O.KHONG_BAN;
+  }
 
   return TRANG_THAI_O.TRONG;
 }

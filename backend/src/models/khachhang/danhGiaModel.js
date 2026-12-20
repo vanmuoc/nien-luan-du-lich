@@ -470,19 +470,30 @@ const DanhGiaModel = {
     return rows[0] || null;
   },
 
-  listDanhGiaKhachSan: async ({ ksMa, limit, offset }) => {
+  /**
+   * Danh sách nhận xét của một khách sạn, **tuỳ chọn** lọc một tiêu chí (`loai` =
+   * `phong`/`dichvu`/`vesinh`/`phucvu`; `null` = cả 4 loại). `$2` là tiêu chí, `$3`/`$4`
+   * là `LIMIT`/`OFFSET` — trang chi tiết phòng bấm thẻ tiêu chí (UC-KH-PHONG-01).
+   */
+  listDanhGiaKhachSan: async ({ ksMa, loai = null, limit, offset }) => {
     const { rows } = await db.query(
       `SELECT ${COT_NHAN_XET}
        ${UNION_TAT_CA}
+       WHERE ($2::text IS NULL OR tc.loai = $2)
        ORDER BY tc.thoidiem DESC, tc.hdks_ma DESC, tc.loai ASC, tc.ma_doi_tuong ASC
-       LIMIT $2 OFFSET $3`,
-      [ksMa, limit, offset]
+       LIMIT $3 OFFSET $4`,
+      [ksMa, loai, limit, offset]
     );
     return rows;
   },
 
-  countDanhGiaKhachSan: async (ksMa) => {
-    const { rows } = await db.query(`SELECT COUNT(*)::int AS total ${UNION_TAT_CA}`, [ksMa]);
+  /** Đếm nhận xét của khách sạn theo cùng bộ lọc `loai` với `listDanhGiaKhachSan`. */
+  countDanhGiaKhachSan: async ({ ksMa, loai = null }) => {
+    const { rows } = await db.query(
+      `SELECT COUNT(*)::int AS total ${UNION_TAT_CA}
+        WHERE ($2::text IS NULL OR tc.loai = $2)`,
+      [ksMa, loai]
+    );
     return rows[0].total;
   },
 

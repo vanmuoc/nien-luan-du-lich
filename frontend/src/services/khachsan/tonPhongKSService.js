@@ -19,6 +19,15 @@ const unwrapLuoi = (response) => {
   };
 };
 
+/**
+ * Bóc `{ data, message }` của hai route ghi: giữ câu `message` BE đã soạn (vô hiệu phòng đại
+ * diện khác vô hiệu phòng vật lý) — `unwrap` chỉ trả `data` nên toast mất câu này.
+ */
+const unwrapGhi = (response) => {
+  const body = response?.data ?? {};
+  return { ...(body.data ?? {}), message: body.message ?? '' };
+};
+
 export const tonPhongKSService = {
   /** Lưới phòng vật lý × khung giờ của một ngày (§5.1) — phân trang phía server. */
   getLuoi: (params) => axiosClient.get('/ton-phong-ks', { params }).then(unwrapLuoi),
@@ -29,6 +38,21 @@ export const tonPhongKSService = {
   /** Bảng dịch vụ × N ngày (§5.3) — trả `{ data, meta }`. */
   getTonDichVu: (params) =>
     axiosClient.get('/ton-dich-vu-ks', { params }).then(unwrapLuoi),
+
+  /**
+   * Vô hiệu phòng hoặc **một khung giờ** của phòng từ hôm nay (UC-KS-VOHIEU-01, `VH-01`, `VH-09`):
+   * `{ phong_ma }` ⇒ cả phòng, `{ phong_ma, kg_ma }` ⇒ đúng khung giờ đó.
+   */
+  voHieu: (phongMa, kgMa = null) =>
+    axiosClient
+      .post('/ton-phong-ks/vo-hieu', kgMa ? { phong_ma: phongMa, kg_ma: kgMa } : { phong_ma: phongMa })
+      .then(unwrapGhi),
+
+  /** Mở lại phòng / một khung giờ đang vô hiệu — cùng hợp đồng body với `voHieu`. */
+  moLai: (phongMa, kgMa = null) =>
+    axiosClient
+      .post('/ton-phong-ks/mo-lai', kgMa ? { phong_ma: phongMa, kg_ma: kgMa } : { phong_ma: phongMa })
+      .then(unwrapGhi),
 };
 
 export default tonPhongKSService;

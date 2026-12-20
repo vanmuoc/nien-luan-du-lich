@@ -19,9 +19,14 @@ const {
 } = require('../../shared/constants/traCuuPhong');
 
 /**
- * Màn "Tra cứu phòng trống" của khách sạn (UC-KS-TRACUU-01).
- * Chỉ **đọc**: không đặt hộ, không sửa đơn/bảng giá (TON-19). Việc ghi duy nhất là dòng
- * gán phòng do luồng đặt/huỷ đơn hiện có tạo và xoá.
+ * Màn "Tra cứu phòng trống" của khách sạn (UC-KS-TRACUU-01, UC-KS-VOHIEU-01).
+ * Tra cứu là **chỉ đọc**: không đặt hộ, không sửa đơn/bảng giá (TON-19). Thao tác ghi duy
+ * nhất ngoài luồng đặt/huỷ đơn là **vô hiệu / mở lại phòng** (`VH-01..VH-12`) — theo từng
+ * khung giờ hoặc cả phòng — đi qua `PhongVohieuService`; lưới chỉ hiển thị trạng thái và nút
+ * gọi endpoint đó.
+ *
+ * `TON-31`: lọc theo **SĐT khách đặt** (`sdt`) — chỉ phòng của đơn trong đúng ngày đang xem;
+ * ngày đó không có phòng nào khớp thì `meta.ngay_co_don` gợi ý ngày khác có đơn của khách.
  */
 
 /** Khung giờ → payload hiển thị cột lưới. */
@@ -59,6 +64,13 @@ const TonPhongKSService = {
       TonPhongKSModel.getCanhBao(ksMa, ngay),
     ]);
 
+    // `TON-31`: khách có SĐT nhưng **ngày đang xem** không có phòng nào của khách ⇒ gợi ý
+    // các ngày khác có đơn. Chỉ hỏi thêm khi thật cần nên đường bình thường không tốn query.
+    const ngayCoDon =
+      query.sdt && nhomLoc.length === 0
+        ? await TonPhongKSModel.getNgayCoDon({ ksMa, sdt: query.sdt, ngay })
+        : [];
+
     // Phân trang theo **nhóm phòng** — `TON-29`: trang nhận các nhóm liên tiếp cho tới khi đủ
     // `pageSize` dòng rồi lấy **trọn** nhóm, nên không bao giờ cắt mất dòng phòng vật lý.
     const trangNhom = chiaTrangTheoNhom(nhomLoc, query.limit);
@@ -87,11 +99,20 @@ const TonPhongKSService = {
     for (const row of giaRows) tranTheoO.set(`${row.ban_ma}|${row.kg_ma}`, Number(row.tran));
 
     const items = phongList.map((phong) => {
+      // `VH-09`: vô hiệu theo **ô** (phòng × khung giờ) — BE đã trả mảng khung giờ vô hiệu
+      // và số phòng mở bán theo từng khung giờ, FE chỉ tra theo `kg_ma`.
+      const kgVoHieu = new Set(phong.kg_vo_hieu || []);
+      const kgVoHieuRieng = new Set(phong.kg_vo_hieu_rieng || []);
+      const kgNhomVoHieu = new Set(phong.kg_nhom_vo_hieu || []);
+      const moBanTheoKg = phong.so_phong_mo_ban || {};
+      const soKhungGio = Number(phong.so_khung_gio) || 0;
+
       const o = khungGioRows.map((kg) => {
         const gan = ganTheoO.get(`${phong.phong_ma}|${kg.kg_ma}`) || null;
         const khoaTran = `${phong.ban_ma}|${kg.kg_ma}`;
         const tran = tranTheoO.has(khoaTran) ? tranTheoO.get(khoaTran) : null;
         const daThanhToan = gan?.hdks_trangthai_tt === TT_DA_THANH_TOAN;
+        const voHieuO = kgVoHieu.has(kg.kg_ma);
         // Trạng thái nhận phòng chỉ có nghĩa với ô đã thanh toán (`TON-21`).
         const nhanTrangThai = daThanhToan
           ? trangThaiNhan(
@@ -110,10 +131,16 @@ const TonPhongKSService = {
             coDon: Boolean(gan),
             daThanhToan,
             daDuyet: phong.da_duyet !== false,
+            voHieu: voHieuO,
             tran,
             soPhongVatLy: phong.so_phong_vat_ly,
+            soPhongMoBan: Number(moBanTheoKg[kg.kg_ma]) || 0,
           }),
           tran,
+          // Cờ theo đúng ô đang xét — panel và lưới dùng để biết đang vô hiệu vì đâu.
+          vo_hieu: voHieuO,
+          vo_hieu_rieng: kgVoHieuRieng.has(kg.kg_ma),
+          nhom_vo_hieu: kgNhomVoHieu.has(kg.kg_ma),
           hdks_ma: gan?.hdks_ma ?? null,
           ten_khach: gan?.hdks_tenkhach ?? null,
           han_thanh_toan: gan?.hdks_hanthanhtoan ?? null,
@@ -142,6 +169,13 @@ const TonPhongKSService = {
         phong_ban_ten: phong.ban_ten,
         la_phong_con: phong.ban_ma !== phong.phong_ma,
         so_phong_vat_ly: phong.so_phong_vat_ly,
+        // `VH-10`: `vo_hieu` = **cả phòng** (mọi khung giờ đều vô hiệu);
+        // `so_khung_gio_vo_hieu` để nhãn ghi đúng số khung giờ đang nghỉ.
+        vo_hieu: phong.vo_hieu === true,
+        so_khung_gio: soKhungGio,
+        so_khung_gio_vo_hieu: (phong.kg_vo_hieu || []).length,
+        vo_hieu_rieng: kgVoHieuRieng.size > 0,
+        nhom_vo_hieu: soKhungGio > 0 && kgNhomVoHieu.size === soKhungGio,
         da_duyet: phong.da_duyet !== false,
         // `TON-29`: nhóm hiện đủ phòng, cờ cho biết phòng này có khớp bộ lọc hiện tại không.
         khop_loc: phong.khop_loc !== false,
@@ -167,6 +201,10 @@ const TonPhongKSService = {
         totalPages: trangNhom.length,
         so_nhom: nhomLoc.length,
         ngay,
+        // `TON-31`: SĐT đã chuẩn hoá (chỉ chữ số) + ngày khác có đơn của khách.
+        sdt: query.sdt || null,
+        ngay_co_don: ngayCoDon,
+        so_ngay_co_don: ngayCoDon.length,
         gio_server: bayGio.toISOString(),
         khung_gio: khungGioRows.map(moTaKhungGio),
         tong_quan: { ...tongQuan, cong_suat: congSuat },
@@ -203,6 +241,11 @@ const TonPhongKSService = {
     const tranRow = giaRows.find((row) => row.kg_ma === kg.kg_ma);
     const tran = tranRow ? Number(tranRow.tran) : null;
 
+    // `VH-09`: cờ vô hiệu đọc theo **đúng ô** đang xem; `ca_phong` = mọi khung giờ đều nghỉ.
+    const kgVoHieu = new Set(phong.kg_vo_hieu || []);
+    const voHieuO = kgVoHieu.has(kg.kg_ma);
+    const soPhongMoBan = Number((phong.so_phong_mo_ban || {})[kg.kg_ma]) || 0;
+
     // Trạng thái nhận phòng của đúng suất đang xem (`TON-21`) — cùng quy tắc với lưới.
     const bayGio = new Date();
     const daThanhToan = don?.hdks_trangthai_tt === TT_DA_THANH_TOAN;
@@ -234,11 +277,23 @@ const TonPhongKSService = {
         coDon: Boolean(don),
         daThanhToan: don?.hdks_trangthai_tt === TT_DA_THANH_TOAN,
         daDuyet: phong.da_duyet !== false,
+        voHieu: voHieuO,
         tran,
         soPhongVatLy: phong.so_phong_vat_ly,
+        soPhongMoBan,
       }),
       tran,
       so_phong_vat_ly: phong.so_phong_vat_ly,
+      so_phong_mo_ban: soPhongMoBan,
+      // `VH-09..VH-11`: ô này có vô hiệu không, tự vô hiệu hay kế thừa phòng đại diện,
+      // và cả phòng đã vô hiệu toàn bộ chưa (để panel hiện đúng nút mở lại).
+      vo_hieu: voHieuO,
+      vo_hieu_rieng: (phong.kg_vo_hieu_rieng || []).includes(kg.kg_ma),
+      nhom_vo_hieu: (phong.kg_nhom_vo_hieu || []).includes(kg.kg_ma),
+      ca_phong: phong.vo_hieu === true,
+      so_khung_gio: Number(phong.so_khung_gio) || 0,
+      kg_vo_hieu: phong.kg_vo_hieu || [],
+      kg_vo_hieu_rieng: phong.kg_vo_hieu_rieng || [],
       // Trạng thái nhận phòng suy ra từ giờ server — `TON-21`; `null` khi ô chưa bán.
       nhan_trang_thai: nhanTrangThai,
       tre_phut:

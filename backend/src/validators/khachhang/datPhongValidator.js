@@ -199,9 +199,23 @@ function validateHdksMa(raw) {
   return ma;
 }
 
-/** Danh sách đơn của khách: chỉ phân trang (FE-PAG-04). */
+/**
+ * Danh sách đơn của khách: phân trang + lọc trạng thái (`DH-06`).
+ *
+ * `ttd` không chặn theo danh sách cứng — trạng thái là **dữ liệu** bảng `trangthaidon` (nhờ
+ * vậy thêm `TTD03 Hoàn thành` là bộ lọc tự có, không phải sửa code). Mã sai định dạng ⇒
+ * `422`; mã đúng định dạng nhưng không tồn tại ⇒ danh sách rỗng.
+ */
 function validateDonCuaToiQuery(query = {}) {
-  return parsePaging(query);
+  const errors = [];
+  const ttd = str(query.ttd) || null;
+
+  if (ttd && !EMAIL_MAU.test(ttd)) {
+    errors.push({ field: 'ttd', message: 'Mã trạng thái không hợp lệ' });
+  }
+
+  if (errors.length) fail(errors);
+  return { ...parsePaging(query), ttd };
 }
 
 /**

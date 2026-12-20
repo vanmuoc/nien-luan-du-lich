@@ -1,5 +1,5 @@
 // src/components/hotel/tracuuphong/DaiNgay.jsx
-import { dsNgayGoiY, ngayCong, ngayIso, nhanNgayDangXem } from '../../../utils/traCuuPhong';
+import { dsNgayGoiY, ngayCong, ngayIso } from '../../../utils/traCuuPhong';
 
 /**
  * Dải chọn ngày: 7 nút nhanh (hôm nay .. +6) + ô chọn ngày trong cửa sổ 60 ngày
@@ -73,11 +73,6 @@ const DaiNgay = ({ ngay, onChange }) => {
           </button>
         </div>
       </div>
-
-      <p className="text-body-sm text-on-surface-variant">
-        Đang xem: <strong className="text-on-surface">{nhanNgayDangXem(ngay)}</strong>
-        <span className="text-outline"> · chỉ tra cứu từ hôm nay đến {toiDa}</span>
-      </p>
     </section>
   );
 };

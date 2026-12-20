@@ -21,6 +21,7 @@ Lễ tân bấm **Trả phòng** cho một hay nhiều suất ngay trên màn **
 
 - Đăng nhập role `hotel`; `ks_ma` lấy từ token (`getHotelId`), **không** nhận từ client (`BE-AUTH-10`).
 - Đã chạy `backend/db/migrations/036_checkin_hdks.sql` và `037_checkout_hdks.sql` trên DB dev (18/12/2026). **AI không tự chạy DDL** (`DB-RO-03..05`); môi trường khác phải chạy đủ `036`, `037` trước khi dùng.
+- Đã chạy `backend/db/migrations/050_trang_thai_hoan_thanh.sql` (chỉ DML, thêm `TTD03 Hoàn thành`) trên DB dev; thiếu bước này thì mốc hoàn thành bị bỏ qua an toàn (không lỗi, đơn giữ trạng thái cũ) — `DH-03`.
 - Suất **đã nhận phòng** (`checkin_hdks.cki_luc` có giá trị). Suất chưa nhận ⇒ `409`; đơn có suất chưa nhận thì chỉ trả được các suất đã nhận.
 - Đơn `hoadonkhachsan.hdks_trangthai_tt = 'DA_THANH_TOAN'`, trạng thái mới nhất trong `chitiettrangthai_hdks` khác `TTD02`, chưa hoàn tiền.
 - Suất **chưa** trả phòng (`checkin_hdks.cko_luc IS NULL`).
@@ -28,7 +29,8 @@ Lễ tân bấm **Trả phòng** cho một hay nhiều suất ngay trên màn **
 ## §3. Hậu điều kiện
 
 - **Trả phòng** (`POST`): mỗi suất được chọn có `cko_luc = now()`, `cko_ghi_chu`, `cko_ks_ma`, ghi trên **đúng dòng** `checkin_hdks` của suất, trong **một transaction** — suất nào lỗi thì **không** suất nào được ghi (`CI-16`).
-- **Huỷ trả phòng** (`DELETE`): ba cột `cko_*` về `NULL`, **giữ** dòng nhận phòng (`CI-19`).
+- **Trả đủ mọi suất** của đơn (tính cả suất chưa nhận) ⇒ ghi mốc `TTD03 Hoàn thành` trong **cùng transaction**, ghi chú bắt đầu bằng `Hệ thống:` (`DH-03`).
+- **Huỷ trả phòng** (`DELETE`): ba cột `cko_*` về `NULL`, **giữ** dòng nhận phòng (`CI-19`); nếu đơn đang ở `TTD03` do hệ thống ghi thì **xoá** mốc đó (`DH-05`) — đơn đã qua ngày sẽ được lần quét kế tiếp ghi lại (`DH-04`).
 - Suất đã trả có trạng thái suy ra **`DA_TRA`** (ưu tiên cao nhất), vẫn nằm trong danh sách ngày và vẫn cộng vào “Tổng khách” (`CI-17`).
 - Trả phòng **không** đụng bảng `checkin_khach`: khách lưu trú đã khai giữ nguyên (`CI-23`); muốn sửa khách của suất đã trả thì phải **huỷ trả phòng** trước (`CI-19`, `CI-24`).
 - **Không** đổi `hoadonkhachsan.hdks_trangthai_tt`, `chitiettrangthai_hdks`, `phong_da_dat`, `phong_ton_ngay`, `chitiethd_phong`, `chitiethd_dvks`: không nhả tồn, không hoàn tiền, không đổi phí sàn, không thêm trạng thái đơn (`CI-20`).
@@ -194,6 +196,8 @@ Mỗi dòng có thêm `gio_tra`, `tre_gio`, `checkout`; `meta.tong_quan` có th�
 - [ ] Given suất `QUA_GIO` (no-show) quá `gio_tra`, Then **không** bị tính `TRE_GIO`.
 - [ ] Given khung qua đêm 22:00–06:00 ngày 18, Then `gio_tra` = 19/12 06:00.
 - [ ] Given API khách `GET /api/auth/customer/orders/:hdksMa`, Then payload **không** có `phongVatLy` và không có `checkout`.
+- [ ] Given đơn có 2 suất đều đã nhận, When trả **suất thứ nhất**, Then đơn **chưa** có `TTD03`; When trả **suất thứ hai**, Then `chitiettrangthai_hdks` có mốc `TTD03` ghi chú bắt đầu `Hệ thống:` (`DH-03`).
+- [ ] Given đơn đang ở `TTD03` và ngày dùng **chưa** qua, When huỷ trả phòng, Then mốc `TTD03` do hệ thống bị xoá, đơn về trạng thái trước đó (`DH-05`).
 - [ ] Màn `/hotel/le-tan` dùng được 320→3440px, không cuộn ngang; hộp thoại trả phòng nổi giữa vùng nội dung, cao theo nội dung, trần 80% vùng nội dung.
 - [ ] `npm test` (backend) và `npm run build` (frontend) qua; eslint các file FE đã sửa exit 0.
 
@@ -206,5 +210,6 @@ Mỗi dòng có thêm `gio_tra`, `tre_gio`, `checkout`; `meta.tong_quan` có th�
 
 ## §12. Câu hỏi mở
 
-- Không có. Đã chốt 18/12/2026: trả phòng theo **suất**; lưu bằng 3 cột trên `checkin_hdks`; trả sớm luôn được, không nhả tồn; đánh giá mở ngay sau khi trả (dịch vụ/vệ sinh/phục vụ khi cả đơn đã trả); trễ giờ chỉ cảnh báo; huỷ trả phòng được khi phòng chưa có đánh giá; không đổi `trangthaidon`, không đổi payload khách.
+- Không có. Đã chốt 18/12/2026: trả phòng theo **suất**; lưu bằng 3 cột trên `checkin_hdks`; trả sớm luôn được, không nhả tồn; đánh giá mở ngay sau khi trả (dịch vụ/vệ sinh/phục vụ khi cả đơn đã trả); trễ giờ chỉ cảnh báo; huỷ trả phòng được khi phòng chưa có đánh giá; không đổi payload khách.
+- Bổ sung 20/12/2026 (`DH-01..DH-06`): trả **đủ** suất ⇒ ghi `TTD03 Hoàn thành`; huỷ trả phòng ⇒ gỡ mốc do hệ thống ghi. Đây là **ngoại lệ duy nhất** của `CI-12`/`CI-17` (trước đây cấm thêm trạng thái đơn); `hoadonkhachsan.hdks_trangthai_tt` vẫn **không** đổi, trạng thái suất (`DA_TRA`) vẫn suy ra như cũ.
 - Đã chạy `037` trên DB dev 18/12/2026 (xác minh: 3 cột `cko_*`, CHECK `cko_luc >= cki_luc`, FK `cko_ks_ma`, index `idx_checkin_hdks_cko_ks_ma`); môi trường khác chạy khi triển khai.

@@ -19,6 +19,8 @@
  * `chi_tiet_tt_duyet_phong` khác trong repo (`thoigian` cho phép NULL).
  */
 
+const { khongVoHieu } = require('./phongVohieu');
+
 const TTDP_DA_DUYET = 'TTDP03';
 
 /** Phòng đại diện của nhóm **hoặc** phòng độc lập (alias bảng `phong` phải là `p`). */
@@ -30,13 +32,22 @@ const WHERE_PHONG_DAI_DIEN_HOAC_DOC_LAP = `(p.is_dai_dien = TRUE
               AND dai.is_dai_dien = TRUE
          ))`;
 
-/** Điều kiện trên **và** trạng thái duyệt mới nhất của chính phòng là `TTDP03`. */
+/**
+ * Điều kiện trên, trạng thái duyệt mới nhất của chính phòng là `TTDP03`, **và** phòng không
+ * bị vô hiệu **toàn bộ** hôm nay (`VH-03`, `VH-10`: mọi khung giờ của khách sạn đều vô hiệu).
+ *
+ * `khongVoHieu` = phủ định của `voHieuCaPhong` nên **chỉ** ẩn khi hết mọi khung giờ; vô hiệu
+ * một vài khung giờ thì nhóm vẫn hiện, đúng khung giờ đó có `con_lai = 0` (“Hết” — `VH-09`).
+ * Với phòng vật lý của nhóm còn đại diện, khách không thấy dòng đó nên vô hiệu vài phòng con
+ * chỉ làm `con_lai` giảm (`VH-05`).
+ */
 const WHERE_PHONG_CONG_KHAI = `${WHERE_PHONG_DAI_DIEN_HOAC_DOC_LAP}
   AND (SELECT c.ttdp_ma
          FROM chi_tiet_tt_duyet_phong c
         WHERE c.phong_ma = p.phong_ma
         ORDER BY c.thoigian DESC, c.id DESC
-        LIMIT 1) = '${TTDP_DA_DUYET}'`;
+        LIMIT 1) = '${TTDP_DA_DUYET}'
+  AND ${khongVoHieu('p', 'CURRENT_DATE')}`;
 
 module.exports = {
   TTDP_DA_DUYET,

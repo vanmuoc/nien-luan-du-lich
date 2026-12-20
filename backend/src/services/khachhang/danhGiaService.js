@@ -18,7 +18,7 @@ const {
   coTheDanhGiaTieuChi,
   mocThoiDiem,
   khoaAnh,
-  anTenKhach,
+  tenKhachCongKhai,
 } = require('../../shared/utils/danhGia');
 
 /** Lý do đơn chưa đánh giá được — FE hiện đúng một câu, không tự đoán. */
@@ -411,7 +411,7 @@ const DanhGiaService = {
         phan_hoi: row.phanhoi ?? null,
         phan_hoi_thoidiem: row.phanhoi_thoidiem ?? null,
         thoi_diem: row.thoidiem,
-        ten_khach: anTenKhach(row.ten_khach),
+        ten_khach: tenKhachCongKhai(row.ten_khach),
         hinh_anh: mapAnh.get(mocThoiDiem(row.thoidiem)) || [],
       })),
       meta: {
@@ -430,8 +430,13 @@ const DanhGiaService = {
     }
 
     const [items, total] = await Promise.all([
-      DanhGiaModel.listDanhGiaKhachSan({ ksMa, limit: query.limit, offset: query.offset }),
-      DanhGiaModel.countDanhGiaKhachSan(ksMa),
+      DanhGiaModel.listDanhGiaKhachSan({
+        ksMa,
+        loai: query.loai,
+        limit: query.limit,
+        offset: query.offset,
+      }),
+      DanhGiaModel.countDanhGiaKhachSan({ ksMa, loai: query.loai }),
     ]);
 
     // Ảnh của đúng những đơn đang hiện trên trang (mỗi đơn tối đa 4 nhận xét × 5 ảnh).
@@ -453,7 +458,7 @@ const DanhGiaService = {
         phan_hoi: row.phanhoi ?? null,
         phan_hoi_thoidiem: row.phanhoi_thoidiem ?? null,
         thoi_diem: row.thoidiem,
-        ten_khach: anTenKhach(row.ten_khach),
+        ten_khach: tenKhachCongKhai(row.ten_khach),
         hinh_anh: mapAnh.get(khoaAnh(row.loai, row.hdks_ma, row.ma_doi_tuong, row.thoidiem)) || [],
       })),
       meta: {

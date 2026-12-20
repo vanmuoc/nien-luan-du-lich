@@ -5,6 +5,7 @@ const { formatDateOnly, nextDateOnly } = require('../../shared/utils/dateOnly');
 const {
   validateTaoDon,
   validateHdksMa,
+  validateDonCuaToiQuery,
   validateDonCuaKhachSanQuery,
 } = require('./datPhongValidator');
 
@@ -151,4 +152,18 @@ test('validateDonCuaKhachSanQuery: phân trang kẹp 1..100, q/ttd chuẩn hoá'
 test('validateDonCuaKhachSanQuery: q quá dài / ttd sai ⇒ 422', () => {
   batLoi422(() => validateDonCuaKhachSanQuery({ q: 'x'.repeat(51) }));
   batLoi422(() => validateDonCuaKhachSanQuery({ ttd: 'TTD 01' }));
+});
+
+test('validateDonCuaToiQuery: phân trang + lọc ttd (DH-06)', () => {
+  const ketQua = validateDonCuaToiQuery({ page: '2', pageSize: '500', ttd: ' TTD03 ' });
+  assert.equal(ketQua.page, 2);
+  assert.equal(ketQua.pageSize, 100);
+  assert.equal(ketQua.ttd, 'TTD03');
+
+  const rong = validateDonCuaToiQuery({});
+  assert.equal(rong.page, 1);
+  assert.equal(rong.pageSize, 20);
+  assert.equal(rong.ttd, null);
+
+  batLoi422(() => validateDonCuaToiQuery({ ttd: 'TTD 03' }));
 });

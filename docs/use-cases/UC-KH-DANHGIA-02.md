@@ -102,7 +102,7 @@ Công khai `GET /api/cong-khai/khachsan/:ksMa/danh-gia` trả lẫn 4 loại; m�
   "phan_hoi": "Cảm ơn bạn đã góp ý!",
   "phan_hoi_thoidiem": "2026-12-21T08:00:00.000Z",
   "thoi_diem": "2026-12-20T09:12:00.000Z",
-  "ten_khach": "Nguyễn V.A.",
+  "ten_khach": "Nguyễn Văn An",
   "hinh_anh": [{ "link": "/uploads/danh-gia/dg-1f2e.jpg", "mo_ta": "Sảnh tầng 1" }]
 }
 ```

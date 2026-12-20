@@ -5,7 +5,9 @@ import PhongGallery from "../../components/khachhang/PhongGallery";
 import KhoiDatPhong from "../../components/khachhang/KhoiDatPhong";
 import ChonDichVu from "../../components/khachhang/ChonDichVu";
 import TienNghiPhongCongKhai from "../../components/khachhang/TienNghiPhongCongKhai";
-import DanhSachDanhGia from "../../components/danhgia/DanhSachDanhGia";
+import KhoiDanhGiaPhong, {
+  TAB_PHONG,
+} from "../../components/danhgia/KhoiDanhGiaPhong";
 import {
   chuanHoaSoLuong,
   chuanHoaSoLuongPhong,
@@ -178,7 +180,18 @@ const ChiTietPhongNoiDung = ({ phongMa, soNgay, onDoiSoNgay }) => {
   const [soLuongTheoO, setSoLuongTheoO] = useState(() => ({}));
   const [soLuongTheoNgay, setSoLuongTheoNgay] = useState(() => ({}));
   const { data, loading, error, reload } = useChiTietPhongCongKhai(phongMa, soNgay);
-  const danhGia = useDanhGiaCongKhai("phong", phongMa);
+  const danhGiaPhong = useDanhGiaCongKhai("phong", phongMa);
+  /**
+   * Khối đánh giá có hai phạm vi (chốt 20/12/2026): “Phòng này” và “Toàn khách sạn”.
+   * Tóm tắt 4 tiêu chí của khách sạn cần dữ liệu ngay khi mở trang nên tải **cả hai**
+   * danh sách một lần (mỗi danh sách một request phân trang); đổi tab chỉ đổi nguồn hiện.
+   * Bấm một thẻ tiêu chí ⇒ `loaiNhanXet` đổi ⇒ lọc danh sách khách sạn **phía server**
+   * (`?loai=…`), tránh phải tải hết rồi tự lọc.
+   */
+  const [tabDanhGia, setTabDanhGia] = useState(TAB_PHONG);
+  const [loaiNhanXet, setLoaiNhanXet] = useState("");
+  const ksMa = data?.khachSan?.ks_ma || "";
+  const danhGiaKhachSan = useDanhGiaCongKhai("khachsan", ksMa, loaiNhanXet);
 
   /**
    * Ngày mà khách **được mua dịch vụ**: đúng những ngày có ô phòng đã chọn — khung qua đêm
@@ -635,19 +648,16 @@ const ChiTietPhongNoiDung = ({ phongMa, soNgay, onDoiSoNgay }) => {
         />
       </section>
 
-      {/* ===== Nhận xét của khách về phòng này ===== */}
-      <DanhSachDanhGia
-        tieuDe="Nhận xét về phòng"
-        moTa="Cảm nhận của khách đã ở phòng này sau khi trả phòng."
-        tomTat={danhGia.tomTat}
-        danhSach={danhGia.duLieu}
-        loading={danhGia.loading}
-        error={danhGia.error}
-        meta={danhGia.meta}
-        page={danhGia.page}
-        onPageChange={danhGia.setPage}
-        onPageSizeChange={danhGia.setPageSize}
-        onRetry={danhGia.reload}
+      {/* ===== Đánh giá & nhận xét: 4 tiêu chí khách sạn + 2 tab (chốt 20/12/2026) ===== */}
+      <KhoiDanhGiaPhong
+        tab={tabDanhGia}
+        onDoiTab={setTabDanhGia}
+        tomTatKhachSan={danhGiaKhachSan.tomTat}
+        tomTatPhong={danhGiaPhong.tomTat}
+        phong={danhGiaPhong}
+        khachSan={danhGiaKhachSan}
+        dangLoc={loaiNhanXet}
+        onChonTieuChi={setLoaiNhanXet}
       />
     </div>
   );

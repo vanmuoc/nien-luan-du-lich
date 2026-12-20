@@ -8,6 +8,7 @@ const {
 const {
   TTD_DA_DAT,
   TTD_DA_HUY,
+  GHI_CHU_HE_THONG_TTD03,
   TT_CHUA_THANH_TOAN,
   TT_DA_THANH_TOAN,
   TT_HOAN_TIEN,
@@ -384,6 +385,57 @@ const CheckinKSModel = {
       [hdksMa, donVi]
     );
     return rows[0] || null;
+  },
+
+  /**
+   * Số **suất** của đơn chưa trả phòng, tính cả suất chưa nhận phòng.
+   *
+   * Một suất = một `pdd_donvi` (có thể trải nhiều dòng `phong_da_dat`), nên phải đếm
+   * `DISTINCT`. Suất chưa nhận không có dòng `checkin_hdks` ⇒ `cko_luc IS NULL` qua LEFT
+   * JOIN, đúng nghĩa "chưa trả" (`DH-03`).
+   */
+  demSuatChuaTra: async (client, hdksMa) => {
+    const { rows } = await client.query(
+      `SELECT COUNT(DISTINCT d.pdd_donvi)::int AS con_lai
+         FROM phong_da_dat d
+         LEFT JOIN checkin_hdks c
+                ON c.hdks_ma = d.hdks_ma AND c.pdd_donvi = d.pdd_donvi
+        WHERE d.hdks_ma = $1 AND c.cko_luc IS NULL`,
+      [hdksMa]
+    );
+    return rows[0].con_lai;
+  },
+
+  /**
+   * Ghi mốc trạng thái do **hệ thống** tạo (hiện chỉ dùng cho `TTD03 Hoàn thành`, `DH-03`).
+   *
+   * `WHERE EXISTS` giữ cho luồng trả phòng không gãy nếu danh mục `trangthaidon` không còn
+   * mã đó (admin xoá ở màn quản trị ⇒ FK sẽ chặn INSERT). Trả `null` khi bỏ qua.
+   */
+  insertTrangThaiHeThong: async (client, { hdksMa, ttdMa, ghiChu }) => {
+    const { rows } = await client.query(
+      `INSERT INTO chitiettrangthai_hdks (hdks_ma, ttd_ma, cttt_hdks_thoidiem, cttt_hdks_ghichu)
+       SELECT $1::varchar, $2::varchar, now(), $3::varchar
+        WHERE EXISTS (SELECT 1 FROM trangthaidon WHERE ttd_ma = $2::varchar)
+       RETURNING ttd_ma, cttt_hdks_thoidiem`,
+      [hdksMa, ttdMa, ghiChu]
+    );
+    return rows[0] || null;
+  },
+
+  /**
+   * Xoá mốc do hệ thống ghi khi đơn **rời** khỏi trạng thái đó (huỷ trả phòng — `DH-05`).
+   * Chỉ xoá dòng có ghi chú bắt đầu bằng `GHI_CHU_HE_THONG_TTD03`, giữ mốc người dùng nhập.
+   */
+  xoaTrangThaiHeThong: async (client, hdksMa, ttdMa) => {
+    const { rowCount } = await client.query(
+      `DELETE FROM chitiettrangthai_hdks
+        WHERE hdks_ma = $1
+          AND ttd_ma = $2
+          AND cttt_hdks_ghichu LIKE $3`,
+      [hdksMa, ttdMa, `${GHI_CHU_HE_THONG_TTD03}%`]
+    );
+    return rowCount;
   },
 
   /**

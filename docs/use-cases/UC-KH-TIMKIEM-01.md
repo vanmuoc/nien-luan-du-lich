@@ -20,6 +20,9 @@ và **số phòng – số người**, rồi nhận danh sách phòng còn bán 
 ## §2. Tiền điều kiện
 
 - Phòng hiện ở danh sách theo đúng `UC-KH-PHONG-01` §2 (`WHERE_PHONG_CONG_KHAI` + duyệt `TTDP03`).
+  `WHERE_PHONG_CONG_KHAI` cũng loại phòng **vô hiệu ở mọi khung giờ** hôm nay (`VH-03`, `VH-10`), nên
+  phòng khách sạn vừa ngừng bán hoàn toàn biến khỏi danh sách ngay lần đọc kế tiếp; vô hiệu **một khung
+  giờ** thì phòng vẫn hiện và chỉ giá/`con_lai` của khung giờ đó về 0 (`VH-09`).
 - Bộ lọc ngày dùng đúng nguồn tồn của luồng đặt phòng (`gia_phong` + `phong_ton_ngay`,
   `shared/utils/tonPhong.js` + `lichGiaCongKhai.chonDongGia`) — không tạo nguồn số liệu thứ hai.
 - Gợi ý điểm đến chỉ gồm tỉnh/thành và khách sạn **đang có ít nhất một phòng công khai**.
@@ -151,6 +154,11 @@ Giao diện kiểm cùng ràng buộc trước khi gọi API và hiện lỗi ng
 - [ ] Given đổi trang khi đang lọc, Then `page` đổi nhưng bộ lọc giữ nguyên; đổi bộ lọc thì về trang 1.
 - [ ] Given màn hình 320 / 768 / 1280 / 1920 / 2560px, Then thanh tìm kiếm không tràn ngang, ô điểm đến
   và ô ngày co giãn hết hàng; dropdown gợi ý không đè lên nút “Tìm kiếm”.
+- [ ] Given khách sạn vừa **vô hiệu phòng đại diện** (`UC-KS-VOHIEU-01`), Then lần tìm kế tiếp không
+  còn phòng đó và `total` giảm đúng 1 (`VH-03`); vô hiệu **phòng vật lý** thì phòng vẫn hiện nhưng
+  `con_lai` giảm (`VH-05`).
+- [ ] Given khách sạn **vô hiệu một khung giờ** của phòng, Then phòng vẫn hiện, giá của khung giờ bị vô
+  hiệu về 0 ở mọi ngày, các khung giờ khác giữ nguyên (`VH-09`, `VH-11`).
 - [ ] `npm test` (backend), `npm run build` + eslint (frontend) qua.
 
 ## §11. Chênh lệch với code hiện tại

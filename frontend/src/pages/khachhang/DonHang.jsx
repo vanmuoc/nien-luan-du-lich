@@ -1,6 +1,8 @@
 // src/pages/khachhang/DonHang.jsx
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { datPhongService } from "../../services/khachhang/datPhongService";
+import { trangThaiDonService } from "../../services/san/trangThaiDonService";
 import { usePagedList } from "../../hooks/usePagedList";
 import Pagination from "../../components/common/Pagination";
 import {
@@ -16,11 +18,46 @@ import {
 /**
  * Danh sách đơn đặt phòng của khách đang đăng nhập (UC-KH-TAIKHOAN-03).
  *
- * Danh sách phân trang **phía server** (`usePagedList` + `?page&pageSize`) — không tải hết
- * rồi cắt trang (FE-PAG-01..14). Mỗi thẻ là link tới chi tiết đơn.
+ * Danh sách phân trang **phía server** (`usePagedList` + `?page&pageSize&ttd`) — không tải
+ * hết rồi cắt trang (FE-PAG-01..14). Mỗi thẻ là link tới chi tiết đơn.
+ *
+ * Bộ lọc trạng thái lấy từ API tra cứu `trangthaidon` (trạng thái là **dữ liệu**, không
+ * hard-code — nhờ vậy `TTD03 Hoàn thành` tự có mặt, `DH-06`). Đổi bộ lọc ⇒ về trang 1 và
+ * backend trả `total` theo đúng bộ lọc.
  */
 const DonHang = () => {
-  const list = usePagedList(datPhongService.getPage);
+  const [trangThai, setTrangThai] = useState("all");
+  const [trangThaiList, setTrangThaiList] = useState([]);
+
+  const list = usePagedList(datPhongService.getPage, {
+    params: { ttd: trangThai === "all" ? "" : trangThai },
+  });
+
+  // Danh mục trạng thái: đọc một lần; lỗi không chặn danh sách (vẫn còn nút "Tất cả").
+  useEffect(() => {
+    let ignore = false;
+    trangThaiDonService
+      .lookup()
+      .then((data) => {
+        if (!ignore) setTrangThaiList(Array.isArray(data) ? data : []);
+      })
+      .catch(() => {
+        if (!ignore) setTrangThaiList([]);
+      });
+    return () => {
+      ignore = true;
+    };
+  }, []);
+
+  const handleFilter = (value) => {
+    setTrangThai(value);
+    if (list.page !== 1) list.setPage(1);
+  };
+
+  const boLoc = [
+    { value: "all", label: "Tất cả" },
+    ...trangThaiList.map((item) => ({ value: item.ttd_ma, label: item.ttd_ten })),
+  ];
 
   return (
     <div className="space-y-4">
@@ -39,6 +76,28 @@ const DonHang = () => {
           Đặt thêm phòng
         </Link>
       </header>
+
+      <div
+        role="group"
+        aria-label="Lọc theo trạng thái đơn"
+        className="flex flex-wrap gap-1.5"
+      >
+        {boLoc.map((item) => (
+          <button
+            key={item.value}
+            type="button"
+            aria-pressed={trangThai === item.value}
+            onClick={() => handleFilter(item.value)}
+            className={`min-h-11 rounded-lg border px-3 text-xs font-semibold transition-colors sm:min-h-9 ${
+              trangThai === item.value
+                ? "border-primary bg-primary text-on-primary"
+                : "border-outline-variant bg-surface-container-lowest text-on-surface hover:bg-surface-container-low"
+            }`}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
 
       {list.loading && list.items.length === 0 ? (
         <div className="space-y-3" aria-hidden="true">
@@ -62,16 +121,30 @@ const DonHang = () => {
           <span className="material-symbols-outlined text-4xl text-outline-variant">
             receipt_long
           </span>
-          <p className="mt-2 text-base font-semibold text-on-surface">Chưa có đơn đặt phòng nào</p>
-          <p className="mt-1 text-sm text-on-surface-variant">
-            Chọn phòng, khung giờ và dịch vụ ở trang phòng để đặt đơn đầu tiên.
+          <p className="mt-2 text-base font-semibold text-on-surface">
+            {trangThai === "all" ? "Chưa có đơn đặt phòng nào" : "Không có đơn phù hợp với bộ lọc"}
           </p>
-          <Link
-            to="/phong"
-            className="mt-4 inline-flex min-h-11 items-center justify-center rounded-lg bg-primary px-5 text-sm font-semibold text-on-primary transition hover:bg-primary-container"
-          >
-            Xem danh sách phòng
-          </Link>
+          <p className="mt-1 text-sm text-on-surface-variant">
+            {trangThai === "all"
+              ? "Chọn phòng, khung giờ và dịch vụ ở trang phòng để đặt đơn đầu tiên."
+              : "Chọn “Tất cả” để xem mọi đơn, hoặc đặt thêm phòng mới."}
+          </p>
+          {trangThai === "all" ? (
+            <Link
+              to="/phong"
+              className="mt-4 inline-flex min-h-11 items-center justify-center rounded-lg bg-primary px-5 text-sm font-semibold text-on-primary transition hover:bg-primary-container"
+            >
+              Xem danh sách phòng
+            </Link>
+          ) : (
+            <button
+              type="button"
+              onClick={() => handleFilter("all")}
+              className="mt-4 inline-flex min-h-11 items-center justify-center rounded-lg border border-outline-variant px-5 text-sm font-semibold text-on-surface transition hover:bg-surface-container-low"
+            >
+              Xem tất cả đơn
+            </button>
+          )}
         </div>
       ) : (
         <ul className="space-y-3">

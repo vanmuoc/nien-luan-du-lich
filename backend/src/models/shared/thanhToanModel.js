@@ -2,6 +2,12 @@
 const db = require('../../config/db');
 const PhongDaDatModel = require('./phongDaDatModel');
 const { SO_NGAY_HAN_PHI_SAN } = require('../../shared/constants/phiSan');
+const {
+  TTD_DA_DAT,
+  TTD_HOAN_THANH,
+  GHI_CHU_HE_THONG_TTD03,
+  TT_DA_THANH_TOAN,
+} = require('../../shared/constants/thanhToan');
 
 /**
  * Giao dịch QR của đơn đặt phòng (`thanhtoan_hdks`) + nhật ký webhook
@@ -308,6 +314,47 @@ const ThanhToanModel = {
       whlId,
       ketqua,
     ]);
+  },
+
+  /**
+   * Đơn **đã thanh toán**, còn hiệu lực, đã **qua ngày sử dụng** mà chưa trả suất nào ⇒ ghi
+   * mốc `TTD03 Hoàn thành` (`DH-04`). Chạy "lazy" trên đường đọc (`quetDonQuaHan`), không có
+   * tiến trình nền (`TT-05`).
+   *
+   * Ba điều kiện bắt buộc:
+   * 1. Trạng thái mới nhất **khác** `TTD02` (đơn đã huỷ không bao giờ hoàn thành).
+   * 2. Đơn **có** suất phòng (`phong_da_dat`) — đơn chỉ có dịch vụ không tồn tại theo luật
+   *    đặt phòng hiện hành, vẫn kiểm để SQL không ghi rác.
+   * 3. `MAX(cthd_phong_ngay) < CURRENT_DATE` — cùng mốc "ngày đã qua" của `DG-01b`, nên
+   *    nhãn hoàn thành và điều kiện đánh giá không lệch nhau.
+   *
+   * Idempotent: `NOT EXISTS` mốc `TTD03` của chính đơn; `EXISTS trangthaidon` để không ghi khi
+   * danh mục bị xoá. Nhánh "đã trả đủ suất" do `checkinKSService.checkout` lo (`DH-03`).
+   *
+   * @returns {Promise<number>} số đơn vừa được ghi mốc
+   */
+  danhDauHoanThanhQuaNgay: async () => {
+    const { rowCount } = await db.query(
+      `INSERT INTO chitiettrangthai_hdks (hdks_ma, ttd_ma, cttt_hdks_thoidiem, cttt_hdks_ghichu)
+       SELECT h.hdks_ma, '${TTD_HOAN_THANH}', now(), '${GHI_CHU_HE_THONG_TTD03} đã qua ngày sử dụng'
+         FROM hoadonkhachsan h
+        WHERE h.hdks_trangthai_tt = '${TT_DA_THANH_TOAN}'
+          AND COALESCE((
+                SELECT ct.ttd_ma
+                  FROM chitiettrangthai_hdks ct
+                 WHERE ct.hdks_ma = h.hdks_ma
+                 ORDER BY ct.cttt_hdks_thoidiem DESC, ct.ttd_ma DESC
+                 LIMIT 1
+              ), '${TTD_DA_DAT}') <> '${TRANG_THAI_HUY}'
+          AND EXISTS (SELECT 1 FROM phong_da_dat d WHERE d.hdks_ma = h.hdks_ma)
+          AND (SELECT MAX(c.cthd_phong_ngay)
+                 FROM chitiethd_phong c
+                WHERE c.hdks_ma = h.hdks_ma) < CURRENT_DATE
+          AND NOT EXISTS (SELECT 1 FROM chitiettrangthai_hdks x
+                           WHERE x.hdks_ma = h.hdks_ma AND x.ttd_ma = '${TTD_HOAN_THANH}')
+          AND EXISTS (SELECT 1 FROM trangthaidon t WHERE t.ttd_ma = '${TTD_HOAN_THANH}')`
+    );
+    return rowCount;
   },
 };
 

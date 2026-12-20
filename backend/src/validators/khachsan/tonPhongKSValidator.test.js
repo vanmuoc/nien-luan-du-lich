@@ -77,6 +77,18 @@ test('validateLuoiQuery: mã sai định dạng, từ khoá quá dài, pageSize 
   assert.equal(validateLuoiQuery({ pageSize: '500' }).pageSize, 100);
 });
 
+test('validateLuoiQuery: SĐT khách chỉ giữ chữ số, 3–15 số (TON-31)', () => {
+  assert.equal(validateLuoiQuery({}).sdt, null);
+  assert.equal(validateLuoiQuery({ sdt: '0798 239 093' }).sdt, '0798239093');
+  // Dán số quốc tế ⇒ bỏ tiền tố 84 để khớp số lưu trong DB.
+  assert.equal(validateLuoiQuery({ sdt: '+84 798-239-093' }).sdt, '798239093');
+  assert.equal(validateLuoiQuery({ sdt: '9093' }).sdt, '9093');
+  // Không có chữ số nào ⇒ không lọc (người dùng đang gõ dở).
+  assert.equal(validateLuoiQuery({ sdt: 'abc' }).sdt, null);
+  assert.equal(validateLuoiQuery({ sdt: '  ' }).sdt, null);
+  batLoi422(() => validateLuoiQuery({ sdt: '1'.repeat(16) }));
+});
+
 test('validateChiTietQuery: bắt buộc đủ phòng, khung giờ, ngày', () => {
   const ketQua = validateChiTietQuery({
     phong_ma: 'P0000141',

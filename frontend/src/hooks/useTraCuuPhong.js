@@ -21,7 +21,7 @@ function readPositive(value, fallback) {
  *   skeleton và không xoá số cũ khi mất mạng.
  * - Bỏ qua response cũ khi đổi trang/bộ lọc (FE-PAG-11).
  *
- * @param {object} filters `ngay`, `khu_ma`, `tang_stt`, `dmp_ma`, `q`,
+ * @param {object} filters `ngay`, `khu_ma`, `tang_stt`, `dmp_ma`, `q`, `sdt`,
  *   `chi_con_trong`, `chi_da_duyet`
  *
  * Từ `TON-29`, `page`/`pageSize` là **nhóm phòng**: server cắt trang theo nhóm nên một trang
@@ -136,6 +136,9 @@ export function useTraCuuPhong(filters = {}) {
     tongQuan,
     canhBao: meta?.canh_bao ?? [],
     ngay: meta?.ngay ?? null,
+    // `TON-31`: SĐT đang lọc (đã chuẩn hoá) + ngày khác có đơn của khách để gợi ý.
+    sdt: meta?.sdt ?? null,
+    ngayCoDon: meta?.ngay_co_don ?? [],
     page,
     pageSize,
     total: meta?.total ?? 0,

@@ -59,13 +59,18 @@ test('toDonChiTiet: phòng chưa duyệt công khai ⇒ cong_khai = false', () =
   assert.equal(don.phong[0].cong_khai, false);
 });
 
-test('toDonChiTiet: bản khách ẩn cong_khai, tên phòng, giá KS nhận và phí sàn', () => {
+test('toDonChiTiet: bản khách thấy tên phòng + cờ công khai, vẫn ẩn số phòng/giá KS nhận', () => {
   const don = toDonChiTiet(fixture(true), { anThongTinNoiBo: true });
 
-  assert.equal('cong_khai' in don.phong[0], false);
-  assert.equal('phong_ten' in don.phong[0], false);
+  assert.equal(don.phong[0].phong_ten, 'Biệt Thự 3 Phòng Ngủ Hướng Đồi');
+  assert.equal(don.phong[0].cong_khai, true);
   assert.equal('phong_so' in don.phong[0], false);
   assert.equal('giathue' in don.phong[0], false);
   assert.equal('phi_san' in don, false);
   assert.equal('phongVatLy' in don, false);
+});
+
+test('toDonChiTiet: bản khách giữ cờ công khai = false để FE không tạo link 404', () => {
+  const don = toDonChiTiet(fixture(false), { anThongTinNoiBo: true });
+  assert.equal(don.phong[0].cong_khai, false);
 });

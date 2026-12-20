@@ -12,8 +12,10 @@ import { coTheThanhToan, formatThoiDiem } from "../../utils/donDatPhong";
  * Chi tiết một đơn của khách (UC-KH-TAIKHOAN-03) + thanh toán QR
  * (UC-KH-THANHTOAN-01).
  *
- * BE ẩn tên/số phòng vật lý với màn khách ⇒ `ChiTietDon` để `hienPhong = false`.
- * Đơn của khách khác trả 404 ⇒ trang hiện lỗi "Không tìm thấy đơn", không lộ dữ liệu.
+ * BE chỉ trả tên phòng bán được + cờ `cong_khai` với màn khách (`anThongTinNoiBo`), nên
+ * `ChiTietDon` để `hienPhong = false` (không có phòng vật lý/giá khách sạn nhận) và
+ * `hienTenPhong` để khách thấy mình đã đặt phòng nào + mở `/phong/:phongMa` ở tab mới
+ * (`DH-01`, `DH-02`). Đơn của khách khác trả 404 ⇒ trang hiện lỗi "Không tìm thấy đơn".
  */
 const ChiTietDonHang = () => {
   const { hdksMa } = useParams();
@@ -118,7 +120,7 @@ const ChiTietDonHang = () => {
   return (
     <div className="space-y-4">
       {quayLai}
-      <ChiTietDon don={data} thanhToanSlot={thanhToanSlot} />
+      <ChiTietDon don={data} hienTenPhong thanhToanSlot={thanhToanSlot} />
       <KhoiDanhGiaDon
         duLieu={danhGia.data}
         loading={danhGia.loading}

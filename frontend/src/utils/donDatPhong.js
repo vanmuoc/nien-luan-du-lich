@@ -48,11 +48,16 @@ export const formatTien = (value) => `${formatVnd(value)} đ`;
  */
 export const nhanTrangThai = (don) => don?.ttd_ten || 'Chưa cập nhật';
 
-/** Chip trạng thái: dùng token theme, không phụ thuộc mã cụ thể. */
-export const lopTrangThai = (ma) =>
-  ma === 'TTD01'
-    ? 'bg-primary-container/15 text-primary'
-    : 'bg-surface-container text-on-surface-variant';
+/**
+ * Chip trạng thái: dùng token theme, không phụ thuộc mã cụ thể.
+ *
+ * `TTD03 Hoàn thành` tô xanh lá để khách/khách sạn phân biệt với đơn đang mở (`DH-01`).
+ */
+export const lopTrangThai = (ma) => {
+  if (ma === 'TTD01') return 'bg-primary-container/15 text-primary';
+  if (ma === 'TTD03') return 'bg-emerald-500/15 text-emerald-700';
+  return 'bg-surface-container text-on-surface-variant';
+};
 
 /**
  * Mô tả khoảng ngày của đơn từ danh sách phòng: `20/12/2026` hoặc `18/12 – 20/12/2026`.

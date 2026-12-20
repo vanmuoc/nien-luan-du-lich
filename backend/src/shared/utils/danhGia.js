@@ -147,18 +147,17 @@ function khoaAnh(loai, hdksMa, maDoiTuong, thoiDiem) {
 }
 
 /**
- * Ẩn tên khách trên trang công khai: `"Nguyễn Văn An"` ⇒ `"Nguyễn V.A."`;
- * một từ ⇒ chữ đầu + `***`. Không trả họ tên đầy đủ ra ngoài (SEC).
+ * Tên khách hiện trên trang công khai (chốt 20/12/2026, `DG-08`): trả **họ tên đầy đủ**
+ * mà khách tự nhập khi đặt phòng (`hoadonkhachsan.hdks_tenkhach`), chỉ chuẩn hoá khoảng
+ * trắng; rỗng ⇒ `"Khách"`. Chỉ dùng cho **tên hiển thị** — endpoint công khai vẫn không
+ * trả `kh_ma`, email, số điện thoại hay mã đơn.
  */
-function anTenKhach(ten) {
+function tenKhachCongKhai(ten) {
   const chu = String(ten || '')
     .trim()
     .split(/\s+/)
     .filter(Boolean);
-  if (!chu.length) return 'Khách';
-  if (chu.length === 1) return `${chu[0].slice(0, 1)}***`;
-  const dau = chu.slice(1).map((word) => `${word.slice(0, 1).toUpperCase()}.`);
-  return `${chu[0]} ${dau.join('')}`;
+  return chu.length ? chu.join(' ') : 'Khách';
 }
 
 module.exports = {
@@ -184,5 +183,5 @@ module.exports = {
   nhanTieuChi,
   mocThoiDiem,
   khoaAnh,
-  anTenKhach,
+  tenKhachCongKhai,
 };

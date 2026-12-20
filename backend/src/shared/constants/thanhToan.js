@@ -10,11 +10,16 @@
  * - Chỉ hỗ trợ chuyển khoản/VietQR (`PTTT01`).
  * - `hdks_trangthai_tt` tách khỏi trạng thái đơn; đơn tạm bị xoá nên **không** thêm trạng
  *   thái huỷ mới (`TT-13`).
+ * - `TTD03 Hoàn thành` là trạng thái **duy nhất** do hệ thống tự ghi: khi đơn đã trả đủ các
+ *   suất phòng hoặc đã qua ngày sử dụng (`DH-03..DH-05`).
  */
 const GIU_CHO_PHUT = 2;
 const PTTT_CHUYEN_KHOAN = 'PTTT01';
 const TTD_DA_DAT = 'TTD01';
 const TTD_DA_HUY = 'TTD02';
+const TTD_HOAN_THANH = 'TTD03';
+/** Tiền tố ghi chú để phân biệt mốc `TTD03` do **hệ thống** ghi với mốc người dùng nhập. */
+const GHI_CHU_HE_THONG_TTD03 = 'Hệ thống:';
 
 /** Trạng thái tiền của hoá đơn (`chk_hdks_trangthai_tt`). */
 const TT_CHUA_THANH_TOAN = 'CHUA_THANH_TOAN';
@@ -50,6 +55,8 @@ module.exports = {
   PTTT_CHUYEN_KHOAN,
   TTD_DA_DAT,
   TTD_DA_HUY,
+  TTD_HOAN_THANH,
+  GHI_CHU_HE_THONG_TTD03,
   TT_CHUA_THANH_TOAN,
   TT_DA_THANH_TOAN,
   TT_HOAN_TIEN,

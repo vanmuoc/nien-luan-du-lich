@@ -50,14 +50,15 @@ function toDonItem(row) {
 /**
  * Chi tiết đơn.
  *
- * `anThongTinNoiBo` = `true` cho màn **khách** (chốt 16/12/2026):
- * - Không trả tên/số phòng vật lý, chỉ mã phòng đại diện + khung giờ + ngày + số lượng.
+ * `anThongTinNoiBo` = `true` cho màn **khách** (chốt 16/12/2026, bổ sung 20/12/2026):
+ * - Trả `phong_ten` + `cong_khai` để khách biết **mình đã đặt phòng nào** và bấm mở
+ *   `/phong/:phongMa` ở tab mới khi phòng còn công khai (`DH-01`, `DH-02`).
+ * - Vẫn **không** trả `phong_so` (số phòng vật lý), `phongVatLy`, giờ nhận/trả phòng hay
+ *   khách lưu trú (`CI-12`, `CI-25`).
  * - Không trả `giathue` (giá khách sạn nhận) — khách chỉ thấy `dongia` mình phải trả,
  *   tránh lộ phí sàn qua Network (chốt 16/12/2026, `SEC`).
  *
  * Màn khách sạn truyền `false`: trả đủ tên/số phòng và cả hai giá để đối soát.
- * Riêng `phong[].cong_khai` (phòng đã duyệt công khai) chỉ có ở bản khách sạn — dùng để
- * quyết định có tạo liên kết `/phong/:phongMa` hay không.
  *
  * Thanh toán (UC-KH-THANHTOAN-01): cả hai màn đều thấy `hdks_trangthai_tt` +
  * `hdks_hanthanhtoan` để hiện trạng thái tiền và đếm ngược giữ chỗ. Riêng `hdks_phisan`
@@ -86,14 +87,12 @@ function toDonChiTiet(
     ttd_ten: dau.ttd_ten ?? null,
     phong: phongRows.map((row) => ({
       phong_ma: row.phong_ma,
-      ...(anThongTinNoiBo
-        ? {}
-        : {
-            phong_ten: row.phong_ten,
-            phong_so: row.phong_so,
-            // Chỉ màn khách sạn: phòng đã duyệt công khai ⇒ mở được `/phong/:phongMa`.
-            cong_khai: row.cong_khai === true,
-          }),
+      // Tên phòng bán được + cờ công khai: **cả hai** màn cùng thấy. Khách dùng
+      // `cong_khai` để quyết định có mở được `/phong/:phongMa` hay không (`DH-02`).
+      phong_ten: row.phong_ten,
+      cong_khai: row.cong_khai === true,
+      // Số phòng vật lý chỉ màn khách sạn thấy (CI-12).
+      ...(anThongTinNoiBo ? {} : { phong_so: row.phong_so }),
       kg_ma: row.kg_ma,
       kg_ten: row.kg_ten,
       ngay: row.ngay,

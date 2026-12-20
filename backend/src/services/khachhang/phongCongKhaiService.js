@@ -275,7 +275,9 @@ const PhongCongKhaiService = {
     }
 
     // Số phòng vật lý của nhóm — **cùng nguồn** với bước gán phòng lúc tạo đơn, để trần bán
-    // khách thấy và trần bán BE chặn không lệch nhau.
+    // khách thấy và trần bán BE chặn không lệch nhau. `VH-05`: trần bán kẹp theo số phòng
+    // **đang mở bán** của đúng (khung giờ, ngày), nên vô hiệu một khung giờ là `con_lai` của
+    // khung đó về 0 (`VH-09`).
     const phongVatLy = await PhongDaDatModel.getPhongVatLyTheoPhongBan(db, [phong.phong_ma]);
     const soPhongVatLy = phongVatLy.length;
 
@@ -285,14 +287,25 @@ const PhongCongKhaiService = {
       denNgay = nextDateOnly(denNgay);
     }
 
-    const [anhPhong, tienNghi, khungGio, giaRows, dichVuRows, tonPhongRows] = await Promise.all([
-      PhongCongKhaiModel.getAnhPhong(phongMa),
-      PhongCongKhaiModel.getTienNghi(phongMa),
-      PhongCongKhaiModel.getKhungGioCoGia(phong.ks_ma, phongMa),
-      PhongCongKhaiModel.getGiaMacDinh(phongMa, tuNgay, denNgay),
-      PhongCongKhaiModel.getDichVuTheoKhu(phong.khu_ma),
-      PhongCongKhaiModel.getTonPhong(phongMa, tuNgay, denNgay),
-    ]);
+    const [anhPhong, tienNghi, khungGio, giaRows, dichVuRows, tonPhongRows, soPhongRows] =
+      await Promise.all([
+        PhongCongKhaiModel.getAnhPhong(phongMa),
+        PhongCongKhaiModel.getTienNghi(phongMa),
+        PhongCongKhaiModel.getKhungGioCoGia(phong.ks_ma, phongMa),
+        PhongCongKhaiModel.getGiaMacDinh(phongMa, tuNgay, denNgay),
+        PhongCongKhaiModel.getDichVuTheoKhu(phong.khu_ma),
+        PhongCongKhaiModel.getTonPhong(phongMa, tuNgay, denNgay),
+        PhongCongKhaiModel.getSoPhongTheoNgay(phongMa, tuNgay, denNgay),
+      ]);
+
+    // Số phòng đang mở bán theo **ô** (khung giờ × ngày) — ô ngoài cửa sổ dùng tổng phòng
+    // vật lý. `VH-09`: vô hiệu một khung giờ chỉ làm `con_lai` của khung đó về 0.
+    const moBanTheoO = new Map(
+      soPhongRows.map((row) => [
+        `${row.kg_ma}|${row.ngay}`,
+        Number(row.so_phong_mo_ban) || 0,
+      ])
+    );
 
     // Phí sàn của ngành phòng và ngành của từng dịch vụ — **một** truy vấn (PERF-07).
     // Ngành chưa cấu hình phí thì `giaKhachTra` giữ nguyên giá khách sạn nhận.
@@ -314,20 +327,22 @@ const PhongCongKhaiService = {
         // `chonGia` đã chọn đúng dòng của ngày; chỉ đổi sang giá khách trả ở đây để mọi
         // màn của khách dùng chung một con số (UC-KH-GIA-01).
         const gia = giaKhachTra(muc.gia, phiPhong);
+        // Trần bán đọc từ **chính dòng giá** phủ ô đó (`so_luong`) rồi kẹp theo số phòng
+        // vật lý **đang mở bán đúng khung giờ đó** — `VH-05`, `VH-09`.
+        const khoaO = `${muc.kg_ma}|${ngay.ngay}`;
         return {
           kg_ma: muc.kg_ma,
           gia,
-          // Trần bán đọc từ **chính dòng giá** phủ ô đó (`so_luong`) rồi kẹp theo số phòng
-          // vật lý của nhóm — không đọc trần của dòng khác.
           con_lai:
             gia === null
               ? null
               : conLaiPhong({
                   tran: tranBanThucTe(
                     chonDongGia(giaRows, muc.kg_ma, ngay.ngay)?.so_luong,
+                    moBanTheoO.has(khoaO) ? moBanTheoO.get(khoaO) : soPhongVatLy,
                     soPhongVatLy
                   ),
-                  daBan: daBanTheoO.get(`${muc.kg_ma}|${ngay.ngay}`) ?? 0,
+                  daBan: daBanTheoO.get(khoaO) ?? 0,
                 }),
         };
       }),

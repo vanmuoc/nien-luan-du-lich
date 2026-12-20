@@ -21,7 +21,7 @@ Chốt 18/12/2026: đơn vừa tạo là **đơn tạm** giữ phòng **2 phút*
 
 ## §2. Tiền điều kiện
 
-- Phòng đang công khai (`WHERE_PHONG_CONG_KHAI` + `TTDP03`) và có dòng giá `MẶC ĐỊNH` phủ ngày được chọn.
+- Phòng đang công khai (`WHERE_PHONG_CONG_KHAI` + `TTDP03`, **không** đang vô hiệu — `VH-03`) và có dòng giá `MẶC ĐỊNH` phủ ngày được chọn.
 - Khách **đã đăng nhập** (`verifyToken` + `requireRole('customer')`) — chốt 16/12/2026: khách vãng lai phải tạo tài khoản mới đặt được.
 - Bảng `phong_ton_ngay`, `dichvutonngay`, `hoadonkhachsan`, `chitiethd_phong`, `chitiethd_dvks`, `chitiettrangthai_hdks` đã có (migration `013_dat_phong.sql`).
 
@@ -54,11 +54,15 @@ Không nhận giá từ client: mọi đơn giá lấy từ CSDL (`gia_phong.gp_
 Cảnh báo khung giờ (§6.1) tính hoàn toàn ở FE, **không** gửi lên server và **không** đổi hợp đồng
 của endpoint này (`DP-01..DP-06`).
 
-**Trần bán** (chốt 17/12/2026): `soLuong` của một dòng phòng bị kẹp bởi
-`min(gia_phong.so_luong của dòng giá phủ ngày, số phòng vật lý của nhóm)` (`tranBanThucTe`,
-`shared/utils/tonPhong.js`) — không phải trần kỹ thuật `1000` ở validator. Khai báo bảng giá
-vượt số phòng vật lý **không còn** làm đơn `409` cấu hình (`TON-05`): khách chỉ thấy/chọn được
-tới số phòng vật lý.
+**Trần bán** (chốt 17/12/2026; siết 20/12/2026 — `VH-05`, `VH-09`): `soLuong` của một dòng phòng bị kẹp bởi
+`tranBanThucTe(trần khai, số phòng mở bán, tổng số phòng vật lý)` (`shared/utils/tonPhong.js`) — không
+phải trần kỹ thuật `1000` ở validator. `số phòng mở bán` = số phòng vật lý **không** vô hiệu ở **đúng
+(khung giờ, ngày)** của dòng; `tổng số phòng vật lý` chỉ dùng để phát hiện `LOI_CAU_HINH`. Khai báo bảng
+giá vượt số phòng vật lý **không còn** làm đơn `409` cấu hình (`TON-05`): khách chỉ thấy/chọn được tới
+số phòng **đang mở bán**. Vô hiệu **phòng đại diện ở mọi khung giờ** ⇒ đơn trả `404` “Không tìm thấy
+phòng” (phòng rời khỏi `WHERE_PHONG_CONG_KHAI`); vô hiệu **một khung giờ** ⇒ chỉ dòng phòng của khung
+giờ đó bị loại/`409` như hết phòng, khung giờ khác vẫn đặt được (`VH-11`, `VH-12`); vô hiệu **phòng vật
+lý** ⇒ trần của đúng khung giờ giảm 1 và bước gán phòng không chọn phòng đó (`VH-02`, `VH-03`).
 
 **Ngày dịch vụ** (L5, chốt 17/12/2026; siết lại 18/12/2026): mỗi dòng `dichVu[]` phải có `ngay`
 nằm trong tập ngày khách **đã chọn khung giờ phòng** — **đúng ngày**, không xét giờ trong ngày và
@@ -85,7 +89,7 @@ nằm trong tập ngày khách **đã chọn khung giờ phòng** — **đúng n
     "tong_tien_thanhtoan": 1798000,
     "ttd_ma": "TTD01",
     "ttd_ten": "Đã đặt",
-    "phong": [{ "phong_ma": "P0000140", "kg_ma": "KG03", "kg_ten": "Qua đêm", "ngay": "2026-12-20", "so_luong": 1, "dongia": 1598000, "thanh_tien": 1598000 }],
+    "phong": [{ "phong_ma": "P0000140", "phong_ten": "Deluxe Hướng Biển", "cong_khai": true, "kg_ma": "KG03", "kg_ten": "Qua đêm", "ngay": "2026-12-20", "so_luong": 1, "dongia": 1598000, "thanh_tien": 1598000 }],
     "dichVu": [{ "dvks_ma": "DVS0000002", "dvks_ten": "Buffet sáng", "ngay": "2026-12-20", "so_luong": 2, "dongia": 100000, "thanh_tien": 200000 }],
     "lichSuTrangThai": [{ "ttd_ma": "TTD01", "ttd_ten": "Đã đặt", "thoidiem": "...", "ghi_chu": "Khách đặt trực tuyến" }]
   },
@@ -94,13 +98,17 @@ nằm trong tập ngày khách **đã chọn khung giờ phòng** — **đúng n
 ```
 
 API của **khách** chỉ trả `dongia` (giá khách trả) và **không** trả `giathue` (giá khách sạn
-nhận) lẫn `phong_ten`/`phong_so`, để không lộ phí sàn qua tab Network (chốt 16/12/2026).
+nhận), để không lộ phí sàn qua tab Network (chốt 16/12/2026). Bổ sung 20/12/2026: **có** trả
+`phong_ten` (tên hạng phòng) và `cong_khai` để khách thấy mình đã đặt phòng nào và bấm mở
+`/phong/:phongMa` ở tab mới (`DH-01`, `DH-02`); vẫn **không** trả `phong_so` (số phòng vật lý),
+phòng vật lý, giờ nhận/trả thực tế hay khách lưu trú (`CI-12`).
 `giathue` chỉ có trong `GET /api/dat-phong-ks/:hdksMa` của khách sạn (UC-KS-DONHANG-01).
 Dữ liệu vẫn ghi đủ hai giá xuống `chitiethd_phong`/`chitiethd_dvks` — chỉ ẩn ở lớp trả ra.
 
 `GET /api/cong-khai/phong/:phongMa` giữ nguyên shape cũ, **thêm** `lichGia[].mucGia[].con_lai`
-(`null` = chưa có giá; `0` = hết chỗ). `con_lai = max(min(gia_phong.so_luong, số phòng vật lý)
-− ptn_daban, 0)` — cùng công thức BE dùng lúc tạo đơn, nên số khách thấy không lệch số bán được.
+(`null` = chưa có giá; `0` = hết chỗ). `con_lai = max(tranBanThucTe(trần khai, số phòng mở bán, tổng
+số phòng vật lý) − ptn_daban, 0)` — cùng công thức BE dùng lúc tạo đơn, nên số khách thấy không lệch số
+bán được (`VH-05`).
 FE còn đọc `khungGio[].kg_checkin/kg_checkout` (đã có sẵn) để biết khung nào **qua đêm** và hiện
 ghi chú “đơn qua đêm chỉ mua được dịch vụ của ngày nhận phòng” (chốt 18/12/2026).
 
@@ -111,10 +119,13 @@ ghi chú “đơn qua đêm chỉ mua được dịch vụ của ngày nhận ph
 2. Khách bấm **Xác nhận & thanh toán** trong cửa sổ ⇒ FE gửi đơn; validator chuẩn hoá, chặn
    trùng cặp (ngày, khung giờ) và (dịch vụ, ngày).
 3. Service mở transaction, đọc lại phòng công khai + dòng giá phủ khoảng ngày + dịch vụ của khu (1 lượt).
-4. Service đọc **số phòng vật lý của nhóm** (1 lượt, dùng chung cho kẹp trần và gán phòng) rồi
-   kiểm **ngày dịch vụ** có khung giờ phòng (L5): sai ⇒ `422` **trước khi** trừ bất kỳ tồn nào.
-5. Mỗi dòng phòng: trần = `tranBanThucTe(gia_phong.so_luong, số phòng vật lý)` (`NULL` ⇒ 1);
-   `dongia = giaKhachTra(gp_giathue, phí ngành)`, `giathue = gp_giathue`.
+4. Service đọc **số phòng vật lý đang mở bán của nhóm theo từng cặp (khung giờ, ngày)** của đơn (1
+   lượt, dùng chung cho kẹp trần và gán phòng — `VH-02`, `VH-09`: phòng/cả nhóm đang vô hiệu ở khung
+   giờ nào không được gán và không tính vào trần của khung giờ đó)
+   rồi kiểm **ngày dịch vụ** có khung giờ phòng (L5): sai ⇒ `422` **trước khi** trừ bất kỳ tồn nào.
+5. Mỗi dòng phòng: trần = `tranBanThucTe(gia_phong.so_luong, số phòng mở bán)` (`NULL` ⇒ 1);
+   `dongia = giaKhachTra(gp_giathue, phí ngành)`, `giathue = gp_giathue`. Nhóm không còn phòng vật lý
+   nào bán được ⇒ `409` kèm lời nhắc mở lại phòng đang vô hiệu hoặc thêm phòng con.
 6. Trừ tồn phòng bằng UPSERT có điều kiện; 0 dòng trả về ⇒ `409` hết chỗ, rollback cả đơn.
 7. Mỗi dòng dịch vụ: trần = `dichvuks.dvks_soluotphucphutoidatrongngay`; trần `0` ⇒ **không giới hạn, không ghi tồn**; ngược lại trừ `dichvutonngay` như trên.
 8. Sinh `hdks_ma` bằng `nextCodeWithLock(client, 'HD', 'hoadonkhachsan', 'hdks_ma', 8)`.
@@ -166,7 +177,7 @@ nhập còn nguyên.
 | Mã | HTTP | `code` | Khi nào | Message |
 |---|---|---|---|---|
 | E1 | 422 | `VALIDATION_ERROR` | Thiếu/sai trường, trùng cặp ngày+khung giờ | "Dữ liệu không hợp lệ" |
-| E2 | 404 | `NOT_FOUND` | Phòng không công khai/không tồn tại | "Không tìm thấy phòng" |
+| E2 | 404 | `NOT_FOUND` | Phòng không công khai/không tồn tại/**đang vô hiệu** (`VH-03`) | "Không tìm thấy phòng" |
 | E3 | 422 | `VALIDATION_ERROR` | Ngày/khung giờ chưa có giá | "Ngày 20/12 khung giờ Qua đêm chưa có giá" |
 | E4 | 422 | `VALIDATION_ERROR` | Dịch vụ không thuộc khu của phòng | "Dịch vụ không thuộc khu của phòng" |
 | E5 | 409 | `CONFLICT` | Hết phòng hoặc hết suất dịch vụ | "Khung giờ này đã hết phòng" / "Dịch vụ ngày 20/12 đã hết suất" |
@@ -200,6 +211,13 @@ trên, cửa sổ đóng lại và message hiện trong form (§6 bước 11).
 - [ ] Nhóm khai bảng giá vượt số phòng vật lý (tự tăng `so_luong` một dòng giá để thử) hiện tối đa **`còn <số phòng vật lý>`** và không chọn vượt; dữ liệu `P0000019` đã sửa 11 → 10 ngày 17/12/2026.
 - [ ] Đặt 2 phòng cùng một ô ⇒ `201`, `chitiethd_phong_soluong = 2`, hoá đơn tiền phòng = đơn giá × 2.
 - [ ] Hai đơn cộng lại vượt số phòng vật lý ⇒ đơn sau `409`, không có hoá đơn mới.
+- [ ] Given một phòng vật lý của nhóm bị **vô hiệu** (`UC-KS-VOHIEU-01`), Then ô giá hiện `còn` giảm
+  đúng 1, đơn mới **không** gán phòng đó, và đặt tới số phòng còn mở bán vẫn thành công (`VH-02`, `VH-05`).
+- [ ] Given **mọi** phòng vật lý của nhóm bị vô hiệu (đại diện chưa vô hiệu), Then mọi ô giá hiện “Hết”,
+  bấm đặt trả `409` với lời nhắc mở lại phòng đang vô hiệu — **không** `500`, **không** tạo hoá đơn.
+- [ ] Given phòng đại diện bị **vô hiệu**, Then `POST /api/auth/customer/orders` trả `404` "Không tìm thấy phòng" (`VH-03`).
+- [ ] Given phòng bị **vô hiệu một khung giờ**, Then đơn đúng khung giờ đó trả `409` như hết phòng và
+  **không** gán phòng đang nghỉ; đơn ở khung giờ khác của cùng phòng vẫn thành công (`VH-09`, `VH-11`).
 - [ ] Dịch vụ của ngày **không** có khung giờ phòng ⇒ chặn ở form và `422` nếu vẫn gửi; dịch vụ
       ngày trả phòng của đơn **qua đêm** cũng bị chặn như vậy (không còn `D+1`).
 - [ ] Bỏ hết khung giờ phòng của một ngày ⇒ dòng dịch vụ ngày đó **vẫn còn** (kèm cảnh báo) và
@@ -230,6 +248,9 @@ trên, cửa sổ đóng lại và message hiện trong form (§6 bước 11).
   `1000` chỉ chống input rác); trần bán là `min(bảng giá, số phòng vật lý)`; dịch vụ chỉ mua cho
   ngày đã chọn phòng. `TON-05` từ **chặn bán** đổi thành **cảnh báo
   cấu hình**: khai vượt số phòng vật lý thì kẹp trần, không còn `409` cấu hình.
+- Chốt 20/12/2026 (`VH-02`, `VH-05`, `VH-09`): trần bán kẹp theo **số phòng đang mở bán** (trừ phòng vô
+  hiệu) **của đúng (khung giờ, ngày)** chứ không phải tổng phòng vật lý của ngày; bước gán phòng loại
+  phòng đang vô hiệu ở khung giờ của dòng. Không đổi shape API.
 - Chốt 18/12/2026: **bỏ `D+1`** — đơn qua đêm chỉ mua được dịch vụ của ngày nhận phòng; BE so
   đúng ngày (`ngayDichVu.js` không cần `kg_checkin/kg_checkout`), FE khoá chip ngày trả phòng và
   hiện ghi chú khi lựa chọn có ô qua đêm. Không đổi shape API, không migration.

@@ -6,15 +6,16 @@
 |---|---|
 | ID | `UC-KH-PHONG-01` |
 | Actor | Khách (công khai — không cần đăng nhập); đăng nhập không bắt buộc |
-| API | `GET /api/cong-khai/phong`, `GET /api/cong-khai/phong/:phongMa` |
+| API | `GET /api/cong-khai/phong`, `GET /api/cong-khai/phong/:phongMa`, `GET /api/cong-khai/phong/:phongMa/danh-gia`, `GET /api/cong-khai/khachsan/:ksMa/danh-gia` |
 | Màn hình | `/phong` (danh sách), `/phong/:phongMa` (chi tiết) |
 | Quy tắc liên quan | `API-07`, `PERF-07`, `FE-PAG-01..14`, `FE-LZY-01..08`, `FE-RSP-01..18`, `E2E-01..07`, `BE-SQL-*`, `NOFAB-01..07` |
 | Trạng thái | `implemented` |
 
 ## §1. Mục tiêu
 
-Khách xem được danh sách phòng đang bán và chi tiết một phòng (ảnh, tiện nghi, khung giờ, giá theo ngày)
-mà không cần tài khoản — giống trang chi tiết phòng của localhome.
+Khách xem được danh sách phòng đang bán và chi tiết một phòng (ảnh, tiện nghi, khung giờ, giá theo ngày,
+điểm **4 tiêu chí** của khách sạn và nhận xét của khách) mà không cần tài khoản — giống trang chi tiết
+phòng của localhome.
 
 ## §2. Tiền điều kiện
 
@@ -28,6 +29,12 @@ mà không cần tài khoản — giống trang chi tiết phòng của localhom
 - Phòng được **công khai** khi vừa “bán được” vừa có trạng thái duyệt mới nhất trong
   `chi_tiet_tt_duyet_phong` của **chính phòng đó** là `TTDP03` (Đã Duyệt). “Mới nhất” xác định bằng
   `thoigian DESC, id DESC` (giống mọi truy vấn trạng thái khác trong repo; `thoigian` cho phép `NULL`).
+- Phòng **đang vô hiệu hôm nay ở mọi khung giờ** (`chi_tiet_tt_phong` mã `TTP04`, `VH-01..VH-03`,
+  `VH-10`) **không** công khai: `WHERE_PHONG_CONG_KHAI` cộng `khongVoHieu('p')` từ
+  `backend/src/shared/utils/phongVohieu.js` — chỉ ẩn khi **mọi** khung giờ của phòng đều nghỉ. Vô hiệu
+  **một khung giờ** ⇒ phòng **vẫn hiện**, khung giờ đó có `con_lai = 0` (“Hết”), các khung giờ khác bán
+  bình thường (`VH-09`, `VH-11`); vô hiệu **phòng vật lý** không ẩn nhóm, chỉ giảm `con_lai` của đúng
+  khung giờ đó (`VH-05`).
 - Ba nơi dùng **cùng một** mệnh đề SQL trong `backend/src/shared/utils/phongCongKhai.js`
   (`WHERE_PHONG_DAI_DIEN_HOAC_DOC_LAP`, `WHERE_PHONG_CONG_KHAI`): danh sách phòng của khách sạn,
   danh sách phòng sàn duyệt và trang khách — lệch nhau là phòng đã duyệt vẫn không hiện với khách.
@@ -67,6 +74,18 @@ khung giờ (quy tắc `chonDongGia` + `conLaiPhong`), và `phong_succhua × soP
 |---|---|---|---|
 | `phongMa` | chuỗi | Có | ≤ 10 ký tự, đúng định dạng mã phòng |
 | `soNgay` | số | Không | 1–30, mặc định 14 |
+
+`GET /api/cong-khai/phong/:phongMa/danh-gia` và `GET /api/cong-khai/khachsan/:ksMa/danh-gia`
+(khối “Đánh giá & nhận xét”, chốt 20/12/2026): nhận phân trang `parsePaging` và bộ lọc tiêu chí —
+
+| Trường | Kiểu | Bắt buộc | Ràng buộc |
+|---|---|---|---|
+| `page` | số | Không | ≥ 1, mặc định 1 |
+| `pageSize` | số | Không | 1–100, mặc định 20 |
+| `loai` | chuỗi | Không | Chỉ endpoint khách sạn: `phong`/`dichvu`/`vesinh`/`phucvu` (không phân biệt hoa/thường), rỗng/`all` = cả 4 loại; khác ⇒ `422` |
+
+Hai endpoint dùng chung validator `validateDanhGiaCongKhaiQuery`; mã `phongMa`/`ksMa` kiểm bằng
+`validatePhongMaParam`/`validateKsMaParam` (sai ⇒ `422`).
 
 ## §5. Dữ liệu ra
 
@@ -271,6 +290,29 @@ Quy tắc chọn giá:
   diện **ẩn** dòng “Bản đồ”. Không trả `dc_gps` thô ngoài trường này.
 - Không trả `ks_email`, `ks_hashpass`, `kh_*`.
 - Chi tiết phòng trả thêm `khu` + `dichVu` (dịch vụ khu đó cung cấp) theo `UC-KH-PHONG-02` §5.
+- **Khối “Đánh giá & nhận xét” (chốt 20/12/2026)** — thay khối “Nhận xét về phòng” cũ ở cuối trang,
+  dùng **hai endpoint công khai sẵn có**, không thêm route:
+  - Tóm tắt **4 tiêu chí của khách sạn** lấy từ `meta` của `GET /api/cong-khai/khachsan/:ksMa/danh-gia`
+    (`diem_trung_binh` = `ks_danhgia`, trung bình sao **phòng** của toàn khách sạn; `diem_dichvu`,
+    `diem_vesinh`, `diem_phucvu`; `so_danh_gia_phong/dichvu/vesinh/phucvu`), kèm khối riêng
+    **“Phòng này: x,x/5 · n”** lấy từ `meta` của `GET /api/cong-khai/phong/:phongMa/danh-gia`;
+    điểm 0/`null` hiện “Chưa có”.
+  - **Hai tab** dạng nút `aria-pressed`: “Phòng này (n)” (chỉ nhận xét của đúng phòng) và
+    “Toàn khách sạn (N)” (cả 4 loại phòng/dịch vụ/vệ sinh/phục vụ; mỗi thẻ có nhãn loại). Endpoint
+    khách sạn không trả mã đối tượng nên tab này **không** gắn nhãn riêng cho phòng đang xem; muốn xem
+    nhận xét của phòng thì dùng tab “Phòng này”.
+  - **Bấm thẻ tiêu chí để lọc (chốt 20/12/2026)**: mỗi thẻ trong 4 tiêu chí là **nút** (`aria-pressed`);
+    bấm ⇒ tự chuyển tab “Toàn khách sạn” và lọc danh sách theo `?loai=phong|dichvu|vesinh|phucvu`
+    (**phía server**, đếm lại `total`, phân trang đúng); bấm lại thẻ đang chọn hoặc nút **“Bỏ lọc”**
+    ⇒ xem cả 4 loại. Thẻ đang lọc có viền/nền nổi + chữ “Đang xem”; tiêu chí **chưa có nhận xét**
+    không bấm được. Về tab “Phòng này” thì bỏ lọc. Điểm 4 tiêu chí vẫn là điểm **toàn khách sạn**.
+  - Mỗi tab **phân trang phía server** (`FE-PAG-01..14`, cỡ trang mặc định 20) và giữ trang riêng;
+    cả hai danh sách tải một lần khi mở trang để tóm tắt 4 tiêu chí hiện ngay, đổi tab không gọi lại;
+    đổi bộ lọc tiêu chí thì về trang 1 và gọi lại đúng một lần.
+  - Tên khách hiện **họ tên đầy đủ** (`tenKhachCongKhai`, `DG-08` chốt 20/12/2026), rỗng ⇒ “Khách”.
+  - Trạng thái: skeleton khi tải · “Phòng này chưa có nhận xét nào.” / “Khách sạn chưa có nhận xét nào.”
+    / khi lọc: “Chưa có nhận xét về <tiêu chí>.” · lỗi có nút “Thử lại”. Bố cục 320px → 3440px: tóm tắt
+    1→2→4 cột, chip tab + chip lọc xuống dòng, không cuộn ngang trang; tên dài `truncate` + `title`.
 
 ## §6. Luồng chính
 
@@ -313,8 +355,8 @@ Quy tắc chọn giá:
 | Service | `backend/src/services/khachhang/phongCongKhaiService.js` — `getDanhSachPhong`, `getChiTietPhong` (dựng `lichGia`, chọn `gia_tu`) |
 | Model | `backend/src/models/khachhang/phongCongKhaiModel.js` — `listCongKhai`, `findCongKhai`, `getAnhPhong`, `getAnhPhongTheoDanhSach`, `getAnhTienNghiTheoDanhSach`, `getTienNghi`, `getKhungGioCoGia`, `getGiaMacDinh`, `getDichVuTheoKhu` |
 | Validator | `backend/src/validators/khachhang/congKhaiValidator.js` (+ `.test.js`) |
-| Shared | `backend/src/shared/utils/paging.js` (`parsePaging`, `buildMeta`), `search.js` (`likePattern`), `dateOnly.js`, `lichGiaCongKhai.js`, `phongCongKhai.js` (quy tắc phòng bán được, dùng chung với `phongModel.js` + `duyetPhongModel.js`), `mapLink.js` (`normalizeMapUrl` — chỉ nhận link `http(s)`), `tienNghiCongKhai.js` (`groupTienNghi` — gộp tiện nghi theo `tn_ma`, giữ đủ `anh_list`), `thuVienAnhPhong.js` (`gopThuVienAnhPhong` cho một phòng, `gomThuVienTheoPhong` cho cả trang danh sách) (+ `.test.js` mỗi file) |
-| Frontend | `frontend/src/pages/khachhang/DanhSachPhong.jsx`, `ChiTietPhong.jsx` (`ThanhGiaLienHe` — header phụ ghim dưới menu), `frontend/src/hooks/useChiTietPhongCongKhai.js`, `frontend/src/hooks/usePagedList.js` (dùng lại cho danh sách), `frontend/src/services/khachhang/congKhaiService.js`, `frontend/src/components/khachhang/{PhongCard,PhongGallery,PhongLichGiaCongKhai,KhoiDatPhong,ChonDichVu,TienNghiPhongCongKhai}.jsx`, `frontend/src/components/khachhang/{phongLichGia,datPhong}.js`, `frontend/src/layouts/CustomerLayout.jsx` (đo header → biến CSS `--app-header-h`), `frontend/src/routes/AppRoutes.jsx` |
+| Shared | `backend/src/shared/utils/paging.js` (`parsePaging`, `buildMeta`), `search.js` (`likePattern`), `dateOnly.js`, `lichGiaCongKhai.js`, `phongCongKhai.js` (quy tắc phòng bán được, dùng chung với `phongModel.js` + `duyetPhongModel.js`), `phongVohieu.js` (loại phòng đang vô hiệu — `VH-03`), `mapLink.js` (`normalizeMapUrl` — chỉ nhận link `http(s)`), `tienNghiCongKhai.js` (`groupTienNghi` — gộp tiện nghi theo `tn_ma`, giữ đủ `anh_list`), `thuVienAnhPhong.js` (`gopThuVienAnhPhong` cho một phòng, `gomThuVienTheoPhong` cho cả trang danh sách), `danhGia.js` (`tenKhachCongKhai` — tên khách hiện đầy đủ, `DG-08`) (+ `.test.js` mỗi file) |
+| Frontend | `frontend/src/pages/khachhang/DanhSachPhong.jsx`, `ChiTietPhong.jsx` (`ThanhGiaLienHe` — header phụ ghim dưới menu), `frontend/src/hooks/useChiTietPhongCongKhai.js`, `frontend/src/hooks/usePagedList.js` (dùng lại cho danh sách), `frontend/src/services/khachhang/congKhaiService.js`, `frontend/src/components/khachhang/{PhongCard,PhongGallery,PhongLichGiaCongKhai,KhoiDatPhong,ChonDichVu,TienNghiPhongCongKhai}.jsx`, `frontend/src/components/khachhang/{phongLichGia,datPhong}.js`, `frontend/src/layouts/CustomerLayout.jsx` (đo header → biến CSS `--app-header-h`), `frontend/src/routes/AppRoutes.jsx` · khối đánh giá: `frontend/src/components/danhgia/KhoiDanhGiaPhong.jsx`, `TomTatDanhGia.jsx`, `DanhSachNhanXet.jsx`, `DanhSachDanhGia.jsx` (trang khách sạn), `frontend/src/hooks/useDanhGiaCongKhai.js`, `frontend/src/services/khachhang/danhGiaService.js` |
 
 > **Màn khách không hiển thị số phòng vật lý** (`phong_so`): API công khai vẫn trả `phong_so` cho
 > công cụ nội bộ, nhưng thẻ phòng ở danh sách và trang chi tiết chỉ dùng `phong_ten` (chốt 15/12/2026).
@@ -332,6 +374,11 @@ Quy tắc chọn giá:
 
 > Tên service FE là `congKhaiService.js` (không phải `phongService.js`) để không trùng tên với
 > `frontend/src/services/khachsan/phongService.js`.
+
+> **Khối đánh giá 2 tab** (chốt 20/12/2026): page `ChiTietPhong.jsx` gọi **hai** lần
+> `useDanhGiaCongKhai` (`phong` + `khachsan`, mã khách sạn lấy từ `data.khachSan.ks_ma` của API chi
+> tiết phòng) rồi truyền xuống `KhoiDanhGiaPhong`; `TomTatDanhGia` chỉ đọc `meta` nên **không** phát
+> sinh request riêng. `DanhSachNhanXet` là phần danh sách dùng chung với trang khách sạn.
 
 ## §10. Tiêu chí nghiệm thu
 
@@ -433,15 +480,50 @@ Quy tắc chọn giá:
 - [ ] Given màn hình 320px, Then không cuộn ngang; ảnh `loading="lazy"`; lưới tăng số cột theo breakpoint tới 3440px.
 - [ ] Given mạng chậm/lỗi, Then trang có skeleton, trạng thái rỗng và trạng thái lỗi riêng (không màn hình trắng).
 - [ ] Không trả `ks_email`/`ks_hashpass`; không ghi bảng nào; `npm test`, eslint, `npm run build` qua.
+- [ ] Given khách sạn **vô hiệu phòng đại diện** trên màn tra cứu (`UC-KS-VOHIEU-01`), Then phòng đó
+  không còn trong `GET /api/cong-khai/phong`, chi tiết trả `404` (`VH-03`); mở lại ⇒ hiện lại.
+- [ ] Given **mọi phòng vật lý** của một nhóm vô hiệu nhưng phòng đại diện chưa vô hiệu, Then phòng vẫn
+  hiện với mọi ô `con_lai = 0` và giao diện ghi “Hết” (`VH-05`).
+- [ ] Given khách sạn **vô hiệu một khung giờ** của phòng, Then phòng vẫn hiện, `con_lai` của đúng khung
+  giờ đó bằng `0` (“Hết”), các khung giờ khác giữ nguyên; chỉ khi **mọi** khung giờ vô hiệu thì phòng
+  mới biến khỏi danh sách (`VH-09`, `VH-11`).
+- [ ] Given phòng thuộc `KS0000001` (1 nhận xét phòng 4★, vệ sinh 5★, phục vụ 5★, dịch vụ 0), When mở
+  trang chi tiết, Then tóm tắt hiện **4 tiêu chí**: phòng `4.0/5 · 1`, dịch vụ `Chưa có · 0`,
+  vệ sinh `5.0/5 · 1`, phục vụ `5.0/5 · 1`; khối “Phòng này” `4.0/5 · 1`; tab
+  “Toàn khách sạn (3)” liệt kê **3** nhận xét có nhãn loại, tab “Phòng này (1)” có **1**.
+- [ ] Given đổi giữa hai tab, Then danh sách đổi đúng nguồn, mỗi tab giữ trang riêng, không gọi lại API
+  của tab kia; tab “Toàn khách sạn” có nhãn loại trên từng nhận xét.
+- [ ] Given bấm thẻ **Vệ sinh** trên tóm tắt, Then tự chuyển tab “Toàn khách sạn”, gọi
+  `GET /api/cong-khai/khachsan/KS0000001/danh-gia?loai=vesinh` và chỉ hiện **1** nhận xét vệ sinh
+  (tổng `1`, không phải 3); thẻ Vệ sinh nổi viền + “Đang xem”, chip “Đang lọc: vệ sinh · Bỏ lọc” hiện.
+- [ ] Given bấm lại thẻ đang chọn hoặc “Bỏ lọc”, Then gọi lại **không** kèm `loai`, hiện đủ **3** nhận xét,
+  thẻ trở về trạng thái thường.
+- [ ] Given bấm thẻ **Dịch vụ** (0 nhận xét), Then thẻ không bấm được (không có `aria-pressed`/`button`),
+  không phát sinh request lọc rỗng.
+- [ ] Given đang lọc Vệ sinh rồi chuyển tab “Phòng này”, Then bộ lọc được bỏ, tab khách sạn trở lại đủ 4 loại
+  khi quay lại; `loai` sai (vd `abc`) trả `422 VALIDATION_ERROR`.
+- [ ] Given khách `Luu Van Muoc` đánh giá, Then tên hiện **đầy đủ** `Luu Van Muoc` (không còn
+  `Luu V.M.`), không lộ `kh_ma`/email/sđt/mã đơn (`DG-08` chốt 20/12/2026).
+- [ ] Given khách sạn chưa có nhận xét (`KS00000002`), Then tóm tắt ghi “Chưa có” và mỗi tab hiện
+  “Phòng này chưa có nhận xét nào.” / “Khách sạn chưa có nhận xét nào.” — không bảng trắng, không lỗi.
+- [ ] Given 320 / 768 / 1280 / 1920 / 2560px, Then tóm tắt 1→2→4 cột, chip tab xuống dòng, tên khách dài
+  `truncate`, không cuộn ngang trang (`scrollWidth = clientWidth`); đổi trang giữ dữ liệu cũ + overlay.
+- [ ] Given API đánh giá lỗi, Then hiện thông báo + “Thử lại” tại chỗ, không làm hỏng phần còn lại của
+  trang; danh sách đánh giá phân trang phía server, `pageSize` mặc định 20.
 
 ## §11. Chênh lệch với code hiện tại
 
 - Chưa có endpoint công khai nào: mọi route phòng hiện đều `verifyToken + requireRole('hotel')`.
 - Chưa có layout/route cho khách; `Home.jsx` chỉ là trang chọn vai trò.
 - **Tồn theo ô đã có** (chốt 17/12/2026): `GET /api/cong-khai/phong/:phongMa` trả
-  `lichGia[].mucGia[].con_lai = min(trần bảng giá, số phòng vật lý) − ptn_daban`; giao diện ghi
-  `còn N` / “Hết” và khoá ô hết. UC này chỉ hiện giá + chọn ô; đặt phòng thật ở
+  `lichGia[].mucGia[].con_lai = tranBanThucTe(trần bảng giá, số phòng mở bán, tổng số phòng vật lý) − ptn_daban`;
+  giao diện ghi `còn N` / “Hết” và khoá ô hết. UC này chỉ hiện giá + chọn ô; đặt phòng thật ở
   `UC-KH-DATPHONG-03`.
+- **Số phòng mở bán** (chốt 20/12/2026, `VH-05`, `VH-09`): từ khi có trạng thái **Vô hiệu**, trần bán kẹp
+  theo **số phòng vật lý đang mở bán của đúng (khung giờ × ngày)** (`soPhongMoBanSql(ngày, kgExpr)`
+  trong `phongCongKhaiModel`), không phải tổng phòng vật lý. Tất cả phòng vật lý vô hiệu nhưng phòng
+  đại diện chưa vô hiệu ⇒ phòng **vẫn hiện** với `con_lai = 0` (“Hết”), không ẩn và không báo lỗi cấu
+  hình oan. Danh sách `GET /api/cong-khai/phong` chỉ loại phòng vô hiệu **toàn bộ** (`VH-03`, `VH-10`).
 - **Dữ liệu thử khung giờ**: `KS00000002` chỉ có 1 khung giờ (`KG00000003` “Qua đêm” 18:00–06:00),
   `KS0000001` có 2 (`KG00000001` 08:30–10:30, `KG00000002` 11:00–13:30, tên còn kèm chữ “2T”).
   Để thử bảng nhiều cột, file `backend/db/migrations/008_them_khung_gio_test_ks0000002.sql` thêm 3
@@ -457,11 +539,18 @@ Quy tắc chọn giá:
   phòng có **cả hai tầng** tiện nghi. **Chờ người dùng chạy**, AI không ghi CSDL (`DB-RO-01..07`).
 - Chưa có slug cho phòng/khách sạn nên URL dùng mã (`/phong/P0000140`); muốn URL đẹp như localhome phải thêm cột slug (việc riêng).
 - Dữ liệu hiện rất mỏng: 6 phòng đủ điều kiện công khai (4 của `KS00000002`, 2 của `KS0000001`),
-  0 ảnh khách sạn, 0 đánh giá, `KS00000002` chưa có địa chỉ; `P0000131`/`P0000132` chưa có ảnh phòng
-  nên thẻ hiện ảnh giữ chỗ.
+  0 ảnh khách sạn, `KS00000002` chưa có địa chỉ; `P0000131`/`P0000132` chưa có ảnh phòng
+  nên thẻ hiện ảnh giữ chỗ. Đánh giá (20/12/2026): `KS0000001` có 1 nhận xét phòng + 1 vệ sinh +
+  1 phục vụ, `KS00000002` **0** nhận xét — dùng cho trạng thái rỗng.
 - API đã nhận lọc `tinh` nhưng **giao diện chưa có ô chọn tỉnh**: dữ liệu demo chưa có địa chỉ nên lọc luôn ra rỗng;
   khi khách sạn nhập địa chỉ thì thêm ô chọn (dùng `GET /api/tinh/lookup` công khai).
 - Chi tiết phòng trả thêm `khu` + danh sách dịch vụ của khu (`UC-KH-PHONG-02`); danh sách phòng không đổi.
+- Chốt 20/12/2026: khối đánh giá cuối trang chi tiết phòng hiện **4 điểm tiêu chí khách sạn + 2 tab**
+  bằng hai endpoint công khai sẵn có; tên khách hiện **đầy đủ** (`DG-08` sửa cùng ngày). Không đổi CSDL,
+  không thêm thư viện.
+- Chốt 20/12/2026 (yêu cầu “bấm tiêu chí để xem đánh giá của tiêu chí đó, tránh rối”): 4 thẻ tiêu chí
+  thành **nút lọc**, thêm tham số `loai` cho endpoint công khai khách sạn (lọc + đếm phía server);
+  không tạo endpoint mới.
 
 ## §12. Câu hỏi mở
 
@@ -524,4 +613,7 @@ Quy tắc chọn giá:
   (không có dòng `gia_phong` `MẶC ĐỊNH` với `gp_giathue > 0`, xét **bất kỳ ngày**); khung có giá nhưng
   ngoài `soNgay` vẫn hiện cột (ô trong cửa sổ là “Chưa có giá”); không còn khung nào thì hiện thông báo.
   `so_khung_gio` ở thẻ danh sách đếm theo khung có giá. Màn khách sạn/sàn **giữ đủ** khung để còn nhập giá.
+- Chốt 20/12/2026: trang chi tiết phòng hiện **điểm 4 tiêu chí của khách sạn** + **toàn bộ nhận xét của
+  khách sạn** (tab “Toàn khách sạn”) ngay trên trang phòng, tên khách **đầy đủ**; không làm trang đánh
+  giá riêng, không thêm bộ lọc theo tiêu chí (dùng endpoint không tham số).
 - Cần chốt sau (không chặn): có hiện `luotxem`/`luotthich` không; có cần trang theo tỉnh (`/tinh/:ma`) không; có thêm slug cho URL không.

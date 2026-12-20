@@ -8,7 +8,7 @@
 | Actor | `admin` (khách sạn dùng cùng API với `ks_ma` của mình) |
 | API | `GET /api/phong/by-khachsan/:ksMa`, `GET /api/phong/by-khachsan/:ksMa/bo-loc` |
 | Màn hình | `/admin/thong-tin-khach-san` → drawer chi tiết → tab **Danh sách Phòng** (`frontend/src/components/san/AdminHotelDetailDrawer.jsx`) |
-| Quy tắc liên quan | `FE-PAG-01..14`, `FE-RSP-01..18`, `BE-AUTH-10`, `PERF-07`, `BE-SV-04`, `BE-MD-01` |
+| Quy tắc liên quan | `FE-PAG-01..14`, `FE-RSP-01..18`, `BE-AUTH-10`, `PERF-07`, `BE-SV-04`, `BE-MD-01`, `VH-08` |
 | Trạng thái | `implemented` |
 
 ## §1. Mục tiêu
@@ -20,7 +20,11 @@ Admin xem phòng của một khách sạn và thu hẹp danh sách theo **trạn
 - Người dùng đăng nhập với role `admin` (JWT hợp lệ); khách sạn đích tồn tại.
 - Phòng thuộc khách sạn qua `phong.tang_stt` → `tang.khu_ma` → `khu.ks_ma`.
 - `danhmucphong` của khách sạn có `ks_ma` tương ứng; `loaiphong` là danh mục toàn sàn.
-- Trạng thái hoạt động đọc từ `chi_tiet_tt_phong` theo `phong_ma` + `ttp_ma` + khoảng ngày. Bảng này hiện **chưa có dữ liệu** và chưa có luồng ghi (ngoài phạm vi UC này).
+- Trạng thái hoạt động đọc từ `chi_tiet_tt_phong` theo `phong_ma` + `ttp_ma` + khoảng ngày. Từ
+  20/12/2026 bảng này **có luồng ghi duy nhất**: mã `TTP04 "Vô Hiệu"` do khách sạn bật/tắt ở màn tra
+  cứu (`UC-KS-VOHIEU-01`, `VH-01`). Ba mã còn lại (`TTP01..TTP03`) là trạng thái vận hành, **chưa**
+  có luồng ghi; bộ lọc vẫn trả đủ 4 mã. Mã `TTP04` **không** sửa/xoá được ở màn Quản lý Trạng thái
+  phòng (`VH-08`).
 
 ## §3. Hậu điều kiện
 
@@ -135,7 +139,8 @@ Admin xem phòng của một khách sạn và thu hẹp danh sách theo **trạn
 |---|---|---|
 | A1 | Không chọn bộ lọc | Giữ hành vi cũ: toàn bộ phòng của khách sạn |
 | A2 | Chọn `TTDP01` | Gồm phòng có trạng thái `TTDP01` và phòng chưa có dòng trạng thái |
-| A3 | Chọn trạng thái hoạt động khi `chi_tiet_tt_phong` rỗng | `data: []`, `total: 0`; FE ghi chú “chưa có dữ liệu” dưới hàng chip |
+| A3 | Chọn trạng thái hoạt động mà chưa có phòng nào mang mã đó | `data: []`, `total: 0`; FE ghi chú “chưa có dữ liệu” dưới hàng chip |
+| A3b | Chọn `TTP04` sau khi khách sạn vô hiệu phòng (`UC-KS-VOHIEU-01`) | Danh sách chỉ còn **đúng phòng được ghi dòng** `TTP04` phủ hôm nay (phòng đại diện nếu vô hiệu cả nhóm, hoặc phòng vật lý nếu vô hiệu riêng) — bộ lọc đọc `chi_tiet_tt_phong`, không suy kế thừa |
 | A4 | Chọn “Chỉ phòng vật lý” | Chỉ phòng con của nhóm **còn** đại diện; phòng độc lập không hiện |
 | A5 | Chọn “Chỉ phòng đại diện” | Chỉ phòng `is_dai_dien = TRUE` |
 | A6 | Bấm “Xoá bộ lọc” | Bộ lọc về rỗng, `roomPage=1`, gọi lại |
@@ -174,7 +179,9 @@ Admin xem phòng của một khách sạn và thu hẹp danh sách theo **trạn
 - [ ] Given `?ttdpMa=TTDP03`, Then `meta.total = 32`; `?ttdpMa=TTDP01` trả 0 vì mọi phòng đã duyệt.
 - [ ] Given `?lpMa=STU`, Then `meta.total = 20`; `?lpMa=SUI` trả 12.
 - [ ] Given `?dmpMa=DMP0000015`, Then `meta.total = 20`.
-- [ ] Given `?ttpMa=TTP01` (bảng `chi_tiet_tt_phong` đang rỗng), Then `data: []`, `total: 0`; FE ghi chú chưa có dữ liệu.
+- [ ] Given `?ttpMa=TTP01` (chưa có phòng nào mang `TTP01`), Then `data: []`, `total: 0`; FE ghi chú chưa có dữ liệu.
+- [ ] Given khách sạn vô hiệu phòng đại diện ở màn tra cứu (`UC-KS-VOHIEU-01`), Then `?ttpMa=TTP04`
+  trả đúng phòng đó với `total` tăng 1; mở lại thì giảm về như cũ (`VH-01`).
 - [ ] Given đang ở trang 2, When đổi bất kỳ bộ lọc nào, Then `roomPage` về 1.
 - [ ] Given đổi khách sạn trong drawer, Then bộ lọc bị xoá và danh sách về trang 1.
 - [ ] Given màn hình 320px, Then các chip tự xuống hàng, 3 select xếp 1 cột, không cuộn ngang; từ `lg` 3 select xếp 3 cột.
@@ -184,7 +191,9 @@ Admin xem phòng của một khách sạn và thu hẹp danh sách theo **trạn
 
 ## §11. Chênh lệch với code hiện tại
 
-- `chi_tiet_tt_phong` chưa có dòng dữ liệu và chưa có luồng ghi trạng thái hoạt động; bộ lọc vẫn trả đúng 4 trạng thái với số đếm 0 (đã chốt dùng đúng bảng này).
+- `chi_tiet_tt_phong` chỉ có luồng ghi cho `TTP04` (do khách sạn vô hiệu/mở lại phòng — `UC-KS-VOHIEU-01`);
+  các mã vận hành `TTP01..TTP03` vẫn chưa có luồng ghi, chip tương ứng trả 0. Mã `TTP04` được bảo vệ
+  không cho sửa/xoá ở màn Quản lý Trạng thái phòng (`VH-08`).
 - Số `0 phòng` trên card khách sạn ở trang danh sách ngoài (`ks_ts_phong`) **không** thuộc phạm vi UC này; chỉ sửa nhãn tab trong drawer.
 
 ## §12. Câu hỏi mở

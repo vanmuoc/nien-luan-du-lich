@@ -10,6 +10,13 @@ const THE = [
   { key: 'phong_giu_cho', nhan: 'Giữ chỗ', icon: 'schedule', lop: 'text-secondary' },
   { key: 'phong_khong_ban', nhan: 'Không bán', icon: 'block', lop: 'text-outline' },
   {
+    // `VH-07`: phòng đang vô hiệu — tách khỏi "không bán" để khách sạn thấy ngay.
+    key: 'phong_vo_hieu',
+    nhan: 'Vô hiệu',
+    icon: 'visibility_off',
+    lop: 'text-on-surface-variant',
+  },
+  {
     key: 'phong_loi_cau_hinh',
     nhan: 'Lỗi cấu hình',
     icon: 'error',
@@ -23,7 +30,7 @@ const TheTonPhong = ({ tongQuan, loading = false }) => {
 
   return (
     <section aria-label="Tổng quan phòng" className="space-y-3">
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 3xl:grid-cols-7">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 3xl:grid-cols-8">
         {THE.map((the) => (
           <div
             key={the.key}

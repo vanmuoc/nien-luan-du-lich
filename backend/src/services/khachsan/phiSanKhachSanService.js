@@ -83,7 +83,10 @@ const PhiSanKhachSanService = {
     ]);
 
     return {
-      chua_tra: soTien(tong.chua_tra),
+      // "Còn phải trả" = phiếu chưa thanh toán + đơn đã thanh toán mà **chưa lập phiếu**.
+      // Hai tập rời nhau (đơn trong phiếu có `hdks_ttps_ma`, đơn chưa lập phiếu thì `NULL`)
+      // nên cộng lại không trùng tiền; đơn chưa đến hạn vẫn được tính là còn nợ.
+      chua_tra: soTien(tong.chua_tra) + soTien(donCho?.tong_tien),
       qua_tra: soTien(tong.qua_tra),
       da_tra: soTien(tong.da_tra),
       so_phieu_chua_tra: soTien(tong.so_phieu_chua_tra),

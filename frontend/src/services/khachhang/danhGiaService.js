@@ -13,7 +13,7 @@ const docPhanTrang = (response) => {
     data: Array.isArray(body.data) ? body.data : [],
     meta: {
       page: meta.page ?? 1,
-      pageSize: meta.pageSize ?? 10,
+      pageSize: meta.pageSize ?? 20,
       total: meta.total ?? 0,
       totalPages: meta.totalPages ?? 0,
     },

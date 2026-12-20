@@ -144,3 +144,13 @@ test('validateDanhGiaCongKhaiQuery: kẹp phân trang 1..100', () => {
   assert.equal(rong.page, 1);
   assert.equal(rong.pageSize, 20);
 });
+
+test('validateDanhGiaCongKhaiQuery: lọc theo tiêu chí, không phân biệt hoa/thường', () => {
+  assert.equal(validateDanhGiaCongKhaiQuery({ loai: 'vesinh' }).loai, 'vesinh');
+  assert.equal(validateDanhGiaCongKhaiQuery({ loai: 'VESINH' }).loai, 'vesinh');
+  assert.equal(validateDanhGiaCongKhaiQuery({ loai: 'PhucVu' }).loai, 'phucvu');
+  assert.equal(validateDanhGiaCongKhaiQuery({ loai: '' }).loai, null);
+  assert.equal(validateDanhGiaCongKhaiQuery({ loai: 'all' }).loai, null);
+
+  batLoi422(() => validateDanhGiaCongKhaiQuery({ loai: 'khong-co' }));
+});

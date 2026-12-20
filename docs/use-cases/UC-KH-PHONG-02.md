@@ -21,7 +21,9 @@ UC này chỉ định nghĩa **dữ liệu** trả về; giao diện chọn dị
 ## §2. Tiền điều kiện
 
 - Phòng đang xem thoả điều kiện công khai của `UC-KH-PHONG-01` §2 (`is_dai_dien = true` + trạng thái
-  duyệt mới nhất `TTDP03`).
+  duyệt mới nhất `TTDP03` + **không** vô hiệu **toàn bộ** mọi khung giờ — `VH-03`, `VH-10`); phòng vừa
+  bị vô hiệu ở mọi khung giờ ⇒ `404`. Vô hiệu **một khung giờ** ⇒ trang vẫn mở, ô giá của khung giờ đó
+  trả `con_lai = 0` (“Hết”), khung giờ khác bình thường (`VH-09`, `VH-11`).
 - Chuỗi xác định khu: `phong.tang_stt → tang.khu_ma → khu.khu_ten` (phòng không có cột `khu_ma`
   riêng; khu suy ra qua tầng).
 - Dịch vụ gắn khu bằng bảng nối `dichvuks_khu(dvks_ma, khu_ma)` — một dịch vụ có thể phục vụ
@@ -210,7 +212,15 @@ trạng thái lỗi của trang chi tiết (không màn hình trắng).
   `object-contain` (518×324) + dải **4 ảnh nhỏ** (94×62, `object-contain`), bộ đếm `1 / 4`; bấm ảnh nhỏ
   thứ 2 ⇒ bộ đếm `2 / 4` và ảnh lớn đổi đúng tệp; phím `←` về lại `1 / 4`; dịch vụ chỉ có 1 ảnh thì
   `anh_list` có 1 phần tử, dải ảnh nhỏ và nút ◀ ▶ ẩn (kiểm 16/12/2026 trên `P0000140`).
-  `npm test`, eslint, `npm run build` qua.
+- [ ] Given phòng đang **vô hiệu ở mọi khung giờ** (`TTP04`, `UC-KS-VOHIEU-01`), Then `GET /api/cong-khai/phong/:phongMa`
+  trả `404` (`VH-03`, `VH-10`); mở lại thì trang chi tiết đọc được như trước.
+- [ ] Given một phòng vật lý của nhóm bị vô hiệu, Then `lichGia[].mucGia[].con_lai` giảm đúng 1 so với
+  trước khi vô hiệu (trần kẹp theo số phòng **mở bán** — `VH-05`), các khung/ngày khác không đổi.
+- [ ] Given khách sạn **vô hiệu một khung giờ** của phòng/đại diện nhóm, Then chỉ ô của đúng khung giờ đó
+  có `con_lai = 0`, các khung giờ khác giữ nguyên; trang vẫn trả `200` (`VH-09`, `VH-11`).
+- [ ] Given **mọi** phòng vật lý của nhóm vô hiệu nhưng phòng đại diện chưa vô hiệu, Then mọi ô `con_lai = 0`
+  và giao diện ghi “Hết”, **không** `404`, **không** báo lỗi cấu hình (`VH-05`).
+- [ ] `npm test`, eslint, `npm run build` qua.
 
 ## §11. Chênh lệch với code hiện tại
 

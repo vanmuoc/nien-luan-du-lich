@@ -1,5 +1,6 @@
 // src/models/shared/phongDaDatModel.js
 const db = require('../../config/db');
+const { TTP_VO_HIEU } = require('../../shared/utils/phongVohieu');
 
 /**
  * Bảng gán **phòng vật lý** cho từng suất của đơn (`phong_da_dat`) — UC-KS-TRACUU-01,
@@ -56,6 +57,9 @@ const PhongDaDatModel = {
    * Phòng vật lý của **phòng bán được** (đại diện nhóm hoặc phòng độc lập) — TON-01.
    * Phòng độc lập trả chính nó; phòng đại diện trả toàn bộ phòng con của nhóm.
    *
+   * Trả **tổng** phòng vật lý (kể cả phòng đang vô hiệu một vài khung giờ): trần bán và bước
+   * gán phòng lọc theo từng cặp (khung giờ, ngày) bằng `getVoHieuTheoCap` (`VH-09`).
+   *
    * @param {object} client
    * @param {string[]} phongBanMaList mã phòng bán được (`chitiethd_phong.phong_ma`)
    * @returns {Promise<Array<{phong_ma:string, phong_so:string|null,
@@ -78,6 +82,54 @@ const PhongDaDatModel = {
         ORDER BY v.tang_stt, v.phong_so NULLS LAST, v.phong_ma
         LIMIT 500`,
       [danhSach]
+    );
+    return rows;
+  },
+
+  /**
+   * Các cặp **(phòng vật lý, khung giờ, ngày)** đang bị vô hiệu trong những cặp mà đơn cần —
+   * `VH-09..VH-11`. Dùng cho hai chỗ cùng một nguồn: kẹp trần bán theo khung giờ và loại
+   * phòng khỏi bước gán phòng của đúng (khung giờ, ngày) đó.
+   *
+   * Gồm cả **kế thừa** từ phòng đại diện cùng nhóm (vô hiệu đại diện ở khung giờ nào thì mọi
+   * phòng con nghỉ khung giờ đó).
+   *
+   * @param {object} client client trong transaction (BE-SV-03)
+   * @param {string[]} phongBanMaList mã phòng bán được
+   * @param {Array<{kg_ma:string, ngay:string}>} capList các cặp đơn cần
+   * @returns {Promise<Array<{phong_ma:string, kg_ma:string, ngay:string}>>}
+   */
+  getVoHieuTheoCap: async (client, phongBanMaList = [], capList = []) => {
+    const danhSach = Array.from(new Set(phongBanMaList.filter(Boolean)));
+    const cap = Array.from(
+      new Map(
+        capList
+          .filter((item) => item?.kg_ma && item?.ngay)
+          .map((item) => [`${item.kg_ma}|${item.ngay}`, item])
+      ).values()
+    );
+    if (!danhSach.length || !cap.length) return [];
+
+    const { rows } = await client.query(
+      `SELECT DISTINCT v.phong_ma, y.kg_ma, TO_CHAR(y.ngay, 'YYYY-MM-DD') AS ngay
+         FROM unnest($2::varchar[], $3::date[]) AS y(kg_ma, ngay)
+         JOIN phong b ON b.phong_ma = ANY($1)
+         JOIN phong v
+           ON (b.is_dai_dien IS TRUE
+               AND b.nhom_phong_ma IS NOT NULL
+               AND v.nhom_phong_ma = b.nhom_phong_ma
+               AND v.is_dai_dien IS NOT TRUE)
+           OR (b.is_dai_dien IS NOT TRUE AND v.phong_ma = b.phong_ma)
+         JOIN chi_tiet_tt_phong c
+           ON c.ttp_ma = '${TTP_VO_HIEU}'
+          AND c.kg_ma = y.kg_ma
+          AND y.ngay BETWEEN c.ttp_thoidiembd AND c.ttp_thoidiemkt
+         JOIN phong pv ON pv.phong_ma = c.phong_ma
+        WHERE pv.phong_ma = v.phong_ma
+           OR (v.nhom_phong_ma IS NOT NULL
+               AND pv.nhom_phong_ma = v.nhom_phong_ma
+               AND pv.is_dai_dien IS TRUE)`,
+      [danhSach, cap.map((item) => item.kg_ma), cap.map((item) => item.ngay)]
     );
     return rows;
   },

@@ -5,13 +5,17 @@
  * gom về một nơi để không lệch nhau (TON-13, TON-14).
  */
 
-/** Trạng thái một ô (phòng vật lý × khung giờ) của ngày đang xem — TON-13. */
+/**
+ * Trạng thái một ô (phòng vật lý × khung giờ) của ngày đang xem — TON-13, `VH-05`.
+ * `VO_HIEU` = phòng (hoặc phòng đại diện của nhóm) đang bị vô hiệu ⇒ không bán được.
+ */
 const TRANG_THAI_O = {
   TRONG: 'TRONG',
   DA_BAN: 'DA_BAN',
   GIU_CHO: 'GIU_CHO',
   KHONG_BAN: 'KHONG_BAN',
   LOI_CAU_HINH: 'LOI_CAU_HINH',
+  VO_HIEU: 'VO_HIEU',
 };
 
 /**

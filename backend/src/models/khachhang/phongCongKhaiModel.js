@@ -2,6 +2,7 @@
 const db = require('../../config/db');
 const { likePattern } = require('../../shared/utils/search');
 const { WHERE_PHONG_CONG_KHAI } = require('../../shared/utils/phongCongKhai');
+const { dangVoHieu } = require('../../shared/utils/phongVohieu');
 
 const TABLE = 'phong';
 
@@ -63,17 +64,27 @@ const COT_CONG_KHAI = `
 const SELECT_CONG_KHAI = `SELECT ${COT_CONG_KHAI} ${FROM_CONG_KHAI}`;
 
 /**
- * Số phòng **vật lý** của nhóm mà phòng bán được đang đại diện — cùng luật với
- * `PhongDaDatModel.getPhongVatLyTheoPhongBan` (TON-01) nên trần bán ở danh sách không lệch
- * trần bán ở trang chi tiết và lúc tạo đơn.
+ * Số phòng vật lý **đang mở bán** tại một ngày **và một khung giờ** — dùng kẹp trần bán thật
+ * (`VH-05`, `VH-09`), cùng luật với `PhongDaDatModel.getPhongVatLyTheoPhongBan` (TON-01) nên
+ * trần bán ở danh sách không lệch trần bán ở trang chi tiết và lúc tạo đơn.
+ *
+ * Phòng (hoặc nhóm có phòng đại diện) đang vô hiệu **đúng khung giờ đó** bị trừ khỏi số này,
+ * nên vô hiệu một khung giờ chỉ hết suất ở khung đó — các khung khác vẫn bán bình thường.
+ *
+ * @param {string} bieuThucNgay biểu thức SQL ra `date` — ví dụ `CURRENT_DATE`, `d.ngay`
+ * @param {string} bieuThucKhungGio biểu thức SQL ra mã khung giờ — ví dụ `g.kg_ma`
+ * @returns {string} biểu thức vô hướng dùng được trong `SELECT`/`LEAST`
  */
-const SO_PHONG_VAT_LY = `(SELECT COUNT(*)::int
+function soPhongMoBanSql(bieuThucNgay = 'CURRENT_DATE', bieuThucKhungGio = null) {
+  return `(SELECT COUNT(*)::int
            FROM phong v
-          WHERE (p.is_dai_dien IS TRUE
-                 AND p.nhom_phong_ma IS NOT NULL
-                 AND v.nhom_phong_ma = p.nhom_phong_ma
-                 AND v.is_dai_dien IS NOT TRUE)
-             OR (p.is_dai_dien IS NOT TRUE AND v.phong_ma = p.phong_ma))`;
+          WHERE ((p.is_dai_dien IS TRUE
+                  AND p.nhom_phong_ma IS NOT NULL
+                  AND v.nhom_phong_ma = p.nhom_phong_ma
+                  AND v.is_dai_dien IS NOT TRUE)
+                 OR (p.is_dai_dien IS NOT TRUE AND v.phong_ma = p.phong_ma))
+            AND NOT ${dangVoHieu('v', bieuThucNgay, bieuThucKhungGio)})`;
+}
 
 /**
  * Điều kiện “phòng còn bán được **mỗi ngày** trong `[nhan, tra)` ít nhất `soPhong` suất”.
@@ -82,9 +93,12 @@ const SO_PHONG_VAT_LY = `(SELECT COUNT(*)::int
  * (UC-KH-TIMKIEM-01 §5):
  * - mỗi (khung giờ, ngày) lấy **một** dòng giá `MẶC ĐỊNH` có `gp_giathue > 0` phủ ngày đó,
  *   chọn `gp_ngaybatdau` lớn nhất rồi `gp_id` lớn nhất — giống `chonDongGia`;
- * - trần bán = `min(so_luong, số phòng vật lý)` — giống `tranBanThucTe`;
+ * - trần bán = `min(so_luong, số phòng vật lý đang mở bán **của đúng khung giờ đó**)` — giống
+ *   `tranBanThucTe`; khung giờ không còn phòng mở bán rơi vào nhánh `ELSE` (giữ trần khai) nên
+ *   **không** làm nhóm rớt khỏi kết quả tìm kiếm — nhóm vẫn hiện với `con_lai = 0` (“Hết”) ở
+ *   trang chi tiết, đúng `VH-11` (chỉ ẩn nhóm khi **mọi** khung giờ đều vô hiệu);
  * - còn lại = `GREATEST(trần − ptn_daban, 0)` — giống `conLaiPhong`;
- * - ngày không có dòng giá ⇒ không đạt (không hứa bán được).
+ * - ngày không có dòng giá, hoặc mọi khung giờ của ngày đều không đủ `soPhong` ⇒ không đạt.
  *
  * @param {number} pNhan chỉ số tham số `$` của ngày nhận
  * @param {number} pTra chỉ số tham số `$` của ngày trả (không tính ngày này)
@@ -110,7 +124,7 @@ function whereConPhong(pNhan, pTra, pPhong) {
                   ON tn.phong_ma = p.phong_ma
                  AND tn.kg_ma = g.kg_ma
                  AND tn.ptn_ngay = d.ngay
-                LEFT JOIN LATERAL (SELECT ${SO_PHONG_VAT_LY} AS so_phong) vl ON TRUE
+                LEFT JOIN LATERAL (SELECT ${soPhongMoBanSql('d.ngay', 'g.kg_ma')} AS so_phong) vl ON TRUE
                WHERE GREATEST(
                        (CASE WHEN vl.so_phong > 0
                              THEN LEAST(COALESCE(g.so_luong, 1), vl.so_phong)
@@ -628,6 +642,53 @@ const PhongCongKhaiModel = {
           AND ptn_ngay BETWEEN $2 AND $3
         ORDER BY kg_ma ASC, ptn_ngay ASC
         LIMIT 5000`,
+      [phongMa, tuNgay, denNgay]
+    );
+    return rows;
+  },
+
+  /**
+   * Tổng / số phòng **đang mở bán** của nhóm theo từng **(khung giờ, ngày)** trong
+   * `[tuNgay, denNgay]` — `VH-05`, `VH-09`: trang chi tiết phòng tính `con_lai` đúng ô,
+   * không dùng một con số cho cả cửa sổ hay cho mọi khung giờ.
+   *
+   * @param {string} phongMa phòng bán được (đại diện nhóm hoặc phòng độc lập)
+   * @param {string} tuNgay `YYYY-MM-DD`
+   * @param {string} denNgay `YYYY-MM-DD`
+   * @returns {Promise<Array<{ngay:string, kg_ma:string, so_phong_vat_ly:number,
+   *   so_phong_mo_ban:number}>>}
+   */
+  getSoPhongTheoNgay: async (phongMa, tuNgay, denNgay) => {
+    const { rows } = await db.query(
+      `WITH ban AS (
+         SELECT p.phong_ma, p.is_dai_dien, p.nhom_phong_ma, k.ks_ma
+           FROM phong p
+           JOIN tang t ON t.tang_stt = p.tang_stt
+           JOIN khu k ON k.khu_ma = t.khu_ma
+          WHERE p.phong_ma = $1
+       ),
+       v AS (
+         SELECT v.phong_ma, v.nhom_phong_ma, v.is_dai_dien
+           FROM phong v
+           JOIN ban ON (ban.is_dai_dien IS TRUE
+                        AND ban.nhom_phong_ma IS NOT NULL
+                        AND v.nhom_phong_ma = ban.nhom_phong_ma
+                        AND v.is_dai_dien IS NOT TRUE)
+                   OR (ban.is_dai_dien IS NOT TRUE AND v.phong_ma = ban.phong_ma)
+       )
+       SELECT TO_CHAR(d.ngay, 'YYYY-MM-DD') AS ngay,
+              kg.kg_ma,
+              COUNT(v.phong_ma)::int AS so_phong_vat_ly,
+              (COUNT(*) FILTER (
+                 WHERE NOT ${dangVoHieu('v', 'd.ngay', 'kg.kg_ma')}
+              ))::int AS so_phong_mo_ban
+         FROM generate_series($2::date, $3::date, INTERVAL '1 day') AS d(ngay)
+         CROSS JOIN v
+         CROSS JOIN phong_khung_gio kg
+        WHERE kg.ks_ma = (SELECT ks_ma FROM ban)
+        GROUP BY d.ngay, kg.kg_ma
+        ORDER BY d.ngay, kg.kg_ma
+        LIMIT 3000`,
       [phongMa, tuNgay, denNgay]
     );
     return rows;

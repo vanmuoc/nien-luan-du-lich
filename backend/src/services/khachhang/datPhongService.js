@@ -31,7 +31,8 @@ const PAD_HOA_DON = 8; // hoadonkhachsan.hdks_ma varchar(10) ⇒ "HD" + 8 chữ 
  * 1. Đếm phòng vật lý đã lấy sẵn ở `taoDon` (dùng chung cho cả việc kẹp trần bán); nhóm
  *    chưa có phòng vật lý nào ⇒ `409`.
  * 2. Chặn giao giờ giữa hai khung giờ của chính đơn (cùng phòng không phục vụ 2 khung
- *    giao nhau) và dựng hàm `biChiem` cho các dòng gán đã có (TON-07, TON-08).
+ *    giao nhau), loại phòng đang vô hiệu **đúng (khung giờ, ngày)** (`VH-09`) và dựng hàm
+ *    `biChiem` cho các dòng gán đã có (TON-07, TON-08).
  * 3. Gọi quy tắc thuần `chonPhongVatLy` (lâu chưa dùng + kề) — thiếu phòng ⇒ `409`.
  *
  * Chốt 17/12/2026: bảng giá khai **vượt** số phòng vật lý không còn chặn ở đây — `taoDon`
@@ -43,16 +44,17 @@ const PAD_HOA_DON = 8; // hoadonkhachsan.hdks_ma varchar(10) ⇒ "HD" + 8 chữ 
  * @param {Array<{kg_ma:string, ngay:string, so_luong:number}>} input.dongGoc
  *   các dòng phòng của đơn (mỗi dòng = khung giờ × ngày × số suất)
  * @param {Array<object>} input.phongVatLy danh sách phòng vật lý của nhóm (đã truy vấn)
+ * @param {Set<string>} [input.khoaVoHieu] tập `phong_ma|kg_ma|ngay` đang vô hiệu
  * @returns {Promise<Array<{phong_ma:string, phong_so:string|null, tang_stt:string|null}>>}
  */
-async function chonPhongChoDon(client, { phongBan, dongGoc, phongVatLy = [] }) {
+async function chonPhongChoDon(client, { phongBan, dongGoc, phongVatLy = [], khoaVoHieu = new Set() }) {
   const soPhongVatLy = phongVatLy.length;
 
   if (!soPhongVatLy) {
     throw new AppError(
       'CONFLICT',
       409,
-      `Phòng ${phongBan.phong_ten} chưa có phòng vật lý nào. Vui lòng thêm phòng con cho nhóm phòng trước khi bán.`
+      `Phòng ${phongBan.phong_ten} không còn phòng vật lý nào bán được trong các ngày đã chọn. Vui lòng thêm phòng con hoặc mở lại phòng đang bị vô hiệu.`
     );
   }
 
@@ -97,9 +99,12 @@ async function chonPhongChoDon(client, { phongBan, dongGoc, phongVatLy = [] }) {
 
   const lichSu = new Map(lichSuRows.map((row) => [row.phong_ma, row.lan_cuoi]));
 
-  /** Phòng đã bị chiếm hoặc bị giao giờ với bất kỳ dòng nào của đơn. */
+  /** Phòng đã bị chiếm, bị vô hiệu đúng ô, hoặc bị giao giờ với bất kỳ dòng nào của đơn. */
   const biChiem = (phong) =>
     dongGoc.some((dong) => {
+      // `VH-09`: vô hiệu theo khung giờ — phòng chỉ bị loại khỏi đúng ô đang nghỉ.
+      if (khoaVoHieu.has(`${phong.phong_ma}|${dong.kg_ma}|${dong.ngay}`)) return true;
+
       const daCo = daGanTheoNgay.get(`${phong.phong_ma}|${dong.ngay}`) || [];
       if (daCo.includes(dong.kg_ma)) return true;
 
@@ -213,11 +218,37 @@ const DatPhongService = {
         );
       }
 
-      // Phòng vật lý của nhóm: **một** truy vấn, dùng cho cả kẹp trần bán (L9) và gán phòng.
-      const phongVatLy = await PhongDaDatModel.getPhongVatLyTheoPhongBan(client, [
-        phong.phong_ma,
-      ]);
-      const soPhongVatLy = phongVatLy.length;
+      // Phòng vật lý của nhóm: **một** truy vấn cho cả gán phòng, cộng **một** truy vấn các cặp
+      // (phòng, khung giờ, ngày) đang vô hiệu. `VH-09`: vô hiệu theo ô — trần bán và bước gán
+      // phòng đều xét đúng khung giờ, không loại cả phòng khỏi mọi khung giờ.
+      const capPhong = [...new Map(
+        body.phong.map((item) => [`${item.kg_ma}|${item.ngay}`, { kg_ma: item.kg_ma, ngay: item.ngay }])
+      ).values()];
+      const phongVatLy = await PhongDaDatModel.getPhongVatLyTheoPhongBan(
+        client,
+        [phong.phong_ma]
+      );
+      const voHieuRows = await PhongDaDatModel.getVoHieuTheoCap(
+        client,
+        [phong.phong_ma],
+        capPhong
+      );
+
+      const tongPhongVatLy = phongVatLy.length;
+      const khoaVoHieu = new Set(
+        voHieuRows.map((row) => `${row.phong_ma}|${row.kg_ma}|${row.ngay}`)
+      );
+      // Số phòng mở bán theo **cặp (khung giờ, ngày)** — cùng nguồn với `con_lai` bên màn khách.
+      const soMoBanTheoCap = new Map();
+      for (const cap of capPhong) {
+        const soVoHieu = phongVatLy.reduce(
+          (tong, phongItem) =>
+            tong +
+            (khoaVoHieu.has(`${phongItem.phong_ma}|${cap.kg_ma}|${cap.ngay}`) ? 1 : 0),
+          0
+        );
+        soMoBanTheoCap.set(`${cap.kg_ma}|${cap.ngay}`, tongPhongVatLy - soVoHieu);
+      }
 
       // % phí sàn theo ngành: một lượt cho ngành phòng và ngành của từng dịch vụ (PERF-07).
       const phiTheoNganh = await PhiSanModel.getTheoNganh([
@@ -252,7 +283,12 @@ const DatPhongService = {
           kgMa: item.kg_ma,
           ngay: item.ngay,
           soLuong: item.soLuong,
-          tran: tranBanThucTe(dongGia.so_luong, soPhongVatLy),
+          // `VH-09`: trần kẹp theo số phòng **đang mở bán của đúng khung giờ + ngày**.
+          tran: tranBanThucTe(
+            dongGia.so_luong,
+            soMoBanTheoCap.get(`${item.kg_ma}|${item.ngay}`) ?? tongPhongVatLy,
+            tongPhongVatLy
+          ),
         });
         if (!daTang) {
           throw new AppError(
@@ -291,6 +327,7 @@ const DatPhongService = {
         phongBan: phong,
         dongGoc: dongPhongGoc,
         phongVatLy,
+        khoaVoHieu,
       });
 
       // ===== Dịch vụ: trần 0 = không giới hạn (không ghi tồn) =====
@@ -409,9 +446,10 @@ const DatPhongService = {
     return DatPhongService.getChiTietCuaKhach(khMa, hdksMa);
   },
 
-  /** Danh sách đơn của khách đang đăng nhập (phân trang phía server). */
+  /** Danh sách đơn của khách đang đăng nhập (phân trang + lọc trạng thái phía server). */
   getDonCuaToi: async (khMa, query) => {
-    // Quét trước để đơn quá hạn biến mất khỏi danh sách và tồn được hoàn (UC-KH-THANHTOAN-01).
+    // Quét trước để đơn quá hạn biến mất khỏi danh sách, tồn được hoàn và đơn đã qua ngày
+    // được ghi `TTD03 Hoàn thành` (UC-KH-THANHTOAN-01, DH-04).
     await ThanhToanService.quetDonQuaHan();
 
     const [items, total] = await Promise.all([
@@ -419,10 +457,10 @@ const DatPhongService = {
         khMa,
         limit: query.limit,
         offset: query.offset,
-        ttd: null,
+        ttd: query.ttd,
         q: null,
       }),
-      DatPhongModel.countDon({ khMa, ttd: null, q: null }),
+      DatPhongModel.countDon({ khMa, ttd: query.ttd, q: null }),
     ]);
 
     return { items: items.map(toDonItem), meta: buildMeta(query, total) };

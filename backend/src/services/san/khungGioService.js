@@ -86,7 +86,7 @@ const KhungGioService = {
         throw new AppError(
           'FK_CONSTRAINT',
           409,
-          'Không thể xóa khung giờ vì đang được dùng trong bảng giá'
+          'Không thể xóa khung giờ vì đang được dùng trong bảng giá hoặc trạng thái vô hiệu phòng'
         );
       }
       throw error;
